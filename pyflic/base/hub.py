@@ -72,6 +72,7 @@ from . import layout as layout_mod
 from . import project as project_mod
 from . import selections as sel
 from . import slices as slices_mod
+from ..handover import take_person, titled
 from .gui_env import sanitize_input_method_environment
 from .light_summary import NO_TRAINING_INFORMATION
 from .light_summary import no_training_information as _no_training_information
@@ -231,9 +232,12 @@ class Worker(QThread):
 class AnalysisHubWindow(QMainWindow):
     """The Hub window: tile strip, anchored panels, output/plot area."""
 
-    def __init__(self, target: str | None = None) -> None:
+    def __init__(self, target: str | None = None, person: str | None = None) -> None:
         super().__init__()
-        self.setWindowTitle("pyflic Analysis Hub")
+        #: Who the window was opened for, when a launcher said (pyflic.handover).
+        #: Kept for as long as the window is open.
+        self.person: str | None = person
+        self.setWindowTitle(titled("pyflic Analysis Hub", person))
         self.resize(1280, 860)
 
         #: The working container — a Batch or a Project — and what is loaded.
@@ -4200,8 +4204,9 @@ def main() -> None:
     app = QApplication.instance() or QApplication(sys.argv)
     app.setApplicationName("pyflic Analysis Hub")
     apply_theme(app, mode=ui_settings.get("theme", "auto"))
-    target = sys.argv[1] if len(sys.argv) > 1 else None
-    window = AnalysisHubWindow(target=target)
+    person, rest = take_person(sys.argv[1:])
+    target = rest[0] if rest else None
+    window = AnalysisHubWindow(target=target, person=person)
     window.show()
     raise SystemExit(app.exec())
 

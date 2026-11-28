@@ -7,7 +7,9 @@ Run with no arguments to launch the analysis hub::
 
 Or dispatch to a subcommand::
 
-    pyflic hub [dir]              -- launch the analysis hub GUI
+    pyflic hub [dir] [--person HANDLE]
+                                  -- launch the analysis hub GUI, for a
+                                     person when a launcher names one
     pyflic config [dir | file]    -- launch the config editor GUI (default:
                                      the current folder's flic_config.yaml)
     pyflic experiment [dir | file] -- launch the Experiment Editor: one
@@ -22,7 +24,8 @@ Or dispatch to a subcommand::
     pyflic report <dir>           -- write a PDF report
     pyflic batch <dir> [script]   -- run the designated Project Script in
                                      every Project under <dir>
-    pyflic version                -- print the installed version
+    pyflic version [--json]       -- print the installed version; with
+                                     --json, the name, version and commit
 
 Commands taking a directory decide what to do from its marker file: a
 ``project.yaml`` means Project, a ``flic_config.yaml`` means Experiment
@@ -147,6 +150,12 @@ def main() -> None:
 
     if cmd == "version":
         from pyflic import __version__
+        if "--json" in rest:
+            import json
+
+            from pyflic.handover import version_answer
+            print(json.dumps(version_answer("pyflic", __version__, Path(__file__).parent)))
+            return
         print(__version__)
         return
 

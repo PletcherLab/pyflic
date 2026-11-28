@@ -1,0 +1,18 @@
+# The App Manifest: what the Lab Hub reads to learn what this app is and can do.
+# Its shape and rules are in PletcherLabHub/docs/LAB_APP_STANDARD.md.
+# Change it in the same commit as any command it names.
+
+format = 1
+
+[app]
+name    = "pyflic"
+summary = "Analyse FLIC feeding recordings"
+icon    = "fa5s.utensils"
+colour  = "#7c3aed"
+
+[windows.main]
+title = "pyflic"
+start = ["pyflic", "hub", "{folder}", "--person={person}"]
+
+[lookups.version]
+ask = ["pyflic", "version", "--json"]

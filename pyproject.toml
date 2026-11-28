@@ -37,6 +37,11 @@ pyflic-lint = "pyflic.base.yaml_lint:main_cli"
 source = "vcs"
 fallback-version = "0.0.0"
 
+# The version is worked out when the environment is built. Without these keys uv keeps
+# that build after a new commit, and pyflic goes on stating the old commit.
+[tool.uv]
+cache-keys = [{ file = "pyproject.toml" }, { git = { commit = true, tags = true } }]
+
 [tool.pytest.ini_options]
 markers = [
     "slow: long checks that build and run external code (deselect with -m \"not slow\")",
