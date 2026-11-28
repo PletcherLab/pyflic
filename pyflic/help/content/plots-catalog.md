@@ -382,7 +382,7 @@ All of these need the recording's light: the LEDs' `OnMs` (on an older recording
 ### Did the paired fly earn its light? (QC)
 
 The firmware lights a chamber group from its own reading of the paired chamber's Sucrose
-Well *during* the run; pyflic counts licks *afterwards*, from the baselined signal. When a
+Well *during* the run; pyFLIC counts licks *afterwards*, from the baselined signal. When a
 Sucrose Well's resting level creeps up, the firmware reads it as continuous contact and
 fires the light on its own schedule, while the baselined signal is flat and no licks are
 recorded — so the light looks earned in every light-on number and nothing was earned. Two

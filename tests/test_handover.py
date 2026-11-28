@@ -46,8 +46,8 @@ def test_an_empty_handle_is_no_person_whatever_the_environment_says(argv):
 
 
 def test_a_title_names_the_person_only_when_there_is_one():
-    assert titled("pyflic Analysis Hub", "scott") == "pyflic Analysis Hub · scott"
-    assert titled("pyflic Analysis Hub", None) == "pyflic Analysis Hub"
+    assert titled("pyFLIC Analysis Hub", "scott") == "pyFLIC Analysis Hub · scott"
+    assert titled("pyFLIC Analysis Hub", None) == "pyFLIC Analysis Hub"
 
 
 def test_the_hub_says_whose_it_is_and_keeps_the_person():
@@ -55,7 +55,7 @@ def test_the_hub_says_whose_it_is_and_keeps_the_person():
 
     opened = AnalysisHubWindow(person="scott")
     try:
-        assert opened.windowTitle() == "pyflic Analysis Hub · scott"
+        assert opened.windowTitle() == "pyFLIC Analysis Hub · scott"
         assert opened.person == "scott"
     finally:
         opened.close()
@@ -66,7 +66,7 @@ def test_the_hub_opened_for_nobody_is_titled_as_it_always_was():
 
     opened = AnalysisHubWindow()
     try:
-        assert opened.windowTitle() == "pyflic Analysis Hub"
+        assert opened.windowTitle() == "pyFLIC Analysis Hub"
         assert opened.person is None
     finally:
         opened.close()
@@ -127,7 +127,7 @@ def test_version_json_prints_one_json_object(capsys, monkeypatch):
     cli.main()
     answer = json.loads(capsys.readouterr().out)
     assert set(answer) == {"name", "version", "commit"}
-    assert answer["name"] == "pyflic"
+    assert answer["name"] == "pyFLIC"
     assert answer["version"] == pyflic.__version__
 
 

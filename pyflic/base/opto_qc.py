@@ -164,8 +164,8 @@ OPTO_CONSTANT_FIELDS: tuple[ConstantField, ...] = (
         "opto_event_disagreement_warn_fraction", "Firmware events disagree, warning (fraction)",
         "opto_event_disagreement_warn_fraction — firmware 4.0.0 only: under a ratio "
         "Paradigm's Main phase the DFM counts its own Firmware Events; a trigger well "
-        "whose count differs from pyflic's feeding events by more than this fraction "
-        "of the Firmware Events gets a warning.  Like the firmware, pyflic's count "
+        "whose count differs from pyFLIC's feeding events by more than this fraction "
+        "of the Firmware Events gets a warning.  Like the firmware, pyFLIC's count "
         "leaves out bouts that start while the well's own Activation is lit.  "
         "Default 0.25.",
         "opto", minimum=0),
@@ -219,7 +219,7 @@ OPTO_CONSTANT_FIELDS: tuple[ConstantField, ...] = (
     ConstantField(
         "opto_missed_contact_warn_fraction", "Contact without activation, warning (fraction)",
         "opto_missed_contact_warn_fraction — firmware 4.0.0 only: under FixedInterval, a "
-        "run of pyflic licks or touches that begins with the well free should light it; "
+        "run of pyFLIC licks or touches that begins with the well free should light it; "
         "when more than this fraction of at least 5 such runs do not, the group gets a "
         "warning.  Default 0.25.",
         "opto", minimum=0, maximum=1),
@@ -240,7 +240,7 @@ OPTO_CONSTANT_FIELDS: tuple[ConstantField, ...] = (
         "opto_non_feeding_dark_warn_fraction — firmware 4.0.0 only: a NonFeeding light is "
         "on OnDelayMs after the fly's last contact (for at most MaxOnMs); dark for more "
         "than this fraction of that time, the group gets a warning (contact the firmware "
-        "read that pyflic did not, such as a drifting baseline, or a longer OnDelayMs "
+        "read that pyFLIC did not, such as a drifting baseline, or a longer OnDelayMs "
         "than Program.txt states).  Default 0.10.",
         "opto", minimum=0, maximum=1),
     ConstantField(
@@ -342,7 +342,7 @@ START_TOLERANCE_SEC = 60.0
 #: baseline window unrecorded, so the Emulated Trigger is approximate.
 BASELINE_ALIGN_SEC = 2.0
 
-CAUSE_DRIFT = "signal above the firmware threshold with no pyflic activity: a " \
+CAUSE_DRIFT = "signal above the firmware threshold with no pyFLIC activity: a " \
               "drifting baseline or sustained contact"
 CAUSE_HARDWARE = "light without firmware-visible contact: hardware, linkage or " \
                  "program mismatch"
@@ -351,9 +351,9 @@ CAUSE_HARDWARE = "light without firmware-visible contact: hardware, linkage or "
 #: that baseline and the signal really stayed up (a fly standing on the food,
 #: which pyflic's running median absorbs), or the well's resting level had
 #: drifted :data:`BASELINE_DRIFT_COUNTS` or more above it.
-CAUSE_SUSTAINED_CONTACT = "signal above the firmware threshold with no pyflic activity, " \
+CAUSE_SUSTAINED_CONTACT = "signal above the firmware threshold with no pyFLIC activity, " \
                           "the well resting at the baseline in force: sustained contact"
-CAUSE_DRIFTING_BASELINE = "signal above the firmware threshold with no pyflic activity, " \
+CAUSE_DRIFTING_BASELINE = "signal above the firmware threshold with no pyFLIC activity, " \
                           "the well resting 10 or more above the baseline in force: a " \
                           "drifting baseline"
 #: The causes that mean the firmware saw contact that pyflic did not.
@@ -2319,7 +2319,7 @@ def _analyze_paradigm_state(inp: DFMInputs, *, program: op.OptoProgram | None,
             share = abs(fe - pe) / fe if fe else float("inf")
             if share > settings.event_disagreement_fraction:
                 disagreements.append(
-                    f"W{t} {fe} Firmware Events, {pe} pyflic feeding events"
+                    f"W{t} {fe} Firmware Events, {pe} pyFLIC feeding events"
                     + (f" ({100 * share:.0f}% of the Firmware Events)" if fe else ""))
         if disagreements:
             flags.append(EVENT_DISAGREEMENT)

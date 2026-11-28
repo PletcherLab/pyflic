@@ -239,3 +239,9 @@ def test_the_config_editor_shows_the_cutoff_for_a_single_well_layout(app, tmp_pa
     assert "30" in editor._ceiling_edit.placeholderText()
     editor._ceiling_check.setChecked(False)
     assert editor._collect_yaml()["global"]["constants"]["max_ceiling_minutes"] is None
+
+
+def test_summary_text_names_the_app_by_its_official_name(pinned):
+    lines = pinned.summary_text(include_qc=False).splitlines()
+    assert lines[:2] == ["FLIC experiment summary", "======================"]
+    assert lines[2].startswith("pyFLIC version: ")

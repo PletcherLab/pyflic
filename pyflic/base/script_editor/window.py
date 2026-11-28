@@ -29,7 +29,10 @@ from PyQt6.QtWidgets import (
     QWidget,
 )
 
-from ..ui import ActionButton, Category, TopBar, apply_theme, icon, resolved_mode
+from ... import APP_NAME
+from ..ui import (
+    ActionButton, Category, TopBar, apply_app_identity, apply_theme, icon, resolved_mode,
+)
 from ..ui import settings as ui_settings
 from .actions import validation_issues
 from .canvas import Canvas
@@ -56,7 +59,7 @@ class ScriptEditorWindow(QMainWindow):
     def __init__(self, config_path: str | Path, parent: QWidget | None = None) -> None:
         super().__init__(parent)
         self._config_path = Path(config_path).expanduser().resolve()
-        self.setWindowTitle(f"pyflic — Script Editor — {self._config_path.name}")
+        self.setWindowTitle(f"{APP_NAME} — Script Editor — {self._config_path.name}")
         self.resize(1400, 860)
         self._scripts: list[dict[str, Any]] = []
         self._active_idx: int = -1
@@ -613,6 +616,7 @@ def launch(config_path: str | Path) -> None:
     import sys
 
     app = QApplication.instance() or QApplication(sys.argv)
+    apply_app_identity(app)
     apply_theme(app, mode=ui_settings.get("theme", "auto"))
     win = ScriptEditorWindow(Path(config_path))
     win.show()

@@ -1,6 +1,6 @@
 # Performance and caching
 
-Loading is the expensive step in pyflic: reading CSVs, subtracting baselines, and running
+Loading is the expensive step in pyFLIC: reading CSVs, subtracting baselines, and running
 detection across every well of every device. Everything after it is comparatively cheap.
 These are the levers.
 
@@ -25,7 +25,7 @@ The cache key is derived from the **SHA-256 hash of the configuration file** tog
 the **modification times and sizes of every DFM CSV** in `data/`, and of `Program.txt` and
 `Messages.csv` there when present, and from the time range and lick transform asked for.
 Change a parameter, edit the configuration, or replace a data file, and the key changes and
-the cache is bypassed automatically. A pyflic release that changes how the summary is
+the cache is bypassed automatically. A pyFLIC release that changes how the summary is
 computed retires the old entries the same way.
 
 That construction is why you almost never need to clear it: a stale entry cannot be

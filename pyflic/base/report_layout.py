@@ -35,6 +35,8 @@ from typing import Any, Callable, Sequence
 import numpy as np
 import pandas as pd
 
+from .. import APP_NAME
+
 # ---------------------------------------------------------------------------
 # Geometry, type and colour
 # ---------------------------------------------------------------------------
@@ -429,8 +431,8 @@ class ReportDocument:
         path = Path(path)
         path.parent.mkdir(parents=True, exist_ok=True)
         metadata = {"Title": f"{self.kind} — {self.subject}",
-                    "Author": "pyflic", "Subject": self.kind,
-                    "Creator": f"pyflic {self.version}".strip()}
+                    "Author": APP_NAME, "Subject": self.kind,
+                    "Creator": f"{APP_NAME} {self.version}".strip()}
         with self._rc():
             with PdfPages(path, metadata=metadata) as pdf:
                 for fig in self._render_pages():
@@ -957,7 +959,7 @@ class ReportDocument:
 
     def _draw_header(self, fig) -> None:
         y = 0.5
-        _text(fig, MARGIN_X, y, f"pyflic · {self.kind}", SIZE_SMALL, color=MUTED)
+        _text(fig, MARGIN_X, y, f"{APP_NAME} · {self.kind}", SIZE_SMALL, color=MUTED)
         _text(fig, PAGE_W - MARGIN_X, y, self.subject, SIZE_SMALL, color=MUTED,
               ha="right", bold=True)
         _hline(fig, MARGIN_X, PAGE_W - MARGIN_X, y + line_height(SIZE_SMALL) + 0.02,
@@ -968,7 +970,7 @@ class ReportDocument:
         _hline(fig, MARGIN_X, PAGE_W - MARGIN_X, y - 0.06, RULE, 0.8)
         left = f"Generated {self.generated}"
         if self.version:
-            left += f" · pyflic {self.version}"
+            left += f" · {APP_NAME} {self.version}"
         _text(fig, MARGIN_X, y, left, SIZE_SMALL - 0.5, color=MUTED)
         _text(fig, PAGE_W - MARGIN_X, y, f"Page {page} of {total}", SIZE_SMALL - 0.5,
               color=MUTED, ha="right")

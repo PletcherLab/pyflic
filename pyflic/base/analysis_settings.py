@@ -115,7 +115,7 @@ def write(analysis_dir: str | Path, recorded: Mapping[str, Any]) -> Path:
     path = Path(analysis_dir) / RECORD_FILENAME
     path.parent.mkdir(parents=True, exist_ok=True)
     payload = {"about": "The settings the results in this folder were computed "
-                        "with; pyflic compares them with the config to say "
+                        "with; pyFLIC compares them with the config to say "
                         "whether a re-run is needed.",
                "settings": dict(recorded)}
     path.write_text(json.dumps(payload, indent=2), encoding="utf-8")

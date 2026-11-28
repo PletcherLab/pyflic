@@ -110,7 +110,7 @@ Chamber Group's own training end, which a Slice could clip away.
 
 ## Coming from `analysis_0_360/`
 
-Older pyflic wrote ranged runs into `analysis_<start>_<end>/`. A Slice is that, done so a
+Older pyFLIC wrote ranged runs into `analysis_<start>_<end>/`. A Slice is that, done so a
 Project can pool it: declared once, with its own exclusions, never overwritten by another
-range. pyflic never reads, moves or deletes the old folders; `pyflic lint` lists them with the
+range. pyFLIC never reads, moves or deletes the old folders; `pyflic lint` lists them with the
 Slice that reproduces each.

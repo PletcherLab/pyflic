@@ -14,7 +14,7 @@ Closing it refreshes those lists, so a type you have just saved can be chosen at
 
 ## The list of types
 
-On the left, every type you can use: the three that ship with pyflic (Custom, Hedonic,
+On the left, every type you can use: the three that ship with pyFLIC (Custom, Hedonic,
 Progressive Ratio), then your lab's. A shipped type opens **read-only**; to change one,
 start a type of your own from it. A file in the library that cannot be used is counted
 under the list, with the reasons in its tooltip.
@@ -36,7 +36,7 @@ Leaving a type with unsaved changes, by opening another or starting a new one, a
 
 The **Lab library** card, under the list, shows the folder the lab's types are kept in, with
 **Change folder…** to choose another. Point it at a shared drive and everyone in the lab
-builds on the same types. The choice is remembered in your pyflic settings; the
+builds on the same types. The choice is remembered in your pyFLIC settings; the
 `PYFLIC_TYPE_LIBRARY` environment variable, when set, wins over it.
 
 ## What a type states

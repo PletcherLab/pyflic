@@ -1,4 +1,4 @@
-# Installing pyflic
+# Installing pyFLIC
 
 ## Requirements
 
@@ -89,7 +89,7 @@ reproducibility problem that is very hard to notice afterwards. Record the outpu
 
 ## Version control for your data
 
-pyflic writes results beside your data. If you keep experiments in git, exclude the
+pyFLIC writes results beside your data. If you keep experiments in git, exclude the
 generated folders:
 
 ```gitignore

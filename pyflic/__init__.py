@@ -22,6 +22,17 @@ try:
 except PackageNotFoundError:
     __version__ = "unknown"
 
+#: The app's name wherever a person reads it: window titles, help, and the answer to
+#: ``pyflic version --json``.  The package, the commands and the settings folder are
+#: ``pyflic`` and stay so.
+APP_NAME = "pyFLIC"
+#: The app's signature: this Font Awesome 5 solid glyph, in white, on a rounded square
+#: of this colour (``pyflic.base.ui.icons.render_app_badge``).  The Pletcher Lab's Lab
+#: Hub draws the same badge on this app's card from ``labapp.toml``, which states the
+#: same name, glyph and colour; ``tests/test_app_identity.py`` holds the two together.
+APP_GLYPH = "fa5s.utensils"
+APP_COLOR = "#7c3aed"
+
 if TYPE_CHECKING:  # pragma: no cover - for type checkers and IDEs only
     from .base.analytics import (
         bootstrap_metric,

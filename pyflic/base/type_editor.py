@@ -67,7 +67,7 @@ from .experiment_types.definition import (
     parse_definition,
 )
 from .gui_env import sanitize_input_method_environment
-from .ui import Card, Category, TopBar, apply_theme, icon
+from .ui import Card, Category, TopBar, apply_app_identity, apply_theme, icon
 from .ui import settings as ui_settings
 
 #: The layout combo: (label, definition value).
@@ -204,7 +204,7 @@ class ExperimentTypeEditor(QMainWindow):
         layout.setContentsMargins(6, 10, 10, 10)
         layout.setSpacing(8)
         self.read_only_note = QLabel(
-            "<b>Shipped with pyflic — read-only.</b>  Use <i>New from…</i> to start "
+            "<b>Shipped with pyFLIC — read-only.</b>  Use <i>New from…</i> to start "
             "a lab type from it.")
         self.read_only_note.setWordWrap(True)
         self.read_only_note.setVisible(False)
@@ -319,7 +319,7 @@ class ExperimentTypeEditor(QMainWindow):
 
     def _build_modules_card(self) -> Card:
         card = Card("Analysis Modules", Category.ANALYZE,
-                    subtitle="The analyses pyflic provides that this type runs.  Each "
+                    subtitle="The analyses pyFLIC provides that this type runs.  Each "
                              "states what it needs; the problems below say when a "
                              "choice cannot run.")
         _add_help(card, "concepts-experiment-types#analysis-modules",
@@ -485,7 +485,7 @@ class ExperimentTypeEditor(QMainWindow):
         self._loading = True
         try:
             self.type_list.clear()
-            self._list_heading("Shipped with pyflic")
+            self._list_heading("Shipped with pyFLIC")
             for definition in library.shipped_definitions():
                 self._list_entry(definition, "shipped")
             self._list_heading("Lab library")
@@ -981,6 +981,7 @@ def main() -> None:
     """``pyflic-types [name]``: the editor on its own."""
     sanitize_input_method_environment()
     app = QApplication.instance() or QApplication(sys.argv)
+    apply_app_identity(app)
     apply_theme(app, mode=ui_settings.get("theme", "auto"))
     name = sys.argv[1] if len(sys.argv) > 1 else None
     window = ExperimentTypeEditor(name=name)

@@ -90,7 +90,7 @@ from .config_editor import (
     _WestTabBar,
 )
 from .gui_env import sanitize_input_method_environment
-from .ui import ActionButton, Card, Category, TopBar, apply_theme
+from .ui import ActionButton, Card, Category, TopBar, apply_app_identity, apply_theme
 from .ui import settings as ui_settings
 from .ui.widgets import NoWheelComboBox
 
@@ -674,7 +674,7 @@ class ExperimentEditor(QMainWindow):
 
         card = Card("About this recording", Category.LOAD,
                     subtitle="Every field is optional and is saved under about:. "
-                             "pyflic never uses it to analyse; it is for whoever "
+                             "pyFLIC never uses it to analyse; it is for whoever "
                              "reads this config later.")
         ## about.run: the recording's id in the catalogue that filed it.  The
         ## catalogue writes it; it is shown here and written back as read.
@@ -2048,6 +2048,7 @@ def launch() -> None:
     current folder."""
     sanitize_input_method_environment()
     app = QApplication.instance() or QApplication(sys.argv)
+    apply_app_identity(app)
     apply_theme(app, mode=ui_settings.get("theme", "auto"))
     target = sys.argv[1] if len(sys.argv) > 1 else str(Path.cwd())
     window = ExperimentEditor(initial_path=target)

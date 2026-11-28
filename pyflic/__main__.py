@@ -102,7 +102,7 @@ def _launch_help(topic: str | None) -> None:
         print(_NO_DISPLAY_HINT, file=sys.stderr)
         raise SystemExit(1) from exc
 
-    from pyflic.base.ui import apply_theme
+    from pyflic.base.ui import apply_app_identity, apply_theme
     from pyflic.base.ui import settings as ui_settings
     from pyflic.help import available, open_help
 
@@ -120,6 +120,7 @@ def _launch_help(topic: str | None) -> None:
         print(_NO_DISPLAY_HINT, file=sys.stderr)
         raise SystemExit(1) from exc
 
+    apply_app_identity(app)
     apply_theme(app, mode=ui_settings.get("theme", "auto"))
     win = open_help(topic)
     if win is None:
@@ -149,12 +150,12 @@ def main() -> None:
         return
 
     if cmd == "version":
-        from pyflic import __version__
+        from pyflic import APP_NAME, __version__
         if "--json" in rest:
             import json
 
             from pyflic.handover import version_answer
-            print(json.dumps(version_answer("pyflic", __version__, Path(__file__).parent)))
+            print(json.dumps(version_answer(APP_NAME, __version__, Path(__file__).parent)))
             return
         print(__version__)
         return

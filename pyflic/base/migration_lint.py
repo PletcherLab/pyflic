@@ -212,7 +212,7 @@ def check_directory(directory: Path, *, in_project: bool = False
                 "warning",
                 f"{entry.name}/ is an orphaned output directory — outputs go "
                 f"to analysis/ now",
-                "move anything you still need, then delete it; pyflic will "
+                "move anything you still need, then delete it; pyFLIC will "
                 "never touch it", rel))
         elif entry.name.startswith(("analysis_", "qc_")):
             ## The window the folder was named after, when it says one: the
@@ -230,7 +230,7 @@ def check_directory(directory: Path, *, in_project: bool = False
                 f"{entry.name}/ is an orphaned windowed output directory — a "
                 f"time window is a Facet column or a Slice now (ADR-0008, ADR-0020)",
                 f"{slice_fix}set 'facet_cutoffs' under global: to get the same "
-                f"windows as columns in feeding_summary_facet.csv; pyflic never "
+                f"windows as columns in feeding_summary_facet.csv; pyFLIC never "
                 f"reads, moves or deletes it", rel))
         elif entry.name == ".pyflic_cache":
             issues.append(MigrationIssue(

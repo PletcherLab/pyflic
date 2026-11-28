@@ -5,13 +5,13 @@
 format = 1
 
 [app]
-name    = "pyflic"
+name    = "pyFLIC"
 summary = "Analyse FLIC feeding recordings"
 icon    = "fa5s.utensils"
 colour  = "#7c3aed"
 
 [windows.main]
-title = "pyflic"
+title = "pyFLIC"
 start = ["pyflic", "hub", "{folder}", "--person={person}"]
 
 [lookups.version]

@@ -1,13 +1,13 @@
 # Analysis Hub
 
-The main pyflic application, and where most work happens.
+The main pyFLIC application, and where most work happens.
 
 ```bash
 pyflic hub my_project/
 ```
 
 The argument is optional — run `pyflic hub` and choose a folder from the Project panel.
-Whatever you pass, pyflic works out what it is from its marker file: a `project.yaml` means
+Whatever you pass, pyFLIC works out what it is from its marker file: a `project.yaml` means
 a Project, a `flic_config.yaml` means an Experiment Directory, and a folder of Projects is
 a Batch.
 
@@ -266,7 +266,7 @@ tooltip saying what the item writes.
   (**Project design…**).
 
 What is stored is what is left *out*, so a config nobody touched runs everything, and an
-item a later pyflic adds is included until you untick it. A script's `run_qc`,
+item a later pyFLIC adds is included until you untick it. A script's `run_qc`,
 `run_analysis` and `run_plots` steps read the same lists, so a click and a script write the
 same files. See [`global.omit`](config-structure.md#globalomit).
 

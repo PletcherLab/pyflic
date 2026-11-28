@@ -1,7 +1,7 @@
 # Tasting
 
 Not every contact with the food is feeding. A fly may touch the liquid briefly without
-ingesting — sampling it rather than consuming it. pyflic separates these as **tasting**
+ingesting — sampling it rather than consuming it. pyFLIC separates these as **tasting**
 events.
 
 ## How tasting is identified

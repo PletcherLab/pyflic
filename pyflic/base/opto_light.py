@@ -662,7 +662,7 @@ class OptoLightQC:
                     f"{r['AcclimationExpected']:.0f}")
         if flag == oq.EVENT_DISAGREEMENT:
             return (f"{flag}: {r['FirmwareEvents']:.0f} Firmware Events and "
-                    f"{r['PyflicEvents']:.0f} pyflic feeding events under the ratio "
+                    f"{r['PyflicEvents']:.0f} pyFLIC feeding events under the ratio "
                     f"Paradigm's Main phase")
         firmware4 = _generation_of(r) == GENERATION_PARADIGM
         if flag in _UNEXPLAINED_FLAGS:
@@ -700,7 +700,7 @@ class OptoLightQC:
         settings = self.settings()
         out = ["", "Optogenetic light QC", "--------------------",
                "Was the light where the licks were?  The firmware lights a linkage group",
-               "from its own reading of the group's trigger wells during the run; pyflic",
+               "from its own reading of the group's trigger wells during the run; pyFLIC",
                "counts licks afterwards.  A lit sample is explained when a trigger well has",
                "a lick or a touch within the interval's light decay, plus "
                f"{settings.tolerance_samples} sample(s), before it.",
@@ -745,10 +745,10 @@ class OptoLightQC:
             lambda v: "—" if pd.isna(v) else f"{v / 60.0:.0f}")
         out.append(show.to_string(index=False))
         out.append("(Contact: minutes the emulated firmware trigger saw the signal above "
-                   "threshold with no pyflic lick or touch.)")
+                   "threshold with no pyFLIC lick or touch.)")
         if firmware4:
             out.append("(On a firmware 4.0.0 DFM, Contact is the minutes lit by "
-                       "Activations whose onset had no pyflic lick or touch.)")
+                       "Activations whose onset had no pyFLIC lick or touch.)")
         notes = self.experiment_notes()
         detail = self.lines()
         if notes or detail:
@@ -1004,7 +1004,7 @@ class OptoLightQC:
                 rules, rules_error = [], exc
             intro = (
                 "The firmware lights a linkage group from its own reading of the group's "
-                "trigger wells during the run; pyflic counts licks afterwards, from the "
+                "trigger wells during the run; pyFLIC counts licks afterwards, from the "
                 "baselined signal.  On a firmware 4.0.0 recording each Activation's light is "
                 "recorded to the millisecond: a fixed-length Activation is explained when "
                 "its trigger well had a lick or a touch at its onset, closed-loop light when "
@@ -1022,7 +1022,7 @@ class OptoLightQC:
             rules = []
             intro = (
                 "The firmware lights a linkage group from its own reading of the group's "
-                "trigger wells during the run; pyflic counts licks afterwards, from the "
+                "trigger wells during the run; pyFLIC counts licks afterwards, from the "
                 "baselined signal.  A lit sample is explained when a trigger well has a "
                 "lick or a touch within the interval's light decay, plus "
                 f"{settings.tolerance_samples} sample(s), before it.  Unexplained light — "

@@ -72,6 +72,7 @@ from . import layout as layout_mod
 from . import project as project_mod
 from . import selections as sel
 from . import slices as slices_mod
+from .. import APP_NAME
 from ..handover import take_person, titled
 from .gui_env import sanitize_input_method_environment
 from .light_summary import NO_TRAINING_INFORMATION
@@ -83,6 +84,7 @@ from .ui import (
     Category,
     OutputLog,
     PlotDock,
+    apply_app_identity,
     apply_theme,
     blocked_color,
     icon,
@@ -237,7 +239,7 @@ class AnalysisHubWindow(QMainWindow):
         #: Who the window was opened for, when a launcher said (pyflic.handover).
         #: Kept for as long as the window is open.
         self.person: str | None = person
-        self.setWindowTitle(titled("pyflic Analysis Hub", person))
+        self.setWindowTitle(titled(f"{APP_NAME} Analysis Hub", person))
         self.resize(1280, 860)
 
         #: The working container — a Batch or a Project — and what is loaded.
@@ -433,7 +435,7 @@ class AnalysisHubWindow(QMainWindow):
         ## Clear Errors.  The first topic in reading order is the way in.
         self.dock.add_corner_widget(HelpButton(
             "getting-started", self.dock,
-            tooltip="Open pyflic help — the start page, the topic list and search"))
+            tooltip=f"Open {APP_NAME} help — the start page, the topic list and search"))
         install_help_shortcut(self, "app-hub")
 
     def _build_panels(self) -> None:
@@ -1437,7 +1439,7 @@ class AnalysisHubWindow(QMainWindow):
         self.ai_provider.currentTextChanged.connect(self._refresh_ai_models)
         row.addWidget(self.ai_provider, 1)
         _add_row_help(row, "concepts-ai-summary#providers-and-keys",
-                      "AI providers, and where pyflic looks for their API keys")
+                      "AI providers, and where pyFLIC looks for their API keys")
         card.add_body(row)
 
         mrow = QHBoxLayout()
@@ -4202,6 +4204,7 @@ class MemberConfigsDialog(QDialog):
 def main() -> None:
     sanitize_input_method_environment()
     app = QApplication.instance() or QApplication(sys.argv)
+    apply_app_identity(app)
     app.setApplicationName("pyflic Analysis Hub")
     apply_theme(app, mode=ui_settings.get("theme", "auto"))
     person, rest = take_person(sys.argv[1:])

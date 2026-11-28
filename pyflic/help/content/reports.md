@@ -1,6 +1,6 @@
 # Reports
 
-pyflic writes two PDF reports: one per member, and one per Project. Both are laid out the
+pyFLIC writes two PDF reports: one per member, and one per Project. Both are laid out the
 same way — US Letter pages of one size, a running header, "Page n of N" in the footer, a
 contents list on the first pages, tables that continue across pages with their header
 repeated, and figures drawn to fit their box under the report's own heading.

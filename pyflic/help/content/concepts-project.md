@@ -1,6 +1,6 @@
 # Projects and members
 
-pyflic has three structural levels, each recognised by a marker file:
+pyFLIC has three structural levels, each recognised by a marker file:
 
 | Level | Marker | Its children are | Found by |
 |---|---|---|---|
@@ -233,7 +233,7 @@ Blocked belongs to the **member**, never to the Project: a Project with four hea
 members and one blocked one analyses the four.
 
 **Filing** moves `DFM*.csv` into `data/`, with the `Program.txt` and `Messages.csv`
-PyMCU exported beside them, since pyflic reads both only from `data/`. Every other loose
+PyMCU exported beside them, since pyFLIC reads both only from `data/`. Every other loose
 file goes into `extra_files/`. Every `.yaml` file and any `remove_chambers.csv` stays
 exactly where it is — at a member root those are configuration and declaration, never
 data. Nothing is ever overwritten. A member whose config names a `data_folder` is never
@@ -253,11 +253,11 @@ managed/
     project.yaml                   ← the Project
     R-20261020-asmith-01/          ← a member
       flic_config.yaml             ← data_folder: ../../../../../runs/flic/2026/R-20261020-asmith-01/data
-      analysis/  qc/               ← everything pyflic writes for it
+      analysis/  qc/               ← everything pyFLIC writes for it
 ```
 
 Such a member's config usually holds `data_folder:`, `dfms:` and the design's description
-under `global:`, and inherits every analysis setting like any other. Everything pyflic writes for it — the analysis,
+under `global:`, and inherits every analysis setting like any other. Everything pyFLIC writes for it — the analysis,
 the QC, its report, its Slices, the cache — stays in the member's folder, and the pooled
 outputs in the Project's. Two Projects may read one recording with different designs;
 neither changes the other. Within one Project a recording is read once: a second member
@@ -285,7 +285,7 @@ managed/
     R-20261020-asmith-01/          ← a member
       flic_member.yaml             ← config: ../../../../../runs/flic/2026/R-20261020-asmith-01/flic_config.yaml
                                      data_folder: ../../../../../runs/flic/2026/R-20261020-asmith-01/data
-      remove_chambers.csv  analysis/  qc/   ← everything pyflic writes for it
+      remove_chambers.csv  analysis/  qc/   ← everything pyFLIC writes for it
 ```
 
 Without `data_folder:` the data are the `data/` beside the named config. Correct a chamber
@@ -300,7 +300,7 @@ any member's must, and each DFM's PI Direction is read from it. Every analysis s
 the design's: detection parameters, constants and transforms the recording's config
 states are **not used**, and the Project's warnings name them. So two Projects may analyse
 one recording with different settings, and neither changes the recording. *Write the
-design into the members* never writes such a member, and nothing pyflic writes for it goes
+design into the members* never writes such a member, and nothing pyFLIC writes for it goes
 beside the recording's config.
 
 The member is blocked, with the path it looked for, when `config:` is missing or names a

@@ -3,13 +3,23 @@
 Wraps ``qtawesome`` so glyph names live in one file and tinting follows
 the active theme + category color.  Use ``icon("load")`` for a category
 icon, or ``icon("fa5s.folder")`` for an explicit qtawesome name.
+
+The app's own badge is here too: :func:`render_app_badge` draws it,
+:func:`app_icon` is the window and taskbar icon made of it, and
+:func:`apply_app_identity` is the one call each program makes once its
+``QApplication`` exists.
 """
 
 from __future__ import annotations
 
-import qtawesome as qta
-from PyQt6.QtGui import QIcon
+import sys
 
+import qtawesome as qta
+from PyQt6.QtCore import QRectF, Qt
+from PyQt6.QtGui import QColor, QIcon, QPainter, QPixmap
+from PyQt6.QtWidgets import QApplication
+
+from ... import APP_COLOR, APP_GLYPH, APP_NAME  # noqa: F401  (APP_NAME: for callers)
 from .theme import Category, category_color, resolved_mode
 
 # Logical name → (qtawesome glyph, default Category for tinting).
@@ -127,3 +137,78 @@ def icon(name: str, category: Category | None = None, color: str | None = None) 
     if color is None:
         color = _tint_for(category if category is not None else default_category)
     return qta.icon(glyph, color=color)
+
+
+# ---------------------------------------------------------------------------
+# The app's badge
+# ---------------------------------------------------------------------------
+
+#: The sizes :func:`app_icon` holds the badge at, in px.
+APP_ICON_SIZES: tuple[int, ...] = (16, 24, 32, 48, 64, 128, 256)
+
+#: What Windows files this app's windows under in the taskbar.  An identifier,
+#: not a shown name: a shortcut pinned to the taskbar is tied to it.
+WINDOWS_APP_ID = "PletcherLab.pyFLIC"
+
+
+def render_app_badge(size: int) -> QPixmap:
+    """The app's badge at *size* px: its glyph in white on a rounded square of its colour.
+
+    The same badge the Lab Hub shows on this app's card.
+    """
+    pm = QPixmap(size, size)
+    pm.fill(Qt.GlobalColor.transparent)
+    p = QPainter(pm)
+    p.setRenderHint(QPainter.RenderHint.Antialiasing)
+    p.setRenderHint(QPainter.RenderHint.SmoothPixmapTransform)
+    s = float(size)
+    p.setPen(Qt.PenStyle.NoPen)
+    p.setBrush(QColor(APP_COLOR))
+    corner = s * 0.22
+    p.drawRoundedRect(QRectF(0, 0, s, s), corner, corner)
+    glyph = s * 0.58
+    side = max(1, round(glyph))
+    glyph_pm = qta.icon(APP_GLYPH, color="#ffffff").pixmap(side, side)
+    target = QRectF((s - glyph) / 2, (s - glyph) / 2, glyph, glyph)
+    p.drawPixmap(target, glyph_pm, QRectF(glyph_pm.rect()))
+    p.end()
+    return pm
+
+
+def app_icon() -> QIcon:
+    """The window and taskbar icon of every pyFLIC program: the badge, at several sizes."""
+    ico = QIcon()
+    for size in APP_ICON_SIZES:
+        ico.addPixmap(render_app_badge(size))
+    return ico
+
+
+def set_windows_app_id() -> None:
+    """On Windows, file this process's windows under pyFLIC in the taskbar.
+
+    Without an explicit AppUserModelID Windows groups them under ``python.exe``
+    and shows Python's icon whatever icon the windows carry.  It must be set
+    before the first window is created.  Does nothing on any other platform,
+    and never raises: a taskbar icon is not worth a program that does not start.
+    """
+    if sys.platform != "win32":
+        return
+    try:
+        import ctypes
+
+        ctypes.windll.shell32.SetCurrentProcessExplicitAppUserModelID(WINDOWS_APP_ID)
+    except Exception:  # noqa: BLE001
+        pass
+
+
+def apply_app_identity(app: QApplication) -> None:
+    """Make *app*'s windows pyFLIC's: the badge as their icon, and on Windows the
+    taskbar entry too.
+
+    Every program that opens a window calls this once, right after its
+    ``QApplication`` exists and before it creates a window.  The application
+    icon is what the taskbar shows on Windows, X11 and macOS, and what a window
+    that sets no icon of its own carries.
+    """
+    set_windows_app_id()
+    app.setWindowIcon(app_icon())

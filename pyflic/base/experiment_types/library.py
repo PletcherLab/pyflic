@@ -219,7 +219,7 @@ def write_copy(definition: TypeDefinition, start: str | Path) -> Path:
     """Copy *definition* beside the data at *start* (ADR-0019).  A shipped
     type needs no copy: ``ValueError``."""
     if is_shipped_name(definition.name):
-        raise ValueError(f"'{definition.name}' is shipped with pyflic and is referenced "
+        raise ValueError(f"'{definition.name}' is shipped with pyFLIC and is referenced "
                          f"by name; it needs no copy")
     return write_definition(definition, copy_path(start))
 

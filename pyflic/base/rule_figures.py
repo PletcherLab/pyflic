@@ -826,7 +826,7 @@ _WHAT: dict[str, str] = {
     "spacing": "Time from the previous Main onset, longer gaps in the last bar",
     "series": "The Requirement each Main Activation met, by its number K (a little spread "
               "across K)",
-    "relight": "Each Activation's delay after pyflic's last activity sample, good to a "
+    "relight": "Each Activation's delay after pyFLIC's last activity sample, good to a "
                "record either way",
 }
 #: Each plot's title.

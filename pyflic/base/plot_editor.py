@@ -66,7 +66,8 @@ from . import project as project_mod
 from . import pubfigures
 from . import slices as slices_mod
 from .gui_env import sanitize_input_method_environment
-from .ui import Category, apply_theme, icon
+from .. import APP_NAME
+from .ui import Category, apply_app_identity, apply_theme, icon
 from .ui import settings as ui_settings
 from .ui.widgets import (
     ActionButton,
@@ -103,7 +104,7 @@ class PlotEditorWindow(QMainWindow):
 
     def __init__(self, target: str | None = None) -> None:
         super().__init__()
-        self.setWindowTitle("pyflic Plot Editor")
+        self.setWindowTitle(f"{APP_NAME} Plot Editor")
         self.resize(1300, 880)
 
         self.project: project_mod.Project | None = None
@@ -1016,6 +1017,7 @@ class PlotEditorWindow(QMainWindow):
 def main() -> None:
     sanitize_input_method_environment()
     app = QApplication.instance() or QApplication(sys.argv)
+    apply_app_identity(app)
     app.setApplicationName("pyflic Plot Editor")
     apply_theme(app, mode=ui_settings.get("theme", "auto"))
     target = sys.argv[1] if len(sys.argv) > 1 else None

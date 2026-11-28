@@ -1697,7 +1697,7 @@ class Project:
         if not saved:
             return []
         return [f"{' and '.join(saved)} {'was' if len(saved) == 1 else 'were'} saved "
-                f"after this analysis, which predates pyflic recording the settings "
+                f"after this analysis, which predates pyFLIC recording the settings "
                 f"an analysis used"]
 
     def run_all(self, *, make_reports: bool = True,

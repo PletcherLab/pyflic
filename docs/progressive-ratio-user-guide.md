@@ -622,7 +622,7 @@ Events, and records how many each light event needed. pyflic measures their
 trend across the Test, `TrendRhoFirmware`, beside the trend of pyflic's
 licks. The *no increasing trend* warning stays on pyflic's licks. When the
 firmware's count rises and pyflic's licks do not, the group gets a note
-instead: *the firmware counted rising Events per light event; pyflic's licks
+instead: *the firmware counted rising Events per light event; pyFLIC's licks
 did not follow: check detection*. The fly worked to the schedule, and
 pyflic's detection missed some of it. Under a fixed ratio the requirement
 never rises, so no trend is judged at all.
@@ -1111,7 +1111,7 @@ the same device, or in the same recording, as independent.
 | "Training was empty" | the ratio Paradigm had no Acclimation and nothing ran before it | nothing: Training ended at the start, and every light event is Test |
 | "Paradigm restarted at Program Interval *k*" | a later interval named a different Paradigm, so the firmware started the well afresh | check the program was the one you meant; only the first ratio run is the Test |
 | A group failed for **broken yoking** | the yoked chamber's light differed from the paired chamber's, or a yoked well counted light events of its own | check the lid's wiring and the program's linkage; the yoked fly did not get its partner's light |
-| "the firmware counted rising Events per light event; pyflic's licks did not follow" | the fly worked to the schedule, and pyflic's detection missed some of its feeding | look at the paired sucrose well's baselined trace and the detection parameters |
+| "the firmware counted rising Events per light event; pyFLIC's licks did not follow" | the fly worked to the schedule, and pyflic's detection missed some of its feeding | look at the paired sucrose well's baselined trace and the detection parameters |
 | A group failed for **self-triggered light** | the sucrose well's resting level drifted, so the light fired on its own | look at *Sucrose Well resting level*; the group is correctly excluded |
 | A group failed for **implausible training** | training was completed by the sensor, not the fly | check the well and the fly; the group is correctly excluded |
 | A group failed for **requirement series wrong** | a Test light event met a Requirement the Test Paradigm's series does not give; the firmware keeps its series exactly | check that `Program.txt` is the one exported with this recording; the Requirement each light event met is in `pr_light_events.csv` |

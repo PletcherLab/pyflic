@@ -1,6 +1,6 @@
 # Facets: time windows as a column
 
-A **facet** is a named time window within a recording. Facets are how pyflic splits a run
+A **facet** is a named time window within a recording. Facets are how pyFLIC splits a run
 into phases — acclimation, test, recovery — without splitting the output into directories.
 
 ## Windows are a column, not a directory

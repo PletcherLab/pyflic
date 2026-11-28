@@ -369,4 +369,4 @@ def rule_sentence(paradigm: op.Paradigm) -> str:
             which = f"every {_ordinal(int(ratio))} Firmware Event (Ratio {int(ratio)})"
         return (f"{name} (fixed length, ratio): {which} lights the LED for "
                 f"{_ms(p.activation_ms)}{_event_clause(p)}{_acclimation_clause(p)}")
-    return f"{name} ({p.type_name}): a rule pyflic does not know"
+    return f"{name} ({p.type_name}): a rule pyFLIC does not know"

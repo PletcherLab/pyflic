@@ -31,7 +31,7 @@ Hedonic and Progressive Ratio experiments must name both wells under `global.wel
 
 ### "Unknown experiment_type"
 
-The config names a type pyflic cannot find: it is not shipped, there is no
+The config names a type pyFLIC cannot find: it is not shipped, there is no
 `experiment_type.yaml` copy of it beside the data, and the lab's type library has none. The
 message lists the types it knows. Check the spelling, point the Experiment Type Editor at
 your lab's library, or copy the type's file in. See
@@ -67,7 +67,7 @@ misnamed segment can land out of sequence.
 ### "DFM 99 is the Environmental Monitor, not a DFM"
 
 The config has an entry for DFM 99. That id is the Environmental Monitor's, which records
-the rig's temperature, humidity and light, and pyflic never reads it as a DFM. Delete the
+the rig's temperature, humidity and light, and pyFLIC never reads it as a DFM. Delete the
 entry. See [DFMs and chambers](config-dfms-chambers.md#dfm-99-is-the-environmental-monitor).
 
 ### "facet_source: program takes the Facets from data/Program.txt"
@@ -83,7 +83,7 @@ for that DFM. Copy in the `Program.txt` the MCU exported for this recording, or 
 
 Three common causes, in the order worth checking:
 
-1. **`excluded_chambers` in the YAML.** This key is ignored at load time. pyflic prints a
+1. **`excluded_chambers` in the YAML.** This key is ignored at load time. pyFLIC prints a
    warning telling you to migrate to `remove_chambers.csv` — look for it in the load
    output. See [exclusions](config-dfms-chambers.md#excluding-chambers).
 2. **A group-name mismatch.** Inside a Project, the design's `exclusion_group:` names the
@@ -173,12 +173,12 @@ Test window ends at the restart: the breaking point is judged up to it, and cens
 the fly was still responding there. The note is in `pr_light_qc.csv`, `summary.txt` and the
 report. Nothing is lost by it but the Test after the restart.
 
-### "the firmware counted rising Events per light event; pyflic's licks did not follow"
+### "the firmware counted rising Events per light event; pyFLIC's licks did not follow"
 
 A note under a ratio Paradigm with `Counter: Events`: the firmware counted more feeding
 bouts for each light event as the requirement rose, as a working progressive ratio should,
-while pyflic's licks per light event did not rise. The fly worked to the schedule and
-pyflic's detection missed some of it. Look at the baselined trace of the paired sucrose
+while pyFLIC's licks per light event did not rise. The fly worked to the schedule and
+pyFLIC's detection missed some of it. Look at the baselined trace of the paired sucrose
 well, and the detection parameters, before trusting the *no increasing trend* warning beside
 it. Under `Counter: Contact`, the default, the firmware counts milliseconds of contact, not
 bouts, so this note never appears.
@@ -220,7 +220,7 @@ firmware for the next recording; this one cannot gain what it did not record. Se
 
 Open `qc/opto/opto_light_qc.csv` and the **Light explained by licks** figure. Red light
 beside orange in the panel to its right is a trigger well the firmware read as touched while
-pyflic saw nothing: a drifting or leaking well, whose light is not evidence of feeding. Red
+pyFLIC saw nothing: a drifting or leaking well, whose light is not evidence of feeding. Red
 light with no orange is light the firmware had no reason to switch on — check the lid and
 the linkage. A failed
 group is flagged, not excluded, unless `exclude_failed_opto_chambers` is on. Without
@@ -230,7 +230,7 @@ only warns. See [Optogenetic experiments](concepts-optogenetics.md).
 ### "holds more than one Program.txt"
 
 `data/` may hold one `Program.txt`, the one the MCU exported for this recording. Remove the
-others; which one describes the run is not a guess pyflic will make.
+others; which one describes the run is not a guess pyFLIC will make.
 
 ### "firmware 4.0.0 recording without Program.txt"
 
@@ -286,12 +286,12 @@ Acclimation cut short by the end of the recording or by a new Paradigm is never 
 ### "firmware events disagree"
 
 Under a ratio Paradigm with `Counter: Events` the firmware counts its own feeding bouts,
-Firmware Events, and pyflic counts its feeding events from the same signal. They are
-different detectors and differ at the edges. Like the firmware, pyflic's count leaves out
+Firmware Events, and pyFLIC counts its feeding events from the same signal. They are
+different detectors and differ at the edges. Like the firmware, pyFLIC's count leaves out
 the bouts that start while the well's own Activation is lit. A trigger well whose two counts differ by more than
 `opto_event_disagreement_warn_fraction` (25%) of the Firmware Events warns, once either count
-reaches 5. Far more Firmware Events than pyflic events is a drifting well or thresholds that
-miss real feeding; far fewer is pyflic splitting bouts the firmware joins. Compare the
+reaches 5. Far more Firmware Events than pyFLIC events is a drifting well or thresholds that
+miss real feeding; far fewer is pyFLIC splitting bouts the firmware joins. Compare the
 firmware's `EventGapMs` with your `feeding_event_link_gap`, and look at the baselined trace.
 Under `Counter: Contact`, the default, there are no Firmware Events, so this check does not
 run.
@@ -313,10 +313,10 @@ not widen it to clear a failure: the firmware's own timing is exact.
 
 ### "contact without activation", "non-feeding dark", "interval started late"
 
-Warnings, because they rest on pyflic's lick detection or on PyMCU's timing rather than on
+Warnings, because they rest on pyFLIC's lick detection or on PyMCU's timing rather than on
 the firmware's own record:
 
-- **contact without activation**: FixedInterval contact pyflic saw, with the well free,
+- **contact without activation**: FixedInterval contact pyFLIC saw, with the well free,
   that earned no light. Contact below the firmware's threshold, a sensor that stopped
   responding, or a `feeding_threshold` that counts noise. Look at the baselined trace.
 - **non-feeding dark**: a NonFeeding light that stayed off when the fly was not feeding. A

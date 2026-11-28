@@ -26,7 +26,7 @@ and **Save** writes the config into that folder. A folder that has one opens it.
 ## About
 
 Everything on this tab is optional and is saved under [`about:`](config-structure.md#about).
-pyflic never uses it to analyse; it is for whoever reads the config later.
+pyFLIC never uses it to analyse; it is for whoever reads the config later.
 
 - **Filed as**: the recording's id in the catalogue that filed it (`about.run`). It appears
   only for a filed recording. The catalogue writes it; you cannot change it here, and a
@@ -134,7 +134,7 @@ DFM's other parameter overrides, `scripts:`, `data_folder:` — is written back 
 read. A new standalone config gets an empty `params:`, which means every default.
 
 Inside `about:`, the editor writes the fields it shows and keeps the rest as read: the
-catalogue's id, a level's registry term, any key pyflic does not know, and what the file
+catalogue's id, a level's registry term, any key pyFLIC does not know, and what the file
 says about a factor or level the design does not declare.
 
 Inside a Project, the design is the Project's: it is shown read-only, and a save writes

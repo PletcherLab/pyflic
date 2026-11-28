@@ -518,12 +518,12 @@ def missed_contacts(rows: pd.DataFrame, paradigm: op.Paradigm,
     fired = n_free >= int(min_runs) and n_missed > warn_fraction * n_free
     reason = ""
     if fired:
-        reason = (f"{CONTACT_WITHOUT_ACTIVATION}: {n_missed} of {n_free} runs of pyflic "
+        reason = (f"{CONTACT_WITHOUT_ACTIVATION}: {n_missed} of {n_free} runs of pyFLIC "
                   f"activity at {op.wells_label(sorted(eligible))} that began with the well "
                   f"free under {paradigm.name} ({_pct(n_missed, n_free)}) brought no "
                   f"Activation; opto_missed_contact_warn_fraction is {warn_fraction:g}.  Free: "
                   f"its Activation over and {_spacing(paradigm):.0f} ms (the longer of "
-                  f"LockoutMs and ActivationMs) since its last onset.  pyflic's lick detection "
+                  f"LockoutMs and ActivationMs) since its last onset.  pyFLIC's lick detection "
                   f"is not the firmware's threshold: contact that did not reach the "
                   f"firmware's threshold, or a dead sensor")
     return CheckResult(CONTACT_WITHOUT_ACTIVATION, True, value=n_missed, judged=n_free,
@@ -788,12 +788,12 @@ def non_feeding_dark(on_ms: Mapping[int, np.ndarray], activity: Mapping[int, np.
         max_on = int(paradigm.max_on_ms or 0)
         window = f" and within its MaxOnMs of {max_on} ms after that" if max_on else ""
         reason = (f"{NON_FEEDING_DARK}: dark for {dark:.0f} s of the {expected:.0f} s "
-                  f"{paradigm.name}'s rule says lit ({_pct(dark, expected)}): no pyflic "
+                  f"{paradigm.name}'s rule says lit ({_pct(dark, expected)}): no pyFLIC "
                   f"activity at {op.wells_label(sorted(eligible))} for longer than its "
                   f"OnDelayMs of {int(paradigm.on_delay_ms or 0)} ms plus {tol_ms:g} ms "
                   f"(opto_activation_tolerance_ms){window}; "
                   f"opto_non_feeding_dark_warn_fraction is {warn_fraction:g}.  Contact the "
-                  f"firmware read that pyflic did not (a drifting baseline), or a longer "
+                  f"firmware read that pyFLIC did not (a drifting baseline), or a longer "
                   f"OnDelayMs than Program.txt states")
     return CheckResult(NON_FEEDING_DARK, True, value=dark, judged=expected, fired=fired,
                        reason=reason)

@@ -726,7 +726,7 @@ def test_the_summary_and_report_name_the_new_flags_with_their_numbers(choice, tm
     lines = "\n".join(choice.opto.summary_lines())
     assert "Firmware 4.0.0 checks: opto_event_disagreement_warn_fraction=0.25" in lines
     assert "firmware events disagree under the ratio Paradigm's Main phase: W5" in lines
-    assert "Activations whose onset had no pyflic lick or touch" in lines
+    assert "Activations whose onset had no pyFLIC lick or touch" in lines
     assert "DFM generations: DFM 1, 2 generation 3" in lines
     bullets = [b for b in choice.opto.report_qc_blocks() if isinstance(b, rl.Bullets)]
     assert any("firmware events disagree under the ratio Paradigm's Main phase" in item

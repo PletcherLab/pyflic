@@ -465,7 +465,7 @@ def selection_file(experiment: Any) -> Path:
             ## (ADR-0031): a Selection belongs to the Project analysing it.
             raise ValueError(
                 f"{directory.name} names its recording's config ({found.path}) in its "
-                f"{MEMBER_FILENAME}, which pyflic never writes: make the folder that holds "
+                f"{MEMBER_FILENAME}, which pyFLIC never writes: make the folder that holds "
                 f"it a Project, whose project.yaml holds the Selection.")
         return directory / CONFIG_FILENAME
     if not (read_design(marker.parent).get("global") or {}):

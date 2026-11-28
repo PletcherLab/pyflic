@@ -82,7 +82,7 @@ import yaml
 
 from .ui import (
     ActionButton, Card, Category, OutputLog, TopBar,
-    apply_theme, category_color, icon, resolved_mode,
+    apply_app_identity, apply_theme, category_color, icon, resolved_mode,
 )
 from . import slices as slices_mod
 from .gui_env import sanitize_input_method_environment
@@ -2799,6 +2799,7 @@ def main() -> None:
 
     sanitize_input_method_environment()
     app = QtWidgets.QApplication(sys.argv)
+    apply_app_identity(app)
     app.setApplicationName("FLIC QC Viewer")
     apply_theme(app, mode=ui_settings.get("theme", "auto"))
     win = MainWindow(experiment_dir, qc_dir=qc_dir)

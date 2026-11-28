@@ -1543,7 +1543,7 @@ def parse_program(text: str, *, path: str | Path | None = None) -> OptoProgram:
         if authored:
             raise ProgramError(
                 f"{where}this looks like an authored MCU program ([General] / [DFM] "
-                f"sections).  pyflic reads the Program.txt the MCU exports for a run, "
+                f"sections).  pyFLIC reads the Program.txt the MCU exports for a run, "
                 f"whose sections read ***DFM 1***")
         detail = "; ".join(f"DFM {k}: {v}" for k, v in sorted(program.rejected.items()))
         raise ProgramError(f"{where}no DFM section could be read"

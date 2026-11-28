@@ -293,7 +293,7 @@ type.
 
 | File | One row per | What it is |
 |---|---|---|
-| `summary.txt` | — | the run in text. Read it first. Sections: pyflic version; config path; loaded DFMs; treatments; detection parameters; the experimental design table (DFM, chamber → treatment, **after** exclusions); *Chambers excluded (group '…')*; *Chambers removed by auto_remove_chambers* with reasons; per-DFM details (file version, **generation**, where light seconds came from, raw rows, actual time range, parameters); *QC summary* (integrity, data breaks, simultaneous feeding, when QC ran with the analysis); *Optogenetic light QC*; Progressive Ratio training, light QC and breaking point tables, with the breaking point at other gaps; and *Analysis Set (Run analysis)*: what was included, left out on purpose, and not applicable |
+| `summary.txt` | — | the run in text. Read it first. Sections: pyFLIC version; config path; loaded DFMs; treatments; detection parameters; the experimental design table (DFM, chamber → treatment, **after** exclusions); *Chambers excluded (group '…')*; *Chambers removed by auto_remove_chambers* with reasons; per-DFM details (file version, **generation**, where light seconds came from, raw rows, actual time range, parameters); *QC summary* (integrity, data breaks, simultaneous feeding, when QC ran with the analysis); *Optogenetic light QC*; Progressive Ratio training, light QC and breaking point tables, with the breaking point at other gaps; and *Analysis Set (Run analysis)*: what was included, left out on purpose, and not applicable |
 | `feeding_summary.csv` | analysed chamber, whole recording | the main per-chamber metrics (section 7). Only chambers assigned to a treatment and not excluded have a row |
 | `feeding_summary_facet.csv` | analysed chamber × Facet | the same metrics per time window, with `Facet` and `FacetRange` first |
 | `removed_chambers.csv` | auto-removed chamber | `DFM, Chamber, Treatment, Reason`, for example `LicksA=0 < min_untransformed_licks_cutoff=20` |
@@ -403,7 +403,9 @@ Check each of these and report anything that fails:
   Member with a config, including any left out. If `N` is smaller than the list,
   compare with the `Experiment` column of `<name>_Summary.csv` to see who is
   missing.
-- **pyflic version.** `summary.txt` starts with `pyflic version: …`. Members
+- **pyFLIC version.** `summary.txt` starts with `pyFLIC version: …`; one written
+  before 2026-11-28 says `pyflic version: …`, and report sentences from then say
+  pyflic where newer ones say pyFLIC. It is the same program. Members
   analysed by different versions may differ in what they contain (for example a
   Member analysed before the breaking-point table existed has none). Report
   version differences between Members.
@@ -1008,7 +1010,7 @@ gap is not robust.
 depends on pyflic detecting at least one lick. Detection that misses brief licks
 turns real responses into lick-free events, lowers breaking points and can fail
 groups as self-triggered. A note *the firmware counted rising Events per light
-event; pyflic's licks did not follow: check detection* means exactly that.
+event; pyFLIC's licks did not follow: check detection* means exactly that.
 
 ### 8.11 Severity and propagation
 

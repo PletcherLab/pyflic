@@ -90,7 +90,7 @@ inherits. It is a fact about the recording, so it stays free inside a Project. S
 ## Roles are read, not written
 
 On an optogenetic DFM every chamber gets a **Role** — Paired, Yoked, Mutual, Self, Open or
-Unlit — that says what it was to the light. pyflic reads it from `Program.txt`'s linkage and
+Unlit — that says what it was to the light. pyFLIC reads it from `Program.txt`'s linkage and
 thresholds, or without it from the data. You never write it, and it is
 not a treatment: do not declare it as a design factor. It appears as a `Role` column beside
 `Treatment`. A Progressive Ratio DFM is the one case you may state, with `paired_chambers`
@@ -100,7 +100,7 @@ or `chamber_groups`, and the program is checked against it. See
 ## DFM 99 is the Environmental Monitor
 
 ID 99 belongs to the Environmental Monitor, which records the rig's temperature, humidity
-and light, not to a DFM. pyflic never reads it as one:
+and light, not to a DFM. pyFLIC never reads it as one:
 
 - a new member's `dfms:` block never gets an entry for it;
 - a config that names `99` under `dfms:` is refused, and `pyflic lint` reports it, with
@@ -165,7 +165,7 @@ also why a typo in a script name silently applies *no* exclusions, since a group
 not exist is simply empty.
 
 > **`excluded_chambers` in YAML no longer works.** The key is ignored at load time and
-> pyflic prints a warning telling you to migrate it to `remove_chambers.csv`. If you are
+> pyFLIC prints a warning telling you to migrate it to `remove_chambers.csv`. If you are
 > carrying an old configuration, check the load output for that warning — your exclusions
 > are not being applied.
 

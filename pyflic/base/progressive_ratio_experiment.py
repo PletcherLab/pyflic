@@ -3221,7 +3221,7 @@ class ProgressiveRatioExperiment(TwoWellExperiment):
                         table["TrendRhoFirmware"])
             firmware = ("  The firmware records each light event's Activation, so the "
                         "trend is also read on its Firmware Events; one that rises while "
-                        "the licks do not is a note on pyflic's detection, not a warning.")
+                        "the licks do not is a note on pyFLIC's detection, not a warning.")
         progressive = bool(self.progressive_groups())
         warnings = ("no increasing trend in licks per light event and a rising or "
                     "elevated resting level are warnings" if progressive else
@@ -3232,9 +3232,9 @@ class ProgressiveRatioExperiment(TwoWellExperiment):
             rl.Heading("Progressive ratio: light QC", level=2),
             rl.Paragraph(
                 "The firmware lights a group from its own reading of the paired chamber's "
-                "Sucrose Well during the run; pyflic counts licks afterwards, from the "
+                "Sucrose Well during the run; pyFLIC counts licks afterwards, from the "
                 "baselined signal.  A Sucrose Well whose resting level creeps up looks "
-                "continuously touched to the firmware and flat to pyflic, so the light "
+                "continuously touched to the firmware and flat to pyFLIC, so the light "
                 "fires on its own schedule.  Self-triggered light (a run of "
                 f"{settings.lick_free_run} or more lick-free Test light events) and "
                 "implausible training (training light events with no sucrose lick) fail a "

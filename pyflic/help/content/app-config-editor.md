@@ -44,7 +44,7 @@ the save (see [Exclusion Groups and Slices](#exclusion-groups-and-slices)).
 
 - **Data Folder** — where the recording is read from, when it is not the `data/` beside
   this config: a path relative to this folder, with forward slashes. Blank (the usual
-  case) reads `data/`, and no key is written. pyflic only reads that folder; everything it
+  case) reads `data/`, and no key is written. pyFLIC only reads that folder; everything it
   writes stays in this one. A Project's design never locks it, because it belongs to this
   experiment alone. See [`data_folder`](config-structure.md#data-folder).
 - **Experiment Type** — the assay; its `?` opens
@@ -100,7 +100,7 @@ the breaking point's **Break gap** (`pr_break_gap_min`) and **Test window cap**
 (`pr_test_window_min`). They follow the thresholds' rule. A blank field shows the type's
 default as grey text and keeps it, and a switch left on *default* does the same; only a
 value you type or pick is written under `global.constants`. A value out of range, such as
-a gap of 0, is counted on the tab and listed before saving, and pyflic refuses to load a
+a gap of 0, is counted on the tab and listed before saving, and pyFLIC refuses to load a
 config that states one. What each setting does is in
 [the light QC](concepts-progressive-ratio.md#light-qc) and
 [the breaking point](concepts-progressive-ratio.md#breaking-point).
@@ -234,7 +234,7 @@ which names the recording the config was read from.
 
 ## Things worth knowing
 
-**Old configurations migrate on save.** Configurations written before pyflic split
+**Old configurations migrate on save.** Configurations written before pyFLIC split
 Experiment Type from Chamber Layout still open: `experiment_type: two_well` opens as a
 Custom Experiment with that layout, and saving migrates it.
 
@@ -253,7 +253,7 @@ pyflic lint my_experiment/
 
 or use **Lint / migration check** on the Hub's Tools panel. The editor produces valid YAML,
 but the linter also catches things it cannot know — a DFM with no matching CSV, a stale key
-from an older version of pyflic.
+from an older version of pyFLIC.
 
 If the Hub already has this member loaded, load it again — double-click its row in the
 Project panel — to pick up your changes.

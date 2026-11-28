@@ -2,7 +2,7 @@
 
 Most experiments vary more than one thing at once. Rather than inventing composite
 treatment names like `Paired_Chrim` and unpicking them later, declare the factors and let
-pyflic keep them separate.
+pyFLIC keep them separate.
 
 ## Declaring factors
 
@@ -47,7 +47,7 @@ reordered to match. Run `pyflic lint` after any such edit.
 
 Two things become possible that composite names cannot give you.
 
-**Statistics on each factor separately.** With factors declared, pyflic can fit models with
+**Statistics on each factor separately.** With factors declared, pyFLIC can fit models with
 main effects and interactions — the effect of pairing, the effect of genotype, and whether
 pairing acts differently in the two genotypes. A single fused treatment label collapses all
 of that into one categorical variable and the interaction becomes unaskable.

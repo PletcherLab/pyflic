@@ -1,6 +1,6 @@
 # How feeding is detected
 
-This is the core of pyflic. Every number it reports — lick counts, event counts, bout
+This is the core of pyFLIC. Every number it reports — lick counts, event counts, bout
 durations, preference indices — comes out of the pipeline described here. Understanding it
 is what lets you choose parameters deliberately rather than by trial and error.
 
@@ -105,7 +105,7 @@ they ever have a chance to be linked.
 Thresholds are normally **fixed** — `feeding_threshold: 20` means a baselined signal of 20,
 in every well.
 
-If `feeding_threshold` is **negative**, pyflic switches to **adaptive** thresholding, and
+If `feeding_threshold` is **negative**, pyFLIC switches to **adaptive** thresholding, and
 all four detection thresholds are recomputed per well as a fraction of that well's maximum
 baselined signal:
 

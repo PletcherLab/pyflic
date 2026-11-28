@@ -1,6 +1,6 @@
 # The raw signal and the baseline
 
-Everything pyflic reports is derived from one thing: an electrical signal sampled from
+Everything pyFLIC reports is derived from one thing: an electrical signal sampled from
 each well. Before any bout can be detected, that signal has to be made comparable across
 wells, devices, and time. That is what baselining does.
 
@@ -17,7 +17,7 @@ well, and something different at hour 1 than at hour 20.
 
 ## Baseline subtraction
 
-pyflic removes the background with a **running median**: for each sample, the median of
+pyFLIC removes the background with a **running median**: for each sample, the median of
 the signal in a centred window around it. The **baselined signal** is the raw signal minus
 that running median.
 
@@ -54,5 +54,5 @@ in the QC traces that it is misbehaving.
 
 ---
 
-Next: **[How feeding is detected](concepts-licks-events.md)** — what pyflic does with the
+Next: **[How feeding is detected](concepts-licks-events.md)** — what pyFLIC does with the
 baselined signal.

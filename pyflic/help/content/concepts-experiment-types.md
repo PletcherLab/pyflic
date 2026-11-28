@@ -14,8 +14,8 @@ config is written.
 `two_well` was never an assay. It described a plate, which is why a hedonic experiment had
 to be "a kind of two-well experiment" to exist at all. Now it is what it always was.
 
-pyflic ships three types. A lab defines the rest itself, in the
-[Experiment Type Editor](app-type-editor.md), from the analyses pyflic provides.
+pyFLIC ships three types. A lab defines the rest itself, in the
+[Experiment Type Editor](app-type-editor.md), from the analyses pyFLIC provides.
 
 ## What a config says
 
@@ -83,7 +83,7 @@ It states:
   whose Facets come from the data, Progressive Ratio, overrides them);
 - default `constants:`, such as the quality cutoffs; a config's own value wins.
 
-A type combines analyses pyflic provides; it never creates one. A new kind of analysis
+A type combines analyses pyFLIC provides; it never creates one. A new kind of analysis
 needs code, and then appears in the editor for every type.
 
 ### Analysis Modules
@@ -108,7 +108,7 @@ type includes it.
 
 ## The light a type expects
 
-When a recording has a `Program.txt`, pyflic checks it against the light the type expects,
+When a recording has a `Program.txt`, pyFLIC checks it against the light the type expects,
 and the recording fails to load if the program runs a Paradigm type the type does not take.
 The message names the Paradigm type and the DFMs and Program Intervals that ran it.
 
@@ -119,7 +119,7 @@ The message names the Paradigm type and the DFMs and Program Intervals that ran 
 
 An interval whose wells are all `Off` runs nothing, whatever its Paradigm, and a recording
 made without a program (`***ALL DFM***`, every well `Off`) has no light. A config that
-says `optogenetics: no` keeps pyflic from reading the program, so nothing is checked.
+says `optogenetics: no` keeps pyFLIC from reading the program, so nothing is checked.
 
 How the light is *judged* — the light QC, the light table, the rule figures — always
 follows the Paradigms that actually ran, never the type (see
@@ -160,7 +160,7 @@ A type with neither leads with the general results, as before.
 
 ## Where types live
 
-- **Shipped** types are part of pyflic and are named, never copied.
+- **Shipped** types are part of pyFLIC and are named, never copied.
 - A lab's types are kept in its **type library**, a folder set in the editor. It is
   `~/.config/pyflic/experiment_types` by default; point it at a shared drive and everyone in
   the lab builds on the same types.

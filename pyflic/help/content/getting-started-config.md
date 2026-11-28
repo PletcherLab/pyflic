@@ -1,6 +1,6 @@
 # Creating the configuration file
 
-`flic_config.yaml` tells pyflic what your experiment *means*: which DFMs to read, what kind
+`flic_config.yaml` tells pyFLIC what your experiment *means*: which DFMs to read, what kind
 of assay it is, which treatment each chamber received, and which detection parameters to
 use. Everything else follows from it.
 
@@ -51,7 +51,7 @@ Three things are doing the work:
   [Experiment Type Editor](app-type-editor.md): run `pyflic-types`, or use the Hub's Tools
   panel.
 - **The layout decides what a chamber is**: 12 one-well chambers per DFM, or 6 two-well
-  ones. pyflic derives `chamber_size` from it; you never write that yourself.
+  ones. pyFLIC derives `chamber_size` from it; you never write that yourself.
 - **`chambers`** maps each chamber number to the treatment that chamber received. This is
   the part only you know.
 

@@ -88,7 +88,7 @@ table say where the recording was read, as the resolved path with the key as wri
 ## `about`
 
 What the recording is, for whoever reads this config later: a person, a catalogue, or an
-agent. **Every field is optional, and pyflic never reads the section for an analysis** —
+agent. **Every field is optional, and pyFLIC never reads the section for an analysis** —
 no number, cached result or *re-run needed* depends on it. The
 [Experiment Editor](app-experiment-editor.md) fills it in.
 
@@ -122,13 +122,13 @@ adds what only it knows:
 
 | Field | Written by |
 |---|---|
-| `run` | the catalogue only: the recording's id there. pyflic shows it and never edits it |
+| `run` | the catalogue only: the recording's id there. pyFLIC shows it and never edits it |
 | `title`, `purpose`, `experimenter`, `series`, `organism`, `sex`, `age_at_start`, `protocol`, `notes` | you; the catalogue after it has filed the recording |
 | a factor's `kind` | you; the catalogue after it has filed the recording |
 | a level's text, or its mapping's `definition` | you. A level is one line of text, or a mapping whose `definition` is that text |
-| a level mapping's `term`, `label`, `role` | the catalogue only: its registry's name for the level. pyflic keeps them and never edits them |
+| a level mapping's `term`, `label`, `role` | the catalogue only: its registry's name for the level. pyFLIC keeps them and never edits them |
 
-A key pyflic does not know, anywhere in the section, is kept as it is. The section is
+A key pyFLIC does not know, anywhere in the section, is kept as it is. The section is
 written in the order above, with unknown keys last.
 
 - **This recording's alone,** like `data_folder`: never under `global:`, never in a
@@ -168,7 +168,7 @@ The type also decides what else the config must say:
 - the design factors it names, in `experimental_design_factors`;
 - a `control_level`, when it has a Treatment control;
 - the light it expects: when `data/Program.txt` runs light the type does not expect, the
-  recording fails to load, unless `optogenetics: false` keeps pyflic from reading the
+  recording fails to load, unless `optogenetics: false` keeps pyFLIC from reading the
   program.
 
 A Progressive Ratio config also says, per DFM, how its chambers form chamber groups:
@@ -271,7 +271,7 @@ means **that filter is off** (the Config Editor and Project Design dialog write 
 the cutoff's **Use** checkbox is unchecked and the type has a default for it, or the file
 already said `null`). An omitted key still inherits the default.
 A Custom Experiment has no defaults for the first three, and there an unset or null key
-means the check is not performed — pyflic reports it as "not configured" rather than
+means the check is not performed — pyFLIC reports it as "not configured" rather than
 substituting a number.
 
 ### The signal ceiling
@@ -282,7 +282,7 @@ board). A well that rests up there cannot rise when the fly touches it, so its l
 vanish for as long as it stays. A wet pad, food wicking onto it or condensation usually
 climbs there over hours.
 
-pyflic counts a well **at the ceiling** in each minute whose per-minute median raw signal
+pyFLIC counts a well **at the ceiling** in each minute whose per-minute median raw signal
 (its resting level) is 1000 or more. The median ignores the fly's brief contacts, so a hard
 lick that touches 1023 never counts. Every DFM's integrity report lists each well's minutes
 at the ceiling, and the minutes every well spent there together, which point to the board
@@ -376,7 +376,7 @@ global:
 ```
 
 Leave it out, or any of its lists, and everything runs. It stores what is left *out*, so an
-item a later pyflic adds is included until someone leaves it out. The Hub writes it as you
+item a later pyFLIC adds is included until someone leaves it out. The Hub writes it as you
 tick and untick, so you rarely write it by hand.
 
 - **Who reads it.** The Hub's **Run QC**, **Run analysis** and **Generate plots**, and a

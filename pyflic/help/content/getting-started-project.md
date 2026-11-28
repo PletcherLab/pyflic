@@ -1,8 +1,8 @@
 # Setting up an experiment directory
 
 An **Experiment Directory** is one folder holding one FLIC recording: its configuration,
-its raw data, and everything pyflic writes about it. You make the folder and its `data/`
-subfolder yourself; pyflic creates the rest.
+its raw data, and everything pyFLIC writes about it. You make the folder and its `data/`
+subfolder yourself; pyFLIC creates the rest.
 
 ## What you create
 
@@ -17,13 +17,13 @@ my_experiment/
 ```
 
 Only two things are required: a configuration file named `flic_config.yaml`, and a `data/`
-folder containing your raw CSVs. The folder name is yours to choose — pyflic never reads
+folder containing your raw CSVs. The folder name is yours to choose — pyFLIC never reads
 meaning from it.
 
 For an optogenetic recording, copy the `Program.txt` the MCU wrote out into `data/` too. It
-tells pyflic each well's threshold, the linkage and the rule the light followed, which the
+tells pyFLIC each well's threshold, the linkage and the rule the light followed, which the
 light QC needs to judge the light fully. The data name each Paradigm but not its type, so
-without its `Program.txt` pyflic warns loudly. pyflic also reads the older export, with
+without its `Program.txt` pyFLIC warns loudly. pyFLIC also reads the older export, with
 `F:`, `P:` and `D:` on each line. See
 [Optogenetic experiments](concepts-optogenetics.md#programtxt).
 
@@ -31,7 +31,7 @@ Copy the `Messages.csv` PyMCU writes beside the data into `data/` as well. It is
 too: the integrity report checks the lost records and restarts it logs against the data,
 and the QC Viewer lists it under each DFM's integrity report.
 
-## What pyflic adds
+## What pyFLIC adds
 
 ```
 my_experiment/

@@ -83,7 +83,7 @@ VERDICT_FAILED = "failed"
 #: while pyflic's licks per Light Event show no increasing trend: the fly
 #: worked to the schedule and pyflic's detector missed it.
 FIRMWARE_TREND_NOTE = ("the firmware counted rising Events per light event; "
-                       "pyflic's licks did not follow: check detection")
+                       "pyFLIC's licks did not follow: check detection")
 
 #: Minutes over which the start, end and peak of a Resting Level are taken.
 RESTING_WINDOW_MIN = 30

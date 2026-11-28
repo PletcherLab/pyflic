@@ -1,23 +1,23 @@
 # Light state and phase analysis
 
 Feeding in *Drosophila* is strongly rhythmic, so when a fly ate is often as interesting as
-how much. If your rig recorded light state, pyflic can split every metric by light phase.
+how much. If your rig recorded light state, pyFLIC can split every metric by light phase.
 
 ## Where light state comes from
 
-If a DFM's CSV contains an **`OptoCol1`** column — and optionally **`OptoCol2`** — pyflic
+If a DFM's CSV contains an **`OptoCol1`** column — and optionally **`OptoCol2`** — pyFLIC
 decodes the per-well light on/off state from those bit-encoded values and stores it
 alongside the signal. `OptoCol1` is a snapshot, taken five times a second: a light that came
 on and went off between two snapshots is not in it.
 
 A recording from DFM firmware 4.0.1 also carries **`OnMs`** for every well: how many of the
-record's 200 milliseconds its LED was on, from any cause. pyflic uses it wherever it exists,
+record's 200 milliseconds its LED was on, from any cause. pyFLIC uses it wherever it exists,
 because it is exact. A generation 1 or 2 recording has `OptoCol1` only; see
 [Generations](concepts-optogenetics.md#generations).
 
 No `OptoCol1` column means no light information. Nothing fails; the light-phase features
 simply have nothing to report and the light columns read zero. If you expected light data
-and see none, check that your rig was configured to record it — pyflic cannot infer light
+and see none, check that your rig was configured to record it — pyFLIC cannot infer light
 state from the feeding signal.
 
 ## What it is used for

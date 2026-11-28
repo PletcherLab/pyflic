@@ -5,7 +5,7 @@ pyflic qc my_experiment/
 ```
 
 The QC viewer is where you decide whether to believe your results. It shows the signal
-pyflic worked from and the events it found, so you can check that detection agrees with
+pyFLIC worked from and the events it found, so you can check that detection agrees with
 what you would have called by eye.
 
 Do this before running statistics, not after. Detection parameters that are wrong for your

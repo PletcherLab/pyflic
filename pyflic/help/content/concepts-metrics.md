@@ -1,6 +1,6 @@
 # Summary metrics
 
-Once events are detected, pyflic computes one row of metrics per chamber. This is the
+Once events are detected, pyFLIC computes one row of metrics per chamber. This is the
 **feeding summary**, written to `analysis/feeding_summary.csv`, and it is what statistics
 and plots are built from.
 

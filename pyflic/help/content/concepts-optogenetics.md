@@ -2,12 +2,12 @@
 
 When a DFM drives an Optolid, the firmware decides every millisecond whether each well's LED
 is on. It reads the well's own signal, compares it with a threshold from the program the MCU
-loaded, and applies the rule of the interval's **Paradigm**. pyflic counts licks afterwards,
+loaded, and applies the rule of the interval's **Paradigm**. pyFLIC counts licks afterwards,
 from the baselined signal.
 
 The two should agree. When they do not, the light is evidence about the sensor rather than
 the fly. A well whose signal drifts upward looks continuously touched to the firmware and
-flat to pyflic, so the light runs with no lick behind it, and every light-on number
+flat to pyFLIC, so the light runs with no lick behind it, and every light-on number
 describes the hardware. The **optogenetic light QC** measures that disagreement for any
 experiment type, over the whole recording, whatever window a table uses.
 
@@ -49,7 +49,7 @@ light QC* group below it.
 
 ## Generations
 
-No data file states its firmware version. pyflic reads the shape of each DFM's file once, at
+No data file states its firmware version. pyFLIC reads the shape of each DFM's file once, at
 load, and calls it the recording's **Generation**. A recording from DFM firmware 4.0.1 is
 **generation 3**. It records, on every row, the **Program Interval**, **Cycle** and
 **Paradigm** in force, and for each well its **Phase** (`A` in Acclimation, `M` after), its
@@ -63,7 +63,7 @@ Older recordings hold less, and this help notes where they differ:
 - **Generation 1** (PyMCU 3.x, 27 columns): training is a flag inside the signal, and the
   light is `OptoCol1`, sampled five times a second.
 - **Generation 2** (PyMCU 4 with a DFM on firmware 3.x or older): the Paradigm columns are
-  all `NA`, so the light is `OptoCol1` and there is no training information at all. pyflic
+  all `NA`, so the light is `OptoCol1` and there is no training information at all. pyFLIC
   says so wherever training would show.
 
 `summary.txt` names each DFM's generation and where its light seconds came from. The
@@ -75,10 +75,10 @@ carry a `Generation` column.
 
 The MCU writes the program it ran back out as `Program.txt`. Copy that file into the
 member's `data/` folder, beside the DFM CSVs, with `Baselines.csv` when the recording has
-one. pyflic reads the exported file only, the one with `***DFM 1***` sections, not the
+one. pyFLIC reads the exported file only, the one with `***DFM 1***` sections, not the
 program you authored for the MCU with `[General]`, `[Paradigm …]` and `[DFM]` sections.
 
-PyMCU writes two kinds of export. pyflic tells them apart by their content and reads both.
+PyMCU writes two kinds of export. pyFLIC tells them apart by their content and reads both.
 
 ### The PyMCU 4.0 export
 
@@ -103,15 +103,15 @@ Program Type: Linear
   Counter is from PyMCU 4.0.0, and counted Events.
 - **An interval line** gives its start, the Paradigm's name, `Dark` or `Lit`, twelve
   thresholds and its length, in the order of the Program file's Interval line (an earlier
-  export put `Dark` or `Lit` first; pyflic reads both). The k-th line of a DFM's section is
+  export put `Dark` or `Lit` first; pyFLIC reads both). The k-th line of a DFM's section is
   its Program Interval k. A Circadian section lists every interval of the day. (An earlier
   export can leave out those that start later in the day than the recording lasted; their
   hours are judged by the Paradigm's name alone.)
 - **A threshold** is a signal level, `On` or `Off`. A level makes the well a **trigger
   well**. `On` keeps it lit regardless (open loop). `Off` never lights it by its own
   behaviour, and such a well runs no Paradigm of its own.
-- **`***Env Mon***`** is the Environmental Monitor's section. pyflic ignores it.
-- **`***ALL DFM***`** is what PyMCU writes for a recording started without a Program. pyflic
+- **`***Env Mon***`** is the Environmental Monitor's section. pyFLIC ignores it.
+- **`***ALL DFM***`** is what PyMCU writes for a recording started without a Program. pyFLIC
   reads it as every well `Off` for the whole recording, so any light is a fault.
 - **A program in the old format**, loaded into PyMCU 4, is exported with generated Paradigm
   names that describe its settings, such as `ClosedLoop-40Hz-8ms-Hold500-MaxOn0`.
@@ -130,10 +130,10 @@ PyMCU 3.x wrote an interval line like this:
   above 512 carries the progressive ratio's acclimation-event count in its high bits (`5160`
   is 10 events at 40 Hz). A pulse width at or above 32768 selects non-feeding activation.
   Both are decoded.
-- pyflic turns each interval's numbers into the Paradigm PyMCU would make of them, with the
+- pyFLIC turns each interval's numbers into the Paradigm PyMCU would make of them, with the
   same generated name. The decay becomes that Paradigm's Hold.
 
-### What pyflic takes from it
+### What pyFLIC takes from it
 
 - **Linkage**: wells sharing a number form one **linkage group**, lit together whenever any
   member triggers. With the file, the groups always come from its `Linkage:` line, never from
@@ -173,7 +173,7 @@ DFM 1: firmware 4.0.0 recording without Program.txt: Paradigm types and settings
 
 ### When it is wrong
 
-A line pyflic does not understand is skipped and listed in `summary.txt`. A DFM section
+A line pyFLIC does not understand is skipped and listed in `summary.txt`. A DFM section
 that cannot be read is dropped, and that DFM is judged as if there were no program. A file
 with no readable DFM section is set aside with the reason. More than one `Program.txt` in
 `data/` stops the load, because which one describes this recording is not a guess to make.
@@ -199,7 +199,7 @@ explains light with it.
 
 The firmware counts a feeding bout of its own, a **Firmware Event**: contact that ends once
 the signal has stayed below the threshold for `EventGapMs`. It is a different detector from
-pyflic's feeding events, on the same signal. The two agree in the main and differ at the
+pyFLIC's feeding events, on the same signal. The two agree in the main and differ at the
 edges. A ratio Paradigm counts Firmware Events toward its Requirement only with
 `Counter: Events`. Under `Counter: Contact`, the default, it counts milliseconds of contact,
 and the data hold no Firmware Events.
@@ -216,21 +216,21 @@ their `FirmwareEvents` empty.
 its Phase, Requirement and Progress. A different name starts every well afresh. A well set
 `On` or `Off` runs no Paradigm, so its state waits: one that had no threshold since the
 Paradigm started begins its Acclimation in the first interval that gives it one. An
-Acclimation that fits inside that first record leaves no `A` row; pyflic finds it from
+Acclimation that fits inside that first record leaves no `A` row; pyFLIC finds it from
 `Program.txt`.
 
 **A DFM that restarts** on its own mid-recording (a power dip, say) starts afresh too. Its
 `Index` and times carry on across the gap, then come a few rows under no instruction
 (`Interval` `NA`) until PyMCU sends the instruction again, and from there every well starts
 as under a new Paradigm: Acclimation again, the Requirement series from its first value.
-Its Activation totals carry on. pyflic finds each restart in the rows, and `Messages.csv`
+Its Activation totals carry on. pyFLIC finds each restart in the rows, and `Messages.csv`
 confirms it when it is in `data/`.
 
 The firmware's own definitions are in PyMCU's `ProgramFormat.md`.
 
 ### Paradigm Families
 
-pyflic checks and summarises the six types in four **Paradigm Families**: types the
+pyFLIC checks and summarises the six types in four **Paradigm Families**: types the
 firmware lights by the same mechanism, so they share one check and one set of measures. A
 type gets a check of its own only where it has a setting its family lacks: `MaxOnMs`,
 `LockoutMs` or the Requirement series.
@@ -312,13 +312,13 @@ The light is judged by the rule of its Paradigm type:
 | every member `Off` | never: any light fails |
 
 Tasting samples count because the firmware decides on contact at millisecond resolution, and
-a brief touch it counts often reads below pyflic's feeding threshold. The tolerance absorbs
+a brief touch it counts often reads below pyFLIC's feeding threshold. The tolerance absorbs
 the difference between those decisions and the recorded samples.
 
 **On generation 3 the light is attributed to Activations.** Lit time is `OnMs`, exact to the
 millisecond. Each Activation of a trigger well owns the group's light from its onset to the
 next onset, the light going out, or the end of its window plus the Hold, whichever comes
-first. Unexplained light is the lit time of Activations whose onset had no pyflic lick or
+first. Unexplained light is the lit time of Activations whose onset had no pyFLIC lick or
 touch. Light no Activation owns is judged sample by sample with the window rule.
 
 **On generations 1 and 2** every lit sample of `OptoCol1` is judged with the window rule and
@@ -359,7 +359,7 @@ Each check writes a flag into the group's `Flags`, in the words below.
 | **non-feeding light during feeding**: under NonFeeding, lit through more than `opto_non_feeding_lit_warn_fraction` (10%) of the feeding at its trigger wells, and for at least `opto_non_feeding_min_sec` (30 s) | warning | 3 |
 | **contact without activation**, **non-feeding dark**, **interval started late**, **DFM restarted**: [below](#each-paradigms-own-rule) | warning | 3 |
 | **acclimation count mismatch**: a trigger well's completed Acclimation counted a different number of Activations than its Paradigm's `Acclimation` | warning | 3 |
-| **firmware events disagree**: under a ratio Paradigm's Main phase with `Counter: Events` (not judged under `Counter: Contact`, which has no Firmware Events), a trigger well's Firmware Events and pyflic's feeding events differ by more than `opto_event_disagreement_warn_fraction` (25%) of the Firmware Events (judged from 5 events). pyflic's count leaves out the feeding events that start while the well's own Activation is lit, after its onset row, as the firmware starts no Event then | warning | 3 |
+| **firmware events disagree**: under a ratio Paradigm's Main phase with `Counter: Events` (not judged under `Counter: Contact`, which has no Firmware Events), a trigger well's Firmware Events and pyFLIC's feeding events differ by more than `opto_event_disagreement_warn_fraction` (25%) of the Firmware Events (judged from 5 events). pyFLIC's count leaves out the feeding events that start while the well's own Activation is lit, after its onset row, as the firmware starts no Event then | warning | 3 |
 | **lost records**: more than `opto_lost_records_warn` (25) records missing from the DFM's `Index`, not counting a restart's gap, which **DFM restarted** reports | warning, DFM | 3 |
 | **unknown-instruction rows**: more than `opto_unknown_rows_warn_fraction` (1%) of the rows after the lead-in (Program Interval 0) recorded under an instruction outside the program | warning, DFM | 3 |
 | **late records**: more than `opto_late_records_warn` (10) records with an `OnMs` above 200 ms | warning, DFM | 3 |
@@ -378,7 +378,7 @@ On a generation-3 recording with its `Program.txt`, each Paradigm is also checke
 its own rule, one Activation at a time, with the program's settings. The firmware keeps
 every rule to the millisecond, so a check that fails means `Program.txt` is probably not
 the program that ran, or the LED or its `OnMs` report is faulty: never the fly. The checks
-that rest on pyflic's own lick detection only warn, because pyflic's threshold is not the
+that rest on pyFLIC's own lick detection only warn, because pyFLIC's threshold is not the
 firmware's.
 
 The checks read the **Activation ledger**: each Activation's onset, end and lit time to the
@@ -408,7 +408,7 @@ pooled within a group, and each fraction is judged on the Paradigm's total.
 - **lockout broken** (FixedInterval): consecutive Main Activations started closer than the
   longer of `LockoutMs` and `ActivationMs`, less the tolerance. **Fails** above
   `opto_lockout_fail_fraction` (2%).
-- **contact without activation** (FixedInterval): a run of pyflic licks or touches at a
+- **contact without activation** (FixedInterval): a run of pyFLIC licks or touches at a
   trigger well that began with the well free (its Activation over, and the longer of
   `LockoutMs` and `ActivationMs` since its last onset) and brought no Activation in its
   first record or the next. **Warns** above `opto_missed_contact_warn_fraction` (25%) of at
@@ -420,11 +420,11 @@ pooled within a group, and each fraction is judged on the Paradigm's total.
 
 **Non-feeding**
 
-- **non-feeding dark**: the time the light was off although the rule says lit: no pyflic
+- **non-feeding dark**: the time the light was off although the rule says lit: no pyFLIC
   activity at the trigger well for longer than `OnDelayMs` plus the tolerance, and with
   `MaxOnMs` within the first `MaxOnMs` after that. **Warns** above
   `opto_non_feeding_dark_warn_fraction` (10%) of the time the rule says lit, once that is
-  10 s: contact the firmware read and pyflic did not (a drifting baseline), or a longer
+  10 s: contact the firmware read and pyFLIC did not (a drifting baseline), or a longer
   `OnDelayMs` than `Program.txt` states. A lamp that fails in the lid does not show in the
   data: `OnMs` is the firmware's record of driving the LED.
 - **max on exceeded**, with `MaxOnMs` above 0, as for closed loop.
@@ -454,30 +454,30 @@ and their columns are `NA`. On generations 1 and 2 none runs: `OptoCol1`, sample
 ### Drift or hardware?
 
 Each flagged group gets a `LikelyCause`: **a drifting baseline or sustained contact** when
-most of its unexplained light fell where the firmware saw contact and pyflic saw no lick or
+most of its unexplained light fell where the firmware saw contact and pyFLIC saw no lick or
 touch, otherwise **hardware, linkage or program mismatch**: light the firmware had no reason
 to switch on. Where the data name PyMCU's Baseline sets, the baseline each threshold was
 built on is known, and the first cause splits in two: **sustained contact** when the well
-rested at that baseline (a fly standing on the food, which pyflic's running median
+rested at that baseline (a fly standing on the food, which pyFLIC's running median
 absorbs), and **a drifting baseline** when it rested 10 or more above it.
 
 **Generation 3 reads the firmware's own decisions.** An Activation, or a Firmware Event (a
-rise in `Progress` under `Counter: Events`), with no pyflic lick or touch at its trigger well
+rise in `Progress` under `Counter: Events`), with no pyFLIC lick or touch at its trigger well
 is the drifting-baseline signature itself. On these recordings:
 
 - `ContactSec` is the lit time of the trigger wells' Activations: the firmware's contact
   decisions.
-- `ContactWithoutActivitySec` is the lit time of the Activations whose onset had no pyflic
+- `ContactWithoutActivitySec` is the lit time of the Activations whose onset had no pyFLIC
   lick or touch at their well.
 - `FirmwareEventsWithoutActivity` counts the Firmware Events with none either. Under
   `Counter: Contact` there are no Firmware Events to count.
 
-**Generations 1 and 2 emulate the firmware.** With a program, pyflic re-runs the firmware's
+**Generations 1 and 2 emulate the firmware.** With a program, pyFLIC re-runs the firmware's
 own test on the recorded signal: raw minus the mean of the run's first ten seconds, against
 the interval's threshold. Where the data name Baseline sets, it takes each row's baseline
 from `Baselines.csv` instead, and is never approximate for want of a baseline window.
 `ContactWithoutActivitySec` is how long that **emulated trigger** read a trigger well above
-threshold while pyflic saw no lick or touch. `EmulationApproximate` marks it approximate
+threshold while pyFLIC saw no lick or touch. `EmulationApproximate` marks it approximate
 when the data begin more than two seconds after the program, so the baseline window was not
 recorded. A [Slice](concepts-slices.md) that starts later still reads the baseline from the
 run's first ten seconds, which the load keeps aside; only without them is it approximate,
@@ -500,7 +500,7 @@ a `Program.txt` in `data/`, or light QC files from a run).
 | `opto_decay_tolerance_samples` | 2 | samples of slack around the Hold |
 | `opto_unlit_feeding_fraction` | 0.50 | unlit share of closed-loop feeding bouts that warns |
 | `opto_open_loop_min_lit_fraction` | 0.95 | lit share an open-loop interval needs |
-| `opto_event_disagreement_warn_fraction` | 0.25 | under `Counter: Events`, a trigger well whose Firmware Events and pyflic feeding events differ by more than this share of the Firmware Events warns |
+| `opto_event_disagreement_warn_fraction` | 0.25 | under `Counter: Events`, a trigger well whose Firmware Events and pyFLIC feeding events differ by more than this share of the Firmware Events warns |
 | `opto_yoking_fail_fraction` | 0.01 | share of a group's lit records in which its linked wells' `OnMs` differ by more than 1 ms, above which the group fails |
 | `opto_lost_records_warn` | 25 | records missing from `Index` (5 s at 5 Hz), outside restarts, above which the DFM warns |
 | `opto_unknown_rows_warn_fraction` | 0.01 | share of the rows after the lead-in under an unknown instruction above which the DFM warns |
@@ -621,7 +621,7 @@ Each row carries the Treatment, the design factors, the `Role` and the `Generati
 | `MaxActivations`, `RewardEfficiency`, `MedianReturnSec`, `LockedOutContactSec` | FixedInterval: the most Activations its Main time allowed (that time over the longer of `LockoutMs` and `ActivationMs`); the Main Activations earned as a share of that; the median wait, once the lockout was over, before the next Activation; and the fly's lick time while its own lockout ran and its own light was off |
 | `UnlitSec`, `Suppressions`, `MedianSuppressionSec` | NonFeeding: time dark; the light periods the fly's contact ended (not those `MaxOnMs` ended); and the median dark time from one of those to the light coming back |
 | `LicksPerMinLit`, `LicksPerMinDark`, `LightFeedingIndex` | open loop: the chamber's licks per minute in its own light and in the dark, over the rows a Program Interval ran, and (lit − dark) / (lit + dark) of the two |
-| `PyflicEvents`, `PyflicLicks` (per well); `EventsA`, `EventsB` (per chamber) | pyflic's own count, for comparison |
+| `PyflicEvents`, `PyflicLicks` (per well); `EventsA`, `EventsB` (per chamber) | pyFLIC's own count, for comparison |
 
 A chamber row sums its wells' counts and takes its medians over all its wells' Activations.
 Its `LitSec` is the chamber's own light, counted once however many of its wells were lit,
@@ -683,7 +683,7 @@ with `Experiment` first.
 A linkage group whose chambers are one **Paired** chamber and one or more **Yoked** ones is
 a yoked group: the paired fly's feeding lights its partners at the same moments, whatever
 they do. Under a type with the **Paired and yoked**
-[module](concepts-experiment-types.md#analysis-modules) (Custom includes it), pyflic then
+[module](concepts-experiment-types.md#analysis-modules) (Custom includes it), pyFLIC then
 asks Progressive Ratio's question of it: does the paired fly feed differently from a fly
 that got the same light for free? A Progressive Ratio experiment has its own
 [paired − yoked difference](concepts-progressive-ratio.md#statistics) instead, and a type

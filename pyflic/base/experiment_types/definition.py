@@ -265,8 +265,8 @@ def parse_definition(data: Any, *, source: Path | None = None,
     fmt = data.get("format", FORMAT)
     try:
         if int(fmt) > FORMAT:
-            problems.append(f"'format' {fmt} is newer than this pyflic reads ({FORMAT}); "
-                            f"update pyflic")
+            problems.append(f"'format' {fmt} is newer than this pyFLIC reads ({FORMAT}); "
+                            f"update pyFLIC")
     except (TypeError, ValueError):
         problems.append(f"'format' must be a whole number, got {fmt!r}")
     for key in data:

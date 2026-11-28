@@ -12,6 +12,7 @@ import pandas as pd
 from .dfm import DFM
 from .experiment_design import ExperimentDesign
 from .paradigm_state import GENERATION_DESCRIPTIONS
+from .. import APP_NAME
 
 if TYPE_CHECKING:
     from .slices import Slice
@@ -802,7 +803,7 @@ class Experiment:
         buf = StringIO()
         buf.write("FLIC experiment summary\n")
         buf.write("======================\n")
-        buf.write(f"pyflic version: {_pyflic_version}\n\n")
+        buf.write(f"{APP_NAME} version: {_pyflic_version}\n\n")
 
         if self.config_path is not None:
             buf.write(f"Config: {self.config_path}\n")

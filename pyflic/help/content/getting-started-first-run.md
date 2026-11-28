@@ -64,7 +64,7 @@ excluded; deciding is yours.
 
 The viewer shows you the raw and baselined signal per well, with the detection thresholds
 drawn on the baselined trace, and each well's cumulative licks, which climb only where
-pyflic detected licks. What you are checking is whether the licks pyflic found are the
+pyFLIC detected licks. What you are checking is whether the licks pyFLIC found are the
 ones *you* would have called by eye. If detection looks too eager or too conservative, that is a parameter
 question, not a data question — see [How feeding is detected](concepts-licks-events.md)
 and [Parameter reference](reference-parameters.md).

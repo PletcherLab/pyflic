@@ -40,6 +40,7 @@ from PyQt6.QtWidgets import (
     QWidget,
 )
 
+from .. import APP_NAME
 from ..base.ui import settings as ui_settings
 from ..base.ui.icons import icon
 from . import topics as _topics
@@ -52,7 +53,7 @@ _MISSING_MD = """# Help topic not available
 
 The topic `{topic_id}` could not be loaded.
 
-Nothing else in pyflic is affected — analysis, plotting and scripts work
+Nothing else in pyFLIC is affected — analysis, plotting and scripts work
 normally. Use the topic list on the left to find what you need.
 """
 
@@ -66,7 +67,7 @@ class HelpWindow(QMainWindow):
         # Deliberately parentless: the help window outlives whichever dialog or
         # app opened it, so closing that app's window does not close the help.
         super().__init__(None)
-        self.setWindowTitle("pyflic Help")
+        self.setWindowTitle(f"{APP_NAME} Help")
 
         # Each entry is (topic_id, anchor, guide_id).
         self._history: list[tuple[str, str | None, str | None]] = []
@@ -278,7 +279,7 @@ class HelpWindow(QMainWindow):
         self._act_back.setEnabled(self._pos > 0)
         self._act_fwd.setEnabled(self._pos + 1 < len(self._history))
         title = topic.title if topic else topic_id
-        self.setWindowTitle(f"pyflic Help — {title}")
+        self.setWindowTitle(f"{APP_NAME} Help — {title}")
         self.navigated.emit(topic_id)
 
     #: Heading level → (point-size multiplier, space above in px).

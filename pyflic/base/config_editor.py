@@ -58,7 +58,10 @@ from PyQt6.QtWidgets import (
 
 from . import slices as slices_mod
 from .gui_env import sanitize_input_method_environment
-from .ui import ActionButton, Card, Category, TopBar, apply_theme, icon, resolved_mode
+from .ui import (
+    ActionButton, Card, Category, TopBar, apply_app_identity, apply_theme, icon,
+    resolved_mode,
+)
 from .ui.icons import help_color
 from .ui import settings as ui_settings
 from .ui.widgets import NoWheelComboBox, NoWheelSpinBox
@@ -2043,7 +2046,7 @@ class FLICConfigEditor(QMainWindow):
             "data_folder — the folder this experiment's recording is read from, "
             "when it is not the data/ beside this file: relative to this folder, "
             "with forward slashes, for example "
-            "../../../../../runs/flic/2026/R-20261020-asmith-01/data.  pyflic only "
+            "../../../../../runs/flic/2026/R-20261020-asmith-01/data.  pyFLIC only "
             "reads it; every output still goes in this folder.  Leave it blank to "
             "read data/.")
         self._data_folder_edit.textChanged.connect(self._refresh_opto_rows)
@@ -3890,6 +3893,7 @@ def launch() -> None:
     """
     sanitize_input_method_environment()
     app = QApplication.instance() or QApplication(sys.argv)
+    apply_app_identity(app)
     apply_theme(app, mode=ui_settings.get("theme", "auto"))
     initial_path = sys.argv[1] if len(sys.argv) > 1 else None
     win = FLICConfigEditor(initial_path=initial_path)

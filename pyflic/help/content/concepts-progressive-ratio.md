@@ -191,9 +191,9 @@ information has the one Facet `Recording`.
 ## Light QC
 
 *Did the paired fly earn its light?* The firmware lights a group from its own reading of
-the paired chamber's sucrose well during the run; pyflic counts licks afterwards, from the
+the paired chamber's sucrose well during the run; pyFLIC counts licks afterwards, from the
 baselined signal. A sucrose well whose raw **resting level** creeps up looks continuously
-touched to the firmware and flat to pyflic, so the light fires on its own schedule and
+touched to the firmware and flat to pyFLIC, so the light fires on its own schedule and
 nothing about it was earned. Every chamber group is therefore checked, over the whole
 recording whatever window a table uses.
 
@@ -210,7 +210,7 @@ its `Activations` count: the firmware's own record of each light it earned.
 | **Resting level rise**: the sucrose well's resting level peaks at least `pr_resting_level_rise` (15) counts above its first 30 minutes | warning |
 | **Resting level elevated**: the sucrose well rests at `pr_resting_level_ratio` (3) times the DFM's other sucrose wells, and at least `pr_resting_level_rise` counts above them | warning |
 
-A few **lick-free light events** are normal — pyflic's feeding threshold misses brief
+A few **lick-free light events** are normal — pyFLIC's feeding threshold misses brief
 touches the firmware counts — which is why a *run* of them, not a single one, fails a group,
 and why training fails only on zero licks rather than on fewer licks than pairings. A light
 event is lick-free only when it is credited with no sucrose licks *and* has no sucrose lick
@@ -221,9 +221,9 @@ reported, never flagged.
 
 **A second witness on generation 3.** The firmware also records the feeding bouts it
 counted for each light event, its **Firmware Events**. Their trend is measured beside the
-licks' (`TrendRhoFirmware`). The warning stays on pyflic's licks. When the Firmware Events
+licks' (`TrendRhoFirmware`). The warning stays on pyFLIC's licks. When the Firmware Events
 rise and the licks do not, the group gets a note instead: *the firmware counted rising
-Events per light event; pyflic's licks did not follow: check detection*. Under a FixedRatio
+Events per light event; pyFLIC's licks did not follow: check detection*. Under a FixedRatio
 Test the requirement never rises, so no trend is judged, and the note says so. Under
 `Counter: Contact` the firmware counts milliseconds, not bouts, so there are no Firmware
 Events: `TrendRhoFirmware` is NaN and only the licks' trend is judged.
@@ -357,7 +357,7 @@ so every member is analysed under one rule.
 Stimulation can raise feeding by itself, without any motivation to earn the light: in a
 yoked design this shows as yoked flies of one genotype feeding more than yoked controls.
 A paired fly's breaking point then mixes that background feeding with the effect of the
-contingency. With `pr_simulated_yoked_bp: true`, pyflic asks what the background feeding
+contingency. With `pr_simulated_yoked_bp: true`, pyFLIC asks what the background feeding
 alone would have earned. It replays the group's Test Paradigm on the **yoked** fly's own
 sucrose-well signal, as if that well had been the trigger, then scores the simulated
 lights like the paired fly's real ones.

@@ -70,7 +70,7 @@ Because the two wells of a chamber are electrically close, a strong signal in on
 into the other, producing apparent simultaneous feeding at both. Left uncorrected, this
 pushes every PI toward zero — it looks like indifference.
 
-When `correct_for_dual_feeding` is enabled, pyflic finds samples where both wells register
+When `correct_for_dual_feeding` is enabled, pyFLIC finds samples where both wells register
 feeding licks at once, treats the weaker of the two signals at each of them as crosstalk
 and sets it to zero (both, when they are equal), and re-runs feeding detection on the
 corrected signal.

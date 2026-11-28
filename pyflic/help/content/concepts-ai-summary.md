@@ -48,7 +48,7 @@ OPENAI_API_KEY=...
 ```
 
 in your environment or a `.env` file: `~/.config/pyflic/.env`, or a `.env` in the folder
-pyflic was started from or one above it. Real environment variables always win.
+pyFLIC was started from or one above it. Real environment variables always win.
 
 Presence of a key is all that is checked — validity is only discovered when you actually
 ask for a summary. A failed generation never blocks a report; you get an error message

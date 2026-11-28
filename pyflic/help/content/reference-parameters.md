@@ -17,7 +17,7 @@ global:
 
 ## Defaults at a glance
 
-pyflic starts from a preset chosen by the chamber layout — it never uses a bare set of
+pyFLIC starts from a preset chosen by the chamber layout — it never uses a bare set of
 defaults — so these are the values you actually get when you leave a parameter out:
 
 | Parameter | `single_well` | `two_well` | Units |
