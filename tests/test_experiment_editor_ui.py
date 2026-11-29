@@ -1564,3 +1564,29 @@ def test_add_dfm_adds_the_next_dfm_to_the_list_and_its_number_is_never_edited(
     full = DFMWidget(dfm_id=1)
     assert full._id_card.isVisibleTo(full)
     full.deleteLater()
+
+
+@pytest.mark.skipif(os.name == "nt" or (hasattr(os, "geteuid") and os.geteuid() == 0),
+                    reason="folder permissions are POSIX's, and do not stop root")
+def test_a_folder_that_can_be_listed_but_not_entered_is_refused_not_a_crash(app, tmp_path):
+    """On Python 3.13 ``Path.exists()`` raises PermissionError inside a folder
+    that can be listed but not entered: the editor raised out of its
+    constructor, and from the File menu's slot PyQt aborts the program."""
+    folder = tmp_path / "locked"
+    _write(folder / "flic_config.yaml", {"dfms": [{"id": 1}]})
+    other = tmp_path / "other"
+    _write(other / "flic_config.yaml", {"dfms": [{"id": 1}]})
+    folder.chmod(0o644)
+    try:
+        editor = ExperimentEditor(folder)
+        try:
+            assert editor._current_path is None
+            editor.open_path(other)
+            assert editor._current_path == other / "flic_config.yaml"
+            editor.open_path(folder)                      # from File → Open folder…
+            assert editor._current_path == other / "flic_config.yaml"
+            assert editor.start_from(folder) is False     # Start from another recording…
+        finally:
+            editor.close()
+    finally:
+        folder.chmod(0o755)

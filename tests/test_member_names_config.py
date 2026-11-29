@@ -603,3 +603,22 @@ def test_a_member_loaded_on_its_own_never_shares_a_cached_summary_with_the_proje
     assert inside.dfms[1].params.feeding_threshold != 77
     cached = sorted((root / "m" / ".pyflic_cache").glob("feeding_summary_*.csv"))
     assert len(cached) == 2
+
+
+def test_the_config_editor_started_in_a_member_folder_opens_the_recordings_config(
+        tmp_path, qt, monkeypatch):
+    """The QC Viewer's Edit config starts pyflic-config in the experiment's
+    folder with no path, and the editor looked only for a flic_config.yaml
+    there: for a Member naming its recording's config it opened nothing, and
+    Save offered to write a second config beside the Member file."""
+    from pyflic.base.config_editor import FLICConfigEditor
+
+    run = _recording(tmp_path)
+    member = tmp_path / "p" / "m"
+    write_member(member, {"config": "../../runs/R1/flic_config.yaml"})
+    monkeypatch.chdir(member)
+    editor = FLICConfigEditor()
+    try:
+        assert Path(editor._current_path).resolve() == (run / prj.CONFIG_FILENAME).resolve()
+    finally:
+        editor.close()

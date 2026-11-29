@@ -1321,7 +1321,23 @@ class ExperimentEditor(QMainWindow):
 
     def open_path(self, path: str | Path) -> None:
         """Open a ``flic_config.yaml``, or a folder: its config if it has one,
-        and otherwise a new config for it, one DFM tab per DFM in its data."""
+        and otherwise a new config for it, one DFM tab per DFM in its data.
+
+        A folder that cannot be read is said so, and nothing is opened: on
+        Python 3.13 ``Path.exists()`` raises inside a folder that can be
+        listed but not entered, and raised from File → Open folder…'s slot,
+        PyQt ends the program and what the form held with it."""
+        try:
+            self._open_path(path)
+        except OSError as err:
+            QMessageBox.critical(
+                self, WINDOW_TITLE,
+                f"Could not open {path}:\n{err.strerror or err}\n\nNothing was opened.")
+            self.statusBar().showMessage(f"Nothing opened: {err}")
+
+    def _open_path(self, path: str | Path) -> None:
+        """:meth:`open_path`, raising ``OSError`` for a folder or file it
+        cannot read."""
         from .layout import MEMBER_FILENAME
 
         p = Path(path).expanduser()
@@ -1634,7 +1650,17 @@ class ExperimentEditor(QMainWindow):
 
     def _other_config(self, source: str | Path) -> tuple[Path, dict] | None:
         """Another recording's config and where it is, or ``None`` (and the
-        reason said) when *source* is not one."""
+        reason said) when *source* is not one, or cannot be read."""
+        try:
+            return self._find_other_config(source)
+        except OSError as err:
+            ## Python 3.13's Path.exists() raises inside a folder that can be
+            ## listed but not entered (see open_path).
+            QMessageBox.warning(self, WINDOW_TITLE,
+                                f"Could not read {source}:\n{err.strerror or err}")
+            return None
+
+    def _find_other_config(self, source: str | Path) -> tuple[Path, dict] | None:
         from .layout import MEMBER_FILENAME
 
         given = Path(source).expanduser()

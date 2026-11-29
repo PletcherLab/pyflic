@@ -1305,3 +1305,24 @@ def test_a_conflicting_members_global_is_written_as_the_file_now_holds_it(app, t
     finally:
         win.close()
     assert saved["global"] == design
+
+
+@pytest.mark.skipif(os.name == "nt" or (hasattr(os, "geteuid") and os.geteuid() == 0),
+                    reason="folder permissions are POSIX's, and do not stop root")
+def test_a_folder_that_can_be_listed_but_not_entered_opens_nothing_and_says_so(app, tmp_path):
+    """On Python 3.13 ``Path.exists()`` raises inside such a folder, and the
+    editor raised out of its constructor: ``pyflic config <folder>`` did not
+    open at all."""
+    folder = tmp_path / "locked"
+    folder.mkdir()
+    (folder / "flic_config.yaml").write_text("dfms: []\n", encoding="utf-8")
+    folder.chmod(0o644)
+    try:
+        win = FLICConfigEditor(initial_path=folder)
+        try:
+            assert win._current_path is None
+            assert "Nothing loaded" in win.statusBar().currentMessage()
+        finally:
+            win.close()
+    finally:
+        folder.chmod(0o755)

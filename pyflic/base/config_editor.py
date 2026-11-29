@@ -3016,6 +3016,28 @@ class FLICConfigEditor(QMainWindow):
         self._tabs.setTabToolTip(1, "\n".join(dfms))
 
     def _auto_load(self, initial_path: str | Path | None = None) -> None:
+        """:meth:`_load_named`, saying in the status line why nothing loaded
+        when a folder cannot be read: on Python 3.13 ``Path.exists()`` raises
+        inside a folder that can be listed but not entered, which stopped the
+        editor opening at all.
+
+        Started with no path in a Member folder holding ``flic_member.yaml``
+        (as the QC Viewer's *Edit config* starts it), the folder is the one
+        named: its recording's config is opened (ADR-0031), not nothing, after
+        which Save offered to write a second config beside the Member file.
+        """
+        from .layout import MEMBER_FILENAME
+
+        if initial_path is None and os.path.isfile(os.path.join(os.getcwd(), MEMBER_FILENAME)):
+            initial_path = Path.cwd()
+        try:
+            self._load_named(initial_path)
+        except OSError as err:
+            self.statusBar().showMessage(
+                f"Nothing loaded from {initial_path or Path.cwd()}: "
+                f"{err.strerror or err}.  Save asks where to write.")
+
+    def _load_named(self, initial_path: str | Path | None = None) -> None:
         """Load a YAML config on startup.
 
         If *initial_path* is given:
