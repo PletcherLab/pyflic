@@ -450,3 +450,54 @@ def test_the_config_editor_on_a_member_folder_opens_the_recordings_config(tmp_pa
         assert Path(editor._current_path).resolve() == (run / prj.CONFIG_FILENAME).resolve()
     finally:
         editor.close()
+
+
+@pytest.mark.parametrize("pointer", [
+    {"confg": "../../runs/R1/flic_config.yaml"},             # a typo: names no config
+    {"config": "../../runs/R9/flic_config.yaml"},            # a config that is not there
+])
+def test_the_editors_never_open_or_overwrite_a_member_file_naming_no_config(
+        tmp_path, qt, pointer):
+    """A flic_member.yaml whose config: cannot be read is the catalogue's
+    file, not a config: neither editor opens it, so no Save can replace it
+    with one, and neither puts a second config beside it."""
+    from pyflic.base.config_editor import FLICConfigEditor
+    from pyflic.base.experiment_editor import ExperimentEditor
+
+    _recording(tmp_path)
+    member = tmp_path / "p" / "m"
+    path = write_member(member, pointer)
+    before = path.read_bytes()
+    for opened in (member, path):
+        editor = ExperimentEditor(opened)
+        try:
+            assert editor._current_path is None
+        finally:
+            editor.close()
+        config_editor = FLICConfigEditor(str(opened))
+        try:
+            assert config_editor._current_path is None
+        finally:
+            config_editor.close()
+    assert path.read_bytes() == before
+    assert not (member / prj.CONFIG_FILENAME).exists()
+
+
+def test_the_editors_given_the_member_file_open_the_config_it_names(tmp_path, qt):
+    from pyflic.base.config_editor import FLICConfigEditor
+    from pyflic.base.experiment_editor import ExperimentEditor
+
+    run = _recording(tmp_path)
+    member = tmp_path / "p" / "m"
+    path = write_member(member, {"config": "../../runs/R1/flic_config.yaml"})
+    editor = ExperimentEditor(path)
+    try:
+        assert Path(editor._current_path).resolve() == (run / prj.CONFIG_FILENAME).resolve()
+    finally:
+        editor.close()
+    config_editor = FLICConfigEditor(str(path))
+    try:
+        assert Path(config_editor._current_path).resolve() == (
+            run / prj.CONFIG_FILENAME).resolve()
+    finally:
+        config_editor.close()

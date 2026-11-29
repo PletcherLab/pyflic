@@ -3175,12 +3175,22 @@ class AnalysisHubWindow(QMainWindow):
             self._log_issue(f"ERROR: {err}")
         self.refresh()
 
+    def _config_to_open(self, directory) -> str | None:
+        """The config an editor opens for the folder *directory*: a Member's
+        own, or its recording's (ADR-0031); ``None`` when there is none, or
+        when its ``flic_member.yaml`` names none it can read, which is said
+        in the Errors tab.  Never the Member file itself, which the lab's
+        catalogue wrote and which an editor's Save would replace."""
+        if not directory:
+            return None
+        found = layout_mod.config_location(directory)
+        if found.problem:
+            self._log_issue(f"[config] {os.path.basename(str(directory))}: {found.problem}")
+            return None
+        return found.path if os.path.isfile(found.path) else None
+
     def _open_config_editor(self) -> None:
-        directory = self._current_dir()
-        ## A Member's own config, or its recording's (ADR-0031).
-        config = layout_mod.config_path(directory) if directory else None
-        self._open_config_editor_on(
-            config if config and os.path.isfile(config) else None)
+        self._open_config_editor_on(self._config_to_open(self._current_dir()))
 
     def _open_config_editor_on(self, path) -> None:
         """Open a config editor window on *path* and keep it alive.
@@ -3227,11 +3237,7 @@ class AnalysisHubWindow(QMainWindow):
         ``flic_config.yaml``: its About, design and chamber map (ADR-0026).
         Beside the Config Editor, which has every analysis setting, and
         opened on the same file; with nothing loaded it opens empty."""
-        directory = self._current_dir()
-        ## A Member's own config, or its recording's (ADR-0031).
-        config = layout_mod.config_path(directory) if directory else None
-        return self._open_experiment_editor_on(
-            config if config and os.path.isfile(config) else None)
+        return self._open_experiment_editor_on(self._config_to_open(self._current_dir()))
 
     def _open_experiment_editor_on(self, path):
         """Open the Experiment Editor on *path*, a Member's or a recording's
@@ -4242,7 +4248,7 @@ class MemberConfigsDialog(QDialog):
         chosen = self._selected()
         if chosen is None or not chosen[1]:
             return None
-        return layout_mod.config_path(self._project.member_dir(chosen[0]))
+        return self._hub._config_to_open(self._project.member_dir(chosen[0]))
 
     def _edit_selected(self) -> None:
         path = self._selected_config()

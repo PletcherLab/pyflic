@@ -386,3 +386,22 @@ def test_clear_cache_with_only_a_project_open_clears_every_members_cache(hub, tm
                    for name in ("rep1", "rep2"))
     assert hub.log.toPlainText().strip() == \
         "Removed 3 cache file(s) from 2 member(s) of ProjC (rep1 2, rep2 1)"
+
+
+def test_the_hub_never_opens_a_member_file_that_names_no_config(app, tmp_path):
+    """A Member's flic_member.yaml whose config: cannot be read is the lab
+    catalogue's file: the Hub hands no editor its path, and says why in the
+    Errors tab (ADR-0031)."""
+    member = tmp_path / "proj" / "m"
+    _write(member / "flic_member.yaml", "confg: ../../runs/R1/flic_config.yaml\n")
+    own = tmp_path / "proj" / "own"
+    _member(own)
+    window = AnalysisHubWindow()
+    issues: list[str] = []
+    window._log_issue = issues.append
+    try:
+        assert window._config_to_open(str(member)) is None
+        assert issues and "names no config" in issues[0]
+        assert window._config_to_open(str(own)) == str(own / "flic_config.yaml")
+    finally:
+        window.close()

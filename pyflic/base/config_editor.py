@@ -3010,20 +3010,31 @@ class FLICConfigEditor(QMainWindow):
         Save would then overwrite a file nobody named.  Where nothing is
         loaded, Save asks where to write, starting from what was named.
         """
+        from .layout import CONFIG_KEY, MEMBER_FILENAME, config_location
+
         names = ("flic_config.yaml", "flic_config.yml")
         candidates: list[Path] = []
         if initial_path is None:
             candidates.extend(Path.cwd() / name for name in names)
         else:
             p = Path(initial_path).expanduser()
+            if p.is_file() and p.name == MEMBER_FILENAME:
+                ## The lab's catalogue's pointer, never a config: Save would
+                ## replace it with one.  Open what it names.
+                p = p.parent
             if p.is_file():
                 candidates.append(p)
             elif p.is_dir():
                 ## A Member holding flic_member.yaml reads its recording's own
                 ## config, which is the one to open (ADR-0031).
-                from .layout import config_location
-
                 found = config_location(p)
+                if found.problem:
+                    ## Neither the pointer nor a config beside it is the
+                    ## recording's: nothing is loaded, and Save asks where.
+                    self.statusBar().showMessage(
+                        f"Nothing loaded: {found.problem}.  Correct the {CONFIG_KEY}: line "
+                        f"of its {MEMBER_FILENAME}, then open the folder again.")
+                    return
                 if found.referenced:
                     candidates.append(Path(found.path))
                 candidates.extend(p / name for name in names)
@@ -3727,6 +3738,15 @@ class FLICConfigEditor(QMainWindow):
         )
         if not path:
             return
+        from .layout import MEMBER_FILENAME, config_location
+
+        if Path(path).name == MEMBER_FILENAME:
+            ## The lab's catalogue's pointer, never a config: open what it names.
+            found = config_location(Path(path).parent)
+            if found.problem:
+                QMessageBox.critical(self, "Error", f"Failed to load config:\n{found.problem}")
+                return
+            path = found.path
         try:
             cfg = yaml.safe_load(Path(path).read_text(encoding="utf-8"))
             if not isinstance(cfg, dict):

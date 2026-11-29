@@ -226,10 +226,27 @@ def _folder_config(folder: Path) -> Path:
     """The config a folder's experiment reads: its own ``flic_config.yaml``,
     or, for a Project Member holding ``flic_member.yaml``, the recording's own
     config that it names (ADR-0031), so that Save writes the one config the
-    recording has and never a second one beside the Member file."""
-    from .layout import config_path
+    recording has and never a second one beside the Member file.
 
-    return Path(config_path(folder))
+    A ``flic_member.yaml`` that names no config it can read gives the folder's
+    own ``flic_config.yaml``: never the Member file itself, which the lab's
+    catalogue wrote and which a Save would replace with a whole config
+    (:func:`_member_problem` says what is wrong with it)."""
+    from .layout import config_location
+
+    found = config_location(folder)
+    if found.problem:
+        return Path(folder) / CONFIG_NAME
+    return Path(found.path)
+
+
+def _member_problem(folder: Path) -> str:
+    """Why the Member *folder*'s ``flic_member.yaml`` names no config this
+    editor can open (ADR-0031), or ``""``: always ``""`` for a folder without
+    one."""
+    from .layout import config_location
+
+    return config_location(folder).problem
 
 
 def _states_design(design: dict) -> bool:
@@ -1304,7 +1321,24 @@ class ExperimentEditor(QMainWindow):
     def open_path(self, path: str | Path) -> None:
         """Open a ``flic_config.yaml``, or a folder: its config if it has one,
         and otherwise a new config for it, one DFM tab per DFM in its data."""
+        from .layout import MEMBER_FILENAME
+
         p = Path(path).expanduser()
+        if p.is_file() and p.name == MEMBER_FILENAME:
+            ## The lab's catalogue's pointer, not a config: open what it names.
+            p = p.parent
+        if p.is_dir():
+            problem = _member_problem(p)
+            if problem:
+                ## Neither the pointer nor a second config beside it is this
+                ## recording's config; saving either would do harm.
+                QMessageBox.warning(
+                    self, WINDOW_TITLE,
+                    f"{p} holds a {MEMBER_FILENAME} that names no config this editor "
+                    f"can open:\n\n{problem}.\n\nCorrect its config: line, then open "
+                    "the folder again.  Nothing was opened.")
+                self.statusBar().showMessage(f"Nothing opened: {problem}.")
+                return
         config = p if p.is_file() else _folder_config(p)
         if p.is_dir() and not config.exists() and (p / "flic_config.yml").exists():
             config = p / "flic_config.yml"
@@ -1600,7 +1634,11 @@ class ExperimentEditor(QMainWindow):
     def _other_config(self, source: str | Path) -> tuple[Path, dict] | None:
         """Another recording's config and where it is, or ``None`` (and the
         reason said) when *source* is not one."""
+        from .layout import MEMBER_FILENAME
+
         given = Path(source).expanduser()
+        if given.is_file() and given.name == MEMBER_FILENAME:
+            given = given.parent                   # the catalogue's pointer: what it names
         config = _folder_config(given) if given.is_dir() else given
         if given.is_dir() and not config.exists() and (given / "flic_config.yml").exists():
             config = given / "flic_config.yml"
