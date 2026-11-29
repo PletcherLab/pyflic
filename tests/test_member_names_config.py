@@ -501,3 +501,68 @@ def test_the_editors_given_the_member_file_open_the_config_it_names(tmp_path, qt
             run / prj.CONFIG_FILENAME).resolve()
     finally:
         config_editor.close()
+
+
+# ---------------------------------------------------------------------------
+# A panel of recordings, each declaring only the levels it holds
+# ---------------------------------------------------------------------------
+
+def _panel(tmp_path) -> Path:
+    """Two runs of a genotype panel, each declaring only its own genotypes,
+    and an analysis whose Members name them, its design the first one's
+    widened to every level (Initialize existing directory…)."""
+    for run, mutant, seed in (("R1", "MBON10", 3), ("R2", "MBON11", 5)):
+        folder = tmp_path / "runs" / run
+        write_simple(folder / "data", seed=seed)
+        write_config(folder, {
+            "global": simple_global(experimental_design_factors={"Genotype": ["Ctrl", mutant]}),
+            "dfms": [{"id": 1, "chambers": {c: ("Ctrl" if c % 2 else mutant)
+                                            for c in range(1, 7)}}]})
+    root = tmp_path / "p"
+    for run in ("R1", "R2"):
+        write_member(root / run.lower(), {"config": f"../../runs/{run}/flic_config.yaml"})
+    design = prj.design_from_members(root)
+    assert design["experimental_design_factors"] == {"Genotype": ["Ctrl", "MBON10", "MBON11"]}
+    prj.create_project_file(str(root), design={"global": design})
+    return root
+
+
+def test_a_panel_whose_recordings_declare_their_own_levels_loads(tmp_path):
+    """Each run's config is never written, so its description could never
+    equal the design's, and the Project refused to load though every state
+    said in step: the design's description is read for each (ADR-0025)."""
+    from pyflic.base import analysis_settings
+
+    root = _panel(tmp_path)
+    project = Project(root)
+    assert project.member_names == ["r1", "r2"]
+    assert [(s.name, s.state) for s in prj.member_design_states(root)] == [
+        ("r1", "in_step"), ("r2", "in_step")]
+    exp = quiet(project.load_member, "r2", parallel=False, use_disk_cache=False, eager=False)
+    assert sorted(exp.dfms) == [1]
+    ## Analysed, it reads as analysed: the record and the files agree.
+    analysis_settings.write(tmp_path / "rec", exp.analysis_settings)
+    assert project._settings_changes("r2", str(tmp_path / "rec"), "") == []
+
+
+def test_a_panel_recording_described_otherwise_still_does_not_load(tmp_path):
+    root = _panel(tmp_path)
+    config = tmp_path / "runs" / "R2" / prj.CONFIG_FILENAME
+    raw = yaml.safe_load(config.read_text(encoding="utf-8"))
+    raw["global"]["experimental_design_factors"] = {"Genotype": ["Ctrl", "MBON99"]}
+    config.write_text(yaml.safe_dump(raw, sort_keys=False), encoding="utf-8")
+    with pytest.raises(ValueError, match="experimental_design_factors"):
+        Project(root)
+
+
+def test_a_member_whose_config_cannot_be_read_is_left_out_and_the_rest_load(tmp_path):
+    """One run moved away blocked its Member, as the classifier says, and
+    stopped the whole Project loading, so a Batch lost every Member of it."""
+    root = _panel(tmp_path)
+    write_member(root / "r3", {"config": "../../runs/GONE/flic_config.yaml"})
+    project = Project(root)
+    assert project.member_names == ["r1", "r2"]
+    assert "r3" in project.config_problems
+    assert any(w.startswith("r3 is blocked") and "does not exist" in w
+               for w in project.warnings)
+    assert layout.classify(root / "r3").blocked

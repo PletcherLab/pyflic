@@ -116,13 +116,23 @@ def _read_config(path) -> dict:
         return yaml.safe_load(handle) or {}
 
 
-def named_config_reads(config: dict) -> dict:
+def named_config_reads(config: dict, design_global: dict | None = None,
+                       where=None) -> dict:
     """What a Project reads of a recording's own config that a Member's
     ``flic_member.yaml`` names (ADR-0031): its ``global:`` holds only the
     description of the recording (:data:`DESCRIPTION_KEYS`), and each DFM's
     ``params:`` only the physical keys (``PHYSICAL_DFM_KEYS``).  Every
     analysis setting is the design's, so two Projects may analyse one
-    recording with different settings."""
+    recording with different settings.
+
+    Under *design_global*, a description that does not conflict with the
+    Design's (:func:`description_conflicts`) reads as the Design's own, the
+    Design Copy a Member holding a config of its own would have written
+    (ADR-0025): a recording of a genotype panel declares only the genotypes
+    it holds, and the Design every genotype of the panel.  The recording's
+    config is never written, so without this its description could never
+    equal the Design's, and the Project could not load.  A description that
+    conflicts is read as written, for the Project to refuse."""
     from .yaml_config import _PARAM_ALIASES, PHYSICAL_DFM_KEYS, _norm_key
 
     if not isinstance(config, dict):
@@ -131,6 +141,9 @@ def named_config_reads(config: dict) -> dict:
     own = config.get("global")
     if isinstance(own, dict):
         kept = {k: v for k, v in own.items() if k in DESCRIPTION_KEYS}
+        if design_global and not description_conflicts(
+                {**config, "global": kept}, design_global, where):
+            kept = design_copy(design_global)
         if kept:
             out["global"] = kept
         else:
@@ -897,6 +910,10 @@ class Project:
         #: Members skipped because an earlier one (in sorted order) already
         #: reads their recording: ``{skipped: kept}``.
         self.duplicates: dict[str, str] = {}
+        #: Members skipped because their ``flic_member.yaml`` names no config
+        #: that can be read (ADR-0031): ``{member: why}``.  Blocked, as the
+        #: classifier says, and named in a warning; the rest still load.
+        self.config_problems: dict[str, str] = {}
         #: Real paths already taken.  Two symlinked directories pointing at
         #: one recording used to be counted twice — the same chambers analyzed
         #: twice and stacked into the Combined Analysis under two labels
@@ -915,7 +932,8 @@ class Project:
                 seen.add(real)
                 found = layout.config_location(sub)
                 if found.problem:
-                    raise ValueError(f"Project '{self.name}': {entry}: {found.problem}")
+                    self.config_problems[entry] = found.problem
+                    continue
                 config = _read_config(found.path)
                 location = layout.data_location(sub, config=config, config_path=found.path)
                 first = reads.claim(entry, location)
@@ -929,7 +947,8 @@ class Project:
                     ignored = ignored_settings(config, self.design_global or {})
                     if ignored:
                         self.ignored_settings[entry] = ignored
-                    config = named_config_reads(config)
+                    config = named_config_reads(config, self.design_global or None,
+                                                self.project_directory)
                 self.configs[entry] = config
                 self.config_locations[entry] = found
                 self.data_locations[entry] = location
@@ -1164,6 +1183,8 @@ class Project:
             self.warnings.append(
                 f"{name} is a duplicate: it "
                 + layout.duplicate_detail(first, self.data_locations[first]))
+        for name, problem in self.config_problems.items():
+            self.warnings.append(f"{name} is blocked and left out: {problem}")
         if len(self.member_names) > 1:
             spread(lambda n: len(self.configs[n].get("dfms") or []),
                    "DFM count")
@@ -1682,9 +1703,11 @@ class Project:
         project_yaml = os.path.join(self.project_directory, PROJECT_FILENAME)
         recorded = analysis_settings.read(analysis)
         if recorded is not None:
+            directory = self.project_directory
             now = analysis_settings.current(
                 project_yaml, config_path,
-                reads=named_config_reads if self.reads_recordings_config(name) else None)
+                reads=(lambda config, design: named_config_reads(config, design, directory))
+                if self.reads_recordings_config(name) else None)
             ## A config that no longer reads is the loader's to report.
             return [] if now is None else analysis_settings.differences(recorded, now)
         saved = []

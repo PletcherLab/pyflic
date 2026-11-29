@@ -353,7 +353,8 @@ def load_experiment_yaml(
         ## (ADR-0031); the Project names what it does not use.
         from .project import named_config_reads
 
-        cfg = named_config_reads(dict(cfg))
+        cfg = named_config_reads(dict(cfg), dict(design_global) if design_global else None,
+                                 resolved_experiment_dir)
     ## What this load's results will be computed from, taken from the files as
     ## read, before anything below resolves them: the stale rule compares it
     ## with the files as they stand later (ADR-0022).
