@@ -748,11 +748,12 @@ class ExperimentEditor(QMainWindow):
         self.start_from_button = ActionButton("Start from another recording…",
                                               Category.LOAD, icon_name="open")
         self.start_from_button.setToolTip(
-            "Fill in who ran it, the series, the flies, the protocol and what each "
-            "factor and level means from an earlier recording's flic_config.yaml.  "
-            "The title, purpose and notes stay as they are.  A recording with no "
-            "design yet takes the earlier one's design and chamber map too.  "
-            "Nothing is saved until you save.")
+            "Fill in this form from an earlier recording's flic_config.yaml: its "
+            "About (title, purpose and notes included, never Filed as), its design "
+            "unless a Project's design governs this recording, its chamber map and "
+            "each DFM's PI Direction.  Anything this recording already says that it "
+            "would replace is listed and asked about first.  Nothing is saved until "
+            "you save.")
         self.start_from_button.clicked.connect(lambda _checked=False: self._start_from())
         start_row = QHBoxLayout()
         start_row.addWidget(self.start_from_button)
