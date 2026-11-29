@@ -17,6 +17,14 @@ in `data/`. Check for a leading zero, a different
 separator, or a file left in the folder's root instead of `data/` — inside a Project the Hub
 shows that as a blocked member, **unfiled recording**, and offers to file it.
 
+### "No DFMs to load"
+
+The recording's files are not in the folder's `data/`. For one recording's folder whose
+files sit loose at its top, as PyMCU wrote them, the Hub and the Experiment Editor offer
+to move them there: **Move them into data**, or **Into a new folder…**. See
+[A single recording](app-hub.md#a-single-recording). If `data/` already holds files, check
+that the DFM files are in it, spelled as above.
+
 ### "'params.chamber_size' is owned by experiment_type"
 
 A typed config states `chamber_size` (or `chamber_layout`), which the Experiment Type now

@@ -1,6 +1,7 @@
 """The Experiment Editor: one recording's description and design.
 
-``pyflic-experiment [folder | flic_config.yaml]`` (or ``pyflic experiment``).
+``pyflic-experiment [folder | flic_config.yaml] [--person HANDLE]`` (or
+``pyflic experiment``).
 
 A short form for the moment a recording is filed, usually before any Project
 exists.  It edits three things in ``flic_config.yaml`` and nothing else:
@@ -43,11 +44,27 @@ in a level's mapping, ``term:``, ``label:`` and ``role:``.  So the editor:
 It also shows what ``Program.txt`` says the MCU ran, and which PyMCU wrote
 it, beside the protocol, and copies them into the blank Protocol and Version
 fields when asked (:meth:`ExperimentEditor.use_program_for_protocol`).
+
+**Opened for a person** (the Lab Hub's Current Person, handed over as
+``--person`` or ``LABHUB_PERSON``: :mod:`pyflic.handover`), the window's title
+names them and keeps them while it is open, and a recording whose ``about:``
+names no experimenter starts with their handle in Experimenter, as the
+organism starts with :data:`DEFAULT_ORGANISM`.  Opened for nobody, it is as it
+always was.
+
+**A recording whose files sit loose** at the top of its folder, as PyMCU
+wrote them, with no ``data/`` yet, is described as it is, and a bar above the
+tabs offers to move the files where the loader reads them: **Move them into
+data**, **Into a new folder…** or **Not now** (:mod:`pyflic.base.filing_offer`,
+:mod:`pyflic.base.recording_folder`).  The bar blocks nothing and moves
+nothing until a button is pressed.  After a move into a new folder the editor
+carries on there, with the form as it was.
 """
 
 from __future__ import annotations
 
 import copy
+import os
 import sys
 from pathlib import Path
 from typing import Any
@@ -81,6 +98,7 @@ from PyQt6.QtWidgets import (
 )
 
 from . import about as about_mod
+from ..handover import take_person, titled
 from .config_editor import (
     _LAYOUT_LABELS,
     DFMWidget,
@@ -89,6 +107,7 @@ from .config_editor import (
     _same_path,
     _WestTabBar,
 )
+from .filing_offer import FilingNotice, ask_new_folder_name
 from .gui_env import sanitize_input_method_environment
 from .ui import ActionButton, Card, Category, TopBar, apply_app_identity, apply_theme
 from .ui import settings as ui_settings
@@ -587,9 +606,14 @@ class ExperimentEditor(QMainWindow):
     #: The path of a config just written.
     saved = pyqtSignal(str)
 
-    def __init__(self, initial_path: str | Path | None = None) -> None:
+    def __init__(self, initial_path: str | Path | None = None,
+                 person: str | None = None) -> None:
         super().__init__()
-        self.setWindowTitle(WINDOW_TITLE)
+        #: Whom the window was opened for, a lab handle such as ``scott``, or
+        #: ``None``.  Fixed for as long as the window is open: it is in the
+        #: title and is the Experimenter of a recording that names none.
+        self.person: str | None = person
+        self.setWindowTitle(self._title())
         self._current_path: Path | None = None
         self._loaded_raw: dict[str, Any] = {}
         #: The file ``_loaded_raw`` was read from and its bytes as read
@@ -607,6 +631,8 @@ class ExperimentEditor(QMainWindow):
         #: read.  What ``about.factors`` says of any other was never shown
         #: here, so it is written back as read.
         self._declared_at_load: dict[str, set[str]] = {}
+        #: The folder last opened, which the filing notice is about.
+        self._filing_folder: Path | None = None
         self._build_menu()
         self._build_ui()
         self._fill_type_combo()
@@ -616,6 +642,12 @@ class ExperimentEditor(QMainWindow):
         self.resize(980, 760)
 
     # ---- construction --------------------------------------------------
+
+    def _title(self, path: Path | None = None) -> str:
+        """The window's title: its name, the person it was opened for, and
+        the file open, as ``FLIC Experiment Editor · scott — …/flic_config.yaml``."""
+        name = titled(WINDOW_TITLE, self.person)
+        return f"{name} — {path}" if path is not None else name
 
     def _build_menu(self) -> None:
         menu = self.menuBar().addMenu("&File")
@@ -638,6 +670,16 @@ class ExperimentEditor(QMainWindow):
         outer.setContentsMargins(0, 0, 0, 0)
         outer.setSpacing(0)
         outer.addWidget(TopBar(WINDOW_TITLE))
+        ## A recording whose files sit loose, with no data/ yet: the offer to
+        ## move them, in a bar that blocks nothing (:meth:`_offer_filing`).
+        self.filing_notice = FilingNotice()
+        self.filing_notice.move_here.connect(lambda: self.file_recording_here())
+        self.filing_notice.new_folder.connect(lambda: self._file_into_new_folder())
+        self.filing_notice.not_now.connect(self.filing_notice.hide)
+        notice_row = QHBoxLayout()
+        notice_row.setContentsMargins(8, 6, 8, 0)
+        notice_row.addWidget(self.filing_notice)
+        outer.addLayout(notice_row)
         self.tabs = QTabWidget()
         outer.addWidget(self.tabs, 1)
         self.setCentralWidget(central)
@@ -715,7 +757,10 @@ class ExperimentEditor(QMainWindow):
         self.purpose_edit = self._notes_edit(
             "One or two sentences: what was varied, in which flies, and what was measured.")
         form.addRow("Purpose:", self.purpose_edit)
-        self.experimenter_edit = QLineEdit()
+        ## Opened for a person, a recording that names no experimenter starts
+        ## with their handle: a value, which Save writes, as the organism's
+        ## default is (:meth:`_load_about`, :meth:`_starting_values`).
+        self.experimenter_edit = QLineEdit(self.person or "")
         self.experimenter_edit.setPlaceholderText("Who ran it, such as your lab handle")
         form.addRow("Experimenter:", self.experimenter_edit)
         self.series_edit = QLineEdit()
@@ -1168,6 +1213,92 @@ class ExperimentEditor(QMainWindow):
             if fills else "Protocol and Version already say something; nothing was changed.")
         return list(fills)
 
+    # ---- a recording whose files sit loose -----------------------------
+
+    def _offer_filing(self, folder: Path) -> None:
+        """Show the filing notice when *folder* holds a recording loose at
+        its top with no ``data/`` yet, and hide it otherwise.  Nothing moves
+        until one of its buttons is pressed."""
+        from . import recording_folder
+
+        self._filing_folder = folder
+        try:
+            offered = recording_folder.offered(folder)
+        except Exception:  # noqa: BLE001 - the offer is a convenience
+            offered = False
+        if offered:
+            self.filing_notice.show_for(folder)
+        else:
+            self.filing_notice.hide()
+
+    def file_recording_here(self):
+        """The notice's **Move them into data**: the loose recording into
+        ``data/`` in its own folder.  Returns the
+        :class:`~pyflic.base.recording_folder.Outcome`, or ``None``."""
+        from . import recording_folder
+
+        if self._filing_folder is None:
+            return None
+        return self._after_filing(recording_folder.file_here(self._filing_folder))
+
+    def file_recording_into(self, name: str):
+        """**Into a new folder…** once named: the folder *name* made beside
+        this one, and the recording moved into its ``data/``.  The editor
+        carries on in the new folder."""
+        from . import recording_folder
+
+        if self._filing_folder is None:
+            return None
+        return self._after_filing(
+            recording_folder.file_into_new_folder(self._filing_folder, name))
+
+    def _file_into_new_folder(self) -> None:
+        if self._filing_folder is None:
+            return
+        name = ask_new_folder_name(self, self._filing_folder)
+        if name is not None:
+            self.file_recording_into(name)
+
+    def _after_filing(self, outcome):
+        """Say what the move did, and carry on where the recording now is.
+        The form is kept as it is: nothing typed is lost."""
+        plan = outcome.plan
+        if outcome.ok and plan.new_folder:
+            self._carry_on_in(Path(plan.folder), Path(plan.target))
+        self._refresh_data_label()
+        self._refresh_started()
+        text = outcome.describe()
+        if not outcome.ok:
+            ## Not offered again in this window: the message says what is
+            ## where, and opening the folder again asks afresh.
+            self.filing_notice.hide()
+            self.statusBar().showMessage(text.split("\n\n")[0])
+            QMessageBox.warning(self, WINDOW_TITLE, text)
+            return outcome
+        self._offer_filing(self._filing_folder)
+        if self._current_path is not None and not self._current_path.exists():
+            text += (f"  Save the description now (File → Save): LabData finds the files "
+                     f"in data only through {CONFIG_NAME}.")
+        self.statusBar().showMessage(text)
+        return outcome
+
+    def _carry_on_in(self, old: Path, new: Path) -> None:
+        """Point the editor at the new folder *new*, which now holds what was
+        in *old*: the file open and the file read move with it, and the form
+        is kept as it is."""
+        def moved(path: Path | None) -> Path | None:
+            if path is None:
+                return None
+            try:
+                return new / Path(os.path.abspath(path)).relative_to(old)
+            except ValueError:
+                return path
+
+        self._current_path = moved(self._current_path)
+        self._read_path = moved(self._read_path)
+        self._filing_folder = new
+        self.setWindowTitle(self._title(self._current_path))
+
     # ---- loading -------------------------------------------------------
 
     def open_path(self, path: str | Path) -> None:
@@ -1203,7 +1334,8 @@ class ExperimentEditor(QMainWindow):
                 f"No {CONFIG_NAME} here yet" + (f": DFM {', '.join(map(str, found))} found "
                                                 f"in the data" if found else "")
                 + ".  Save writes it.")
-        self.setWindowTitle(f"{WINDOW_TITLE} — {self._current_path}")
+        self.setWindowTitle(self._title(self._current_path))
+        self._offer_filing(p if p.is_dir() else p.parent)
 
     def load_config(self, raw: dict) -> None:
         """Fill the form from *raw*, a parsed ``flic_config.yaml``."""
@@ -1252,7 +1384,8 @@ class ExperimentEditor(QMainWindow):
         self._show_run(about)
         self.title_edit.setText(about_mod._text(about.get("title")))
         self.purpose_edit.setPlainText(about_mod._text(about.get("purpose")))
-        self.experimenter_edit.setText(about_mod._text(about.get("experimenter")))
+        self.experimenter_edit.setText(
+            about_mod._text(about.get("experimenter")) or (self.person or ""))
         self.series_edit.setText(about_mod._text(about.get("series")))
         self.organism_edit.setText(about_mod._text(about.get("organism")) or DEFAULT_ORGANISM)
         self.age_edit.setText(about_mod._text(about.get("age_at_start")))
@@ -1661,6 +1794,15 @@ class ExperimentEditor(QMainWindow):
 
     # ---- what is written -----------------------------------------------
 
+    def _starting_values(self) -> dict[str, str]:
+        """The About fields the form fills in for a recording that names
+        none: the organism's default and, opened for a person, their handle as
+        the experimenter.  Values, which Save writes, but not typing."""
+        values = {"organism": DEFAULT_ORGANISM}
+        if self.person:
+            values["experimenter"] = self.person
+        return values
+
     def about_section(self) -> dict:
         """``about:`` as the form describes it.  What the form has no field
         for is kept as read: ``run:``, a key pyflic does not know, the keys
@@ -1794,9 +1936,10 @@ class ExperimentEditor(QMainWindow):
         dfms = [w.get_dict() for w in self._dfm_widgets]
         about = self.about_section()
         unread = raw.get(about_mod.ABOUT_KEY)
+        starting = self._starting_values()
         if unread is not None and not isinstance(unread, dict) \
-                and about == {"organism": DEFAULT_ORGANISM}:
-            ## The organism's default is not typing: a section the form could not
+                and all(starting.get(key) == value for key, value in about.items()):
+            ## The starting values are not typing: a section the form could not
             ## read stays as written until the person types something.
             about = {}
         g = self.global_section(dfms)
@@ -1946,7 +2089,7 @@ class ExperimentEditor(QMainWindow):
         else:
             self._set_base(cfg)
             self._read_path, self._read_bytes = path, self._bytes_on_disk(path)
-        self.setWindowTitle(f"{WINDOW_TITLE} — {path}")
+        self.setWindowTitle(self._title(path))
         self.statusBar().showMessage(
             f"Saved {path}" + (f".  run: {left_out} was not written there: it names the "
                                f"recording this config was read from." if left_out else ""))
@@ -2044,14 +2187,18 @@ class ExperimentEditor(QMainWindow):
 
 
 def launch() -> None:
-    """``pyflic-experiment [folder | flic_config.yaml]``: with no argument, the
-    current folder."""
+    """``pyflic-experiment [folder | flic_config.yaml] [--person HANDLE]``: with
+    no folder or file, the current folder.  The person is ``--person HANDLE``
+    or ``--person=HANDLE``, before or after the folder, else ``LABHUB_PERSON``
+    (:func:`pyflic.handover.take_person`); with neither, the window is opened
+    for nobody, as it always was."""
     sanitize_input_method_environment()
     app = QApplication.instance() or QApplication(sys.argv)
     apply_app_identity(app)
     apply_theme(app, mode=ui_settings.get("theme", "auto"))
-    target = sys.argv[1] if len(sys.argv) > 1 else str(Path.cwd())
-    window = ExperimentEditor(initial_path=target)
+    person, rest = take_person(sys.argv[1:])
+    target = rest[0] if rest else str(Path.cwd())
+    window = ExperimentEditor(initial_path=target, person=person)
     window.show()
     sys.exit(app.exec())
 

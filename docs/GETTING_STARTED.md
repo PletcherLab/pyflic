@@ -272,6 +272,14 @@ In outline:
        Baselines.csv
    ```
 
+   Or keep the folder the MCU wrote as it is, with its files loose at the top. When
+   pyFLIC's Experiment Editor (`uv run pyflic experiment "path/to/folder"`) or its
+   Analysis Hub opens such a folder, it offers to move the files into `data` for you:
+   **Move them into data** does it in that folder, and **Into a new folder…** makes a
+   folder with a name you give beside it and moves the recording there. **Not now**
+   leaves everything as it is. Nothing moves until you choose, and `flic_config.yaml`
+   stays at the folder's top.
+
 2. **Describe the experiment** in the config editor. Give it the recording's folder:
 
    ```

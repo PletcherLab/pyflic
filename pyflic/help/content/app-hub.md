@@ -11,6 +11,28 @@ Whatever you pass, pyFLIC works out what it is from its marker file: a `project.
 a Project, a `flic_config.yaml` means an Experiment Directory, and a folder of Projects is
 a Batch.
 
+## A single recording
+
+Given one recording's folder, an Experiment Directory outside any Project, the Hub loads
+it at once. pyFLIC reads the recording only from a folder named `data` inside it, so if
+its files still sit loose at the top of the folder, as PyMCU wrote them, with no `data`
+folder yet (or an empty one), the Hub asks first:
+
+- **Move them into data** moves the recording's files into a `data` folder there, then
+  loads the recording.
+- **Into a new folder…** asks for a name, starting from the folder's own name, and makes a
+  folder of that name beside this one. A name that is already taken is refused. The
+  recording's files go into a `data` folder inside it and `flic_config.yaml` to its top,
+  and the recording loads from there. The old folder is removed if nothing is left in it.
+- **Not now** moves nothing and loads nothing: the load could only stop with *No DFMs to
+  load*. The **Errors** tab says why nothing loaded.
+
+The **Output** tab says what moved and where the recording now is. What goes where, and
+what happens when a move fails, are as in the Experiment Editor: see
+[When the files sit loose](app-experiment-editor.md#when-the-files-sit-loose). If a move
+fails, a message lists what moved and what did not, and nothing is loaded. A Project's
+members are filed from the Project panel instead: see [The members table](#the-members-table).
+
 ## Layout
 
 A **tile ribbon** runs across the top. The top strip is the containment hierarchy read

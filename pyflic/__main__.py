@@ -12,9 +12,11 @@ Or dispatch to a subcommand::
                                      person when a launcher names one
     pyflic config [dir | file]    -- launch the config editor GUI (default:
                                      the current folder's flic_config.yaml)
-    pyflic experiment [dir | file] -- launch the Experiment Editor: one
+    pyflic experiment [dir | file] [--person HANDLE]
+                                  -- launch the Experiment Editor: one
                                      recording's about:, design and chambers
-                                     (default: the current folder)
+                                     (default: the current folder), for a
+                                     person when a launcher names one
     pyflic qc [dir]               -- launch the QC viewer (default: the
                                      current folder)
     pyflic plots [project]        -- launch the Plot Editor (project level)
@@ -38,7 +40,8 @@ Every tool also has an entry point of its own::
 
     pyflic-hub [dir]              -- the analysis hub (as pyflic hub)
     pyflic-config [dir | file]    -- the config editor (as pyflic config)
-    pyflic-experiment [dir | file] -- the Experiment Editor (as pyflic experiment)
+    pyflic-experiment [dir | file] [--person HANDLE]
+                                  -- the Experiment Editor (as pyflic experiment)
     pyflic-qc [dir]               -- the QC viewer (as pyflic qc)
     pyflic-plots [project]        -- the Plot Editor (as pyflic plots)
     pyflic-lint <dir | file>      -- the linter (as pyflic lint)

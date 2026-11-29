@@ -1339,6 +1339,140 @@ def test_a_new_recording_starts_with_drosophila_melanogaster(app, tmp_path):
 
 
 # ---------------------------------------------------------------------------
+# The experimenter, opened for a person (2026-11-28)
+# ---------------------------------------------------------------------------
+#
+# Opened for the Lab Hub's Current Person, a recording that names no
+# experimenter starts with their handle, as the organism starts with its
+# default: a value, which Save writes, not a hint.  The command line that hands
+# the person over is tested in test_handover.py.
+
+
+def test_a_recording_that_names_no_experimenter_starts_with_the_persons_handle(app, tmp_path):
+    path = _filed(tmp_path, {k: v for k, v in ABOUT.items() if k != "experimenter"})
+    editor = ExperimentEditor(path, person="ada")
+    try:
+        assert editor.experimenter_edit.text() == "ada"
+        assert editor.experimenter_edit.placeholderText() != "ada"
+        assert editor.write(path, confirm=False)
+    finally:
+        editor.close()
+    about = _read(path)["about"]
+    assert about["experimenter"] == "ada"
+    assert list(about) == [k for k in ABOUT_ORDER if k in about]   # in its place
+
+
+def test_a_new_recording_starts_with_the_persons_handle(app, tmp_path):
+    folder = tmp_path / "FLICMCU_11_28_2026_09_00"
+    _dfm_csv(folder / "data", 1)
+    editor = ExperimentEditor(folder, person="ada")
+    try:
+        assert editor.experimenter_edit.text() == "ada"
+        assert editor.organism_edit.text() == "Drosophila melanogaster"
+        assert editor.write(folder / "flic_config.yaml", confirm=False)
+    finally:
+        editor.close()
+    assert _read(folder / "flic_config.yaml")["about"] == {
+        "experimenter": "ada", "organism": "Drosophila melanogaster"}
+    empty = ExperimentEditor(person="ada")                # no recording open yet
+    try:
+        assert empty.experimenter_edit.text() == "ada"
+    finally:
+        empty.close()
+
+
+def test_an_experimenter_the_file_names_is_never_replaced_by_the_person(app, tmp_path):
+    path = _filed(tmp_path)                               # names scott
+    editor = ExperimentEditor(path, person="ada")
+    try:
+        assert editor.experimenter_edit.text() == "scott"
+        assert editor.write(path, confirm=False)
+    finally:
+        editor.close()
+    assert _read(path)["about"] == ABOUT                  # a save that edits nothing
+
+
+def test_an_experimenter_emptied_by_the_person_saves_none(app, tmp_path):
+    path = _filed(tmp_path, {k: v for k, v in ABOUT.items() if k != "experimenter"})
+    editor = ExperimentEditor(path, person="ada")
+    try:
+        editor.experimenter_edit.clear()
+        assert editor.write(path, confirm=False)
+    finally:
+        editor.close()
+    assert "experimenter" not in _read(path)["about"]
+
+
+def test_opened_for_nobody_a_recording_that_names_no_experimenter_names_none(app, tmp_path):
+    path = _filed(tmp_path, {k: v for k, v in ABOUT.items() if k != "experimenter"})
+    editor = ExperimentEditor(path)
+    try:
+        assert editor.person is None
+        assert editor.experimenter_edit.text() == ""
+        assert editor.write(path, confirm=False)
+    finally:
+        editor.close()
+    assert "experimenter" not in _read(path)["about"]
+
+
+def test_an_about_that_is_not_a_mapping_is_kept_though_the_person_fills_the_experimenter(
+        app, tmp_path):
+    """The handle is a starting value, like the organism's default, and is not typing."""
+    path = _filed(tmp_path, "see the lab book")
+    editor = ExperimentEditor(path, person="ada")
+    try:
+        assert editor.experimenter_edit.text() == "ada"
+        assert editor.write(path, confirm=False)
+        assert _read(path)["about"] == "see the lab book"
+        editor.organism_edit.clear()                      # clearing is not typing either
+        assert editor.write(path, confirm=False)
+        assert _read(path)["about"] == "see the lab book"
+        editor.title_edit.setText("A title")
+        assert editor.write(path, confirm=False)
+    finally:
+        editor.close()
+    assert _read(path)["about"] == {"title": "A title", "experimenter": "ada"}
+
+
+def test_starting_from_another_recording_treats_the_persons_handle_as_stated_here(
+        app, tmp_path, monkeypatch):
+    """What *Start from another recording…* did before the person came: the handle
+    is in the form, so it is what this recording says.  An earlier recording that
+    names another experimenter replaces it after asking; one that names none keeps it."""
+    path = _filed(tmp_path, {"title": "Replicate 2"}, name="rep2")
+    earlier = _earlier(tmp_path)                          # names scott
+
+    asked = _questions(monkeypatch)
+    editor = ExperimentEditor(path, person="ada")
+    try:
+        assert editor.start_from(earlier)
+        assert len(asked) == 1
+        assert "Experimenter: ada → scott" in asked[0]
+        assert editor.experimenter_edit.text() == "scott"
+    finally:
+        editor.close()
+
+    asked = _questions(monkeypatch, QMessageBox.StandardButton.No)
+    editor = ExperimentEditor(path, person="ada")
+    try:
+        assert editor.start_from(earlier) is False
+        assert editor.experimenter_edit.text() == "ada"   # No changes nothing
+    finally:
+        editor.close()
+
+    silent = _earlier(tmp_path, {**EARLIER, "about": {"series": "hedonic-2026"}})
+    asked = _questions(monkeypatch)
+    editor = ExperimentEditor(path, person="ada")
+    try:
+        assert editor.start_from(silent)
+        assert asked == []                                # nothing stated here is replaced
+        assert editor.experimenter_edit.text() == "ada"
+        assert editor.series_edit.text() == "hedonic-2026"
+    finally:
+        editor.close()
+
+
+# ---------------------------------------------------------------------------
 # File → Open folder…
 # ---------------------------------------------------------------------------
 

@@ -14,5 +14,12 @@ colour  = "#7c3aed"
 title = "pyFLIC"
 start = ["pyflic", "hub", "{folder}", "--person={person}"]
 
+[windows.experiment]
+title = "FLIC Experiment Editor"
+start = ["pyflic", "experiment", "{folder}", "--person={person}"]
+# Opened only on a recording's folder (from the Lab Hub's wizard), never bare:
+# started bare, the editor would open on pyFLIC's own folder.
+needs_folder = true
+
 [lookups.version]
 ask = ["pyflic", "version", "--json"]

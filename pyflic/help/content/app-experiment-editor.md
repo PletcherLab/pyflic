@@ -8,10 +8,19 @@ levels, and leaves every analysis setting to the [Config Editor](app-config-edit
 pyflic-experiment                     # the current folder
 pyflic-experiment <folder>            # a recording's folder, or its flic_config.yaml
 pyflic experiment <folder>            # the same
+pyflic experiment <folder> --person scott   # for a person, as the Lab Hub opens it
 ```
 
 In the Analysis Hub, **Experiment editor** in the [Tools panel](app-hub.md#tools-panel)
 opens it on the loaded member's config.
+
+**Opened for a person.** The lab's Lab Hub opens the editor for whoever is using it, by
+their lab handle: `--person HANDLE`, before or after the folder, or else the environment
+variable `LABHUB_PERSON`. The title then says whose window it is
+(*FLIC Experiment Editor · scott*), for as long as it is open. A recording whose About
+names no experimenter starts with that handle in **Experimenter**, saved like the
+organism's default; empty the box to name none. An experimenter the file already names is
+kept. Opened without a person, the editor is as it always was.
 
 Inside the editor, **File → Open folder…** (Ctrl+Shift+O) opens another recording's
 folder — the folder the MCU wrote, or one with its data in `data/` — and **File → Open…**
@@ -20,8 +29,52 @@ holds, so save first.
 
 Pointed at a folder with no `flic_config.yaml` yet, it opens one DFM tab for each DFM its
 data files name, whether they sit in `data/` or loose in the folder as the MCU wrote them,
-and **Save** writes the config into that folder. A folder that has one opens it.
+and **Save** writes the config into that folder. A folder that has one opens it. When the
+files sit loose, a bar above the tabs offers to move them into `data/`: see
+[When the files sit loose](#when-the-files-sit-loose).
 **File → Open in the Config Editor** opens the same file in the full editor.
+
+## When the files sit loose
+
+PyMCU writes a recording's files loose at the top of its folder: the DFM files
+(`DFM1_0.csv`, `DFM2_0.csv`, …), `Program.txt`, `Messages.csv` and `Baselines.csv`. The
+editor describes the folder as it is, but pyFLIC's analysis reads a recording only from a
+folder named `data` inside the recording's folder. So when the folder you open holds its
+recording loose and has no `data` folder yet (or an empty one), a bar above the tabs
+offers to move the files there:
+
+- **Move them into data** makes a `data` folder in this folder and moves the recording's
+  files into it.
+- **Into a new folder…** asks for a name, starting from this folder's own name, and makes
+  a folder of that name beside this one, in the same parent folder. A name that is already
+  taken is refused. The recording's files go into a `data` folder inside the new folder,
+  and `flic_config.yaml` to its top. The old folder is removed if nothing is left in it;
+  otherwise it is kept with what was left. The editor then carries on in the new folder,
+  with the form as it was: nothing you typed is lost.
+- **Not now** hides the bar and moves nothing.
+
+The bar never acts by itself, and you can fill in and save the form whether or not you
+use it. After a move, the line at the bottom of the window says what moved and where the
+recording now is. Save the description once the files are in `data`: LabData finds them
+there through `flic_config.yaml`.
+
+What goes where:
+
+| File | Goes |
+|---|---|
+| The DFM files, the Environmental Monitor's `DFM99_0.csv` among them, `Program.txt`, `Messages.csv` and `Baselines.csv` | into `data` |
+| `flic_config.yaml`, `experiment_type.yaml`, any other `.yaml` file, and `remove_chambers.csv` | stay at the folder's top (at the new folder's top) |
+| Any other file | into `extra_files` |
+| Hidden files, folders and shortcuts | stay where they are |
+
+The files that go into `data` are the ones LabData counts as the recording when it files
+a folder, so LabData files a moved folder with every file it would have filed unmoved.
+
+Each file keeps its name and its dates. Nothing is copied and nothing is overwritten:
+every move is a rename on the same drive. If a move fails, for example because a file is
+open in another program, the moving stops there: every file not yet moved stays where it
+was, and a message lists what moved and what did not. Nothing is ever deleted, except an
+old folder left empty.
 
 ## About
 

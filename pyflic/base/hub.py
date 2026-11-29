@@ -1630,7 +1630,11 @@ class AnalysisHubWindow(QMainWindow):
                 ## Project-only.
                 self._set_batch(None)
                 self._set_project(None)
-                self._load_standalone(path)
+                ## Its files may still sit loose, as PyMCU wrote them: the
+                ## loader reads only data/, so ask before failing.
+                path = self._offer_filing(path)
+                if path is not None:
+                    self._load_standalone(path)
             else:
                 self._log_issue(
                     f"{path} is not a Batch, a Project, or an Experiment "
@@ -2056,6 +2060,56 @@ class AnalysisHubWindow(QMainWindow):
         if shown is not None:
             label += f" as Slice {shown.name} {shown.bounds_label()}"
         return self._start(task, label, done, note=self._LOADING_NOTE)
+
+    def _offer_filing(self, path: str) -> str | None:
+        """The folder to load for the Experiment Directory *path*: *path*
+        itself, the folder its recording was just moved into, or ``None`` to
+        load nothing.
+
+        A recording whose files sit loose at the top of its folder, as PyMCU
+        wrote them, with no ``data/`` yet, cannot load: the loader reads only
+        ``data/``.  So the Hub asks first — **Move them into data**, **Into a
+        new folder…** or **Not now** (:mod:`pyflic.base.filing_offer`) — and
+        moves nothing unless one is chosen.  Not now loads nothing either,
+        since the load could only fail.
+        """
+        from . import filing_offer, recording_folder
+
+        if not recording_folder.offered(path):
+            return path
+        name = os.path.basename(path)
+        new_name = None
+        choice = self._ask_filing(path)
+        if choice == filing_offer.NEW:
+            new_name = self._ask_new_folder_name(path)
+            choice = filing_offer.NOTHING if new_name is None else choice
+        if choice == filing_offer.NOTHING:
+            self._log_issue(
+                f"[load] {name}: the recording's files sit loose in {path}, and "
+                f"{APP_NAME} reads a recording only from a folder named data inside "
+                "it.  Nothing was moved and nothing was loaded.")
+            return None
+        outcome = (recording_folder.file_here(path) if choice == filing_offer.HERE
+                   else recording_folder.file_into_new_folder(path, new_name))
+        text = outcome.describe()
+        if not outcome.ok:
+            self._log_issue(f"[file] {name}: " + text.replace("\n\n", "  "))
+            QMessageBox.warning(self, "The recording's files were not all moved", text)
+            return None
+        self.log.append_line(f"[file] {text}")
+        return outcome.folder
+
+    def _ask_filing(self, path: str) -> str:
+        """Ask what to do with *path*'s loose recording (a seam for tests)."""
+        from . import filing_offer
+
+        return filing_offer.ask_filing(self, path)
+
+    def _ask_new_folder_name(self, path: str) -> str | None:
+        """Ask for the new folder's name (a seam for tests)."""
+        from . import filing_offer
+
+        return filing_offer.ask_new_folder_name(self, path)
 
     def _load_standalone(self, path: str, *, slice_name: str | None = None) -> bool:
         """Load the Experiment Directory *path*, as Slice *slice_name* when
