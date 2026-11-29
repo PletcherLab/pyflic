@@ -851,6 +851,13 @@ def load_experiment_yaml(
     ## the design's global block (a Member inherits it from project.yaml), the
     ## chambers excluded and the Slice.
     cache_extra = _cache_signature(global_cfg, excluded_by_dfm, the_slice)
+    if in_project and named is not None and named.referenced:
+        ## The key hashes the recording's config file whole, and inside a
+        ## Project only part of it is read (ADR-0031): a DFM's analysis
+        ## setting there is not used.  Said in the key, so the Member loaded
+        ## on its own, which reads it whole, never shares a summary with the
+        ## Project.  Every other load's key is as it was.
+        cache_extra += "|read as a Project Member reading its recording's config"
 
     if not eager:
         print("Skipping feeding-summary pre-compute (eager=False).", flush=True)

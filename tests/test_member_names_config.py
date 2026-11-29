@@ -579,3 +579,27 @@ def test_a_named_recording_with_no_dfm_files_is_named_where_it_was_looked_for(tm
     write_member(root / "m", {"config": "../../runs/R1/flic_config.yaml"})
     (warning,) = [w for w in Project(root).warnings if "no DFM CSVs" in w]
     assert "None" not in warning and "config: ../../runs/R1/flic_config.yaml" in warning
+
+
+def test_a_member_loaded_on_its_own_never_shares_a_cached_summary_with_the_project(
+        tmp_path):
+    """Inside the Project a DFM's analysis setting in the recording's config
+    is not used; loaded on its own, the config is read whole.  The cache key
+    hashed the config file either way, so when the design is the recording's
+    own global: (as Initialize existing directory… makes it) the two loads
+    shared a key, and the second was given the first one's summary."""
+    run = _recording(tmp_path)
+    config = run / prj.CONFIG_FILENAME
+    raw = yaml.safe_load(config.read_text(encoding="utf-8"))
+    raw["dfms"][0]["params"] = {"feeding_threshold": 77}
+    config.write_text(yaml.safe_dump(raw, sort_keys=False), encoding="utf-8")
+    root = tmp_path / "p"
+    prj.create_project_file(str(root), design={"global": raw["global"]})
+    write_member(root / "m", {"config": "../../runs/R1/flic_config.yaml"})
+    options = dict(parallel=False, use_disk_cache=True, eager=True)
+    inside = quiet(Project(root).load_member, "m", **options)
+    alone = quiet(load, root / "m", **options)
+    assert alone.dfms[1].params.feeding_threshold == 77
+    assert inside.dfms[1].params.feeding_threshold != 77
+    cached = sorted((root / "m" / ".pyflic_cache").glob("feeding_summary_*.csv"))
+    assert len(cached) == 2
