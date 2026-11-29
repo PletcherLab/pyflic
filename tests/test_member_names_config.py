@@ -566,3 +566,16 @@ def test_a_member_whose_config_cannot_be_read_is_left_out_and_the_rest_load(tmp_
     assert any(w.startswith("r3 is blocked") and "does not exist" in w
                for w in project.warnings)
     assert layout.classify(root / "r3").blocked
+
+
+def test_a_named_recording_with_no_dfm_files_is_named_where_it_was_looked_for(tmp_path):
+    """The warning said "no DFM CSVs in data_folder: None" for a Member that
+    names its recording's config and no data folder."""
+    run = _recording(tmp_path)
+    for csv in (run / "data").glob("DFM*.csv"):
+        csv.unlink()
+    root = tmp_path / "p"
+    prj.create_project_file(str(root), design={"global": simple_global()})
+    write_member(root / "m", {"config": "../../runs/R1/flic_config.yaml"})
+    (warning,) = [w for w in Project(root).warnings if "no DFM CSVs" in w]
+    assert "None" not in warning and "config: ../../runs/R1/flic_config.yaml" in warning

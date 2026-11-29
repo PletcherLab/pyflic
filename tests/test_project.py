@@ -515,3 +515,39 @@ def test_a_rebuild_leaves_no_pooled_table_no_member_backs(tmp_path: Path):
     project.build_combined_analysis()
     assert (pooled / "proj_Summary.csv").is_file()
     assert [p.name for p in stale if p.exists()] == []
+
+
+def test_an_empty_params_says_nothing_in_a_project_without_a_design(tmp_path: Path):
+    """ADR-0030: an empty ``params: {}`` states no setting.  In a Project with
+    no design: the Members must agree with the first, and one Member saved
+    by the Experiment Editor (which drops the empty section) stopped the
+    Project loading: "global.params is None but 'rep1' has {}"."""
+    root = _make_project(tmp_path, design={})
+    _write(root / "rep1" / "flic_config.yaml",
+           {**REPLICATE, "global": {"chamber_layout": "two_well", "params": {}}})
+    _write(root / "rep2" / "flic_config.yaml",
+           {**REPLICATE, "global": {"chamber_layout": "two_well"}})
+    project = Project(root)
+    assert project.member_names == ["rep1", "rep2"]
+    assert project.design_problems_for(
+        {**REPLICATE, "global": {"chamber_layout": "two_well", "parameters": {}}}) == []
+
+
+def test_a_mapping_of_dfms_is_checked_like_a_list(tmp_path: Path):
+    """``dfms:`` keyed by DFM id, as the loader reads it: a per-DFM analysis
+    override in that form was not seen until the Member's own load failed."""
+    root = _make_project(tmp_path)
+    _write(root / "rep1" / "flic_config.yaml",
+           {"dfms": {1: {"params": {"feeding_threshold": 33}, "chambers": {1: "Ctrl"}}}})
+    with pytest.raises(ValueError, match=r"DFM 1 overrides params"):
+        Project(root)
+
+
+@pytest.mark.parametrize("text", ["- just\n- a list\n", "name: p\ndesign: not a mapping\n",
+                                  "name: p\ndesign: {global: [a, b]}\n"])
+def test_a_project_yaml_that_is_not_a_mapping_holds_no_design(tmp_path: Path, text):
+    """``pyflic lint`` and the editors ask for a Member's design; a
+    project.yaml not shaped as one raised from read_design."""
+    (tmp_path / "project.yaml").write_text(text, encoding="utf-8")
+    assert project_mod.read_design(tmp_path) in ({}, {"global": ["a", "b"]})
+    assert project_mod.design_for_member(tmp_path / "m") == (None, None)

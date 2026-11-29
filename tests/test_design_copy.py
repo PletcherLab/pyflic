@@ -455,3 +455,52 @@ def test_the_project_reports_content_holds_nothing_typed_in_about(tmp_path):
     for typed in ("WORDING-ALPHA", "WORDING-BETA", "TITLE-ONLY-IN-ABOUT",
                   "PURPOSE-ONLY-IN-ABOUT", "about:"):
         assert typed not in shown, typed
+
+
+def test_well_names_the_design_does_not_state_are_not_written_away():
+    """Writing the copy never overwrites what a Member says its recording
+    was (ADR-0025): the wells it names, under a design naming none, were
+    removed by the copy."""
+    bare = {k: v for k, v in DESIGN.items() if k != "well_names"}
+    member = {"global": {**COPY, "well_names": {"A": "Sucrose", "B": "Water"}}, "dfms": DFMS}
+    problems = project_mod.description_conflicts(member, bare)
+    assert any("well A holds 'Sucrose'" in p and "names none" in p for p in problems)
+    assert project_mod.member_global(member, bare) is None
+
+
+@pytest.mark.parametrize("own, design_levels", [
+    ({"Genotype": "MBON10", "Sex": "M"}, None),          # one level, written as text
+    ({"Dose": 2}, {"Dose": [2, 10]}),                     # one level, written as a number
+])
+def test_a_factor_given_one_value_is_read_as_that_level(own, design_levels):
+    """The loader reads only a factor's name, so ``Dose: 2`` loads; the
+    Design Copy helpers raised on it, or read ``MBON10`` letter by letter."""
+    design = dict(DESIGN)
+    if design_levels is not None:
+        design["experimental_design_factors"] = design_levels
+    member = {"global": {"experimental_design_factors": own}, "dfms": DFMS}
+    assert project_mod.description_conflicts(member, design) == []
+
+
+def test_chambers_in_a_mapping_of_dfms_are_checked_too():
+    plain = {"global": {"well_names": {"A": "S5"}},
+             "dfms": {1: {"chambers": {1: "Sucrose"}}}}
+    assert any("not one level each" in p
+               for p in project_mod.description_conflicts(plain, DESIGN))
+
+
+def test_a_first_design_reads_a_factor_given_one_value(tmp_path):
+    root = tmp_path / "folder"
+    _write(root / "a" / "flic_config.yaml",
+           {"global": {"experimental_design_factors": {"Dose": [0, 10]}}, "dfms": DFMS})
+    _write(root / "b" / "flic_config.yaml",
+           {"global": {"experimental_design_factors": {"Dose": 50}}, "dfms": DFMS})
+    design = project_mod.design_from_members(root)
+    assert design["experimental_design_factors"] == {"Dose": [0, 10, "50"]}
+
+
+def test_a_project_whose_design_gives_a_factor_one_value_loads(tmp_path):
+    design = {**DESIGN, "experimental_design_factors": {"Genotype": "Ctrl"}}
+    root = _project(tmp_path, {"rep1": {"dfms": [{"id": 1, "chambers": {1: "Ctrl"}}]}},
+                    design=design)
+    assert Project(root).design_factors == {"Genotype": ["Ctrl"]}

@@ -336,7 +336,10 @@ def read_design(project_dir) -> dict:
             meta = yaml.safe_load(handle) or {}
     except Exception:  # noqa: BLE001 - an unreadable project.yaml is not a design
         return {}
-    return dict(meta.get("design") or {})
+    ## A file not shaped as a Project (a list, a design: that is text) holds
+    ## no design either; the linter and the editors ask on every config.
+    design = meta.get("design") if isinstance(meta, dict) else None
+    return dict(design) if isinstance(design, dict) else {}
 
 
 def design_for_member(experiment_dir) -> tuple[dict, str] | tuple[None, None]:
@@ -348,7 +351,8 @@ def design_for_member(experiment_dir) -> tuple[dict, str] | tuple[None, None]:
     """
     parent = os.path.dirname(os.path.abspath(str(experiment_dir)))
     design = read_design(parent)
-    design_global = dict(design.get("global") or {})
+    found = design.get("global")
+    design_global = dict(found) if isinstance(found, dict) else {}
     if not design_global:
         return None, None
     return design_global, os.path.join(parent, PROJECT_FILENAME)
@@ -493,14 +497,33 @@ def _stated_layout(global_cfg: dict, where=None) -> str | None:
     return None
 
 
+def _dfm_entries(config) -> list[tuple[object, dict]]:
+    """``(DFM id, entry)`` for each entry of *config*'s ``dfms:``, a list of
+    entries or a mapping keyed by DFM id, as the loader reads it."""
+    section = config.get("dfms", config.get("DFMs")) if isinstance(config, dict) else None
+    if isinstance(section, dict):
+        return [(node.get("id", key), node) for key, node in section.items()
+                if isinstance(node, dict)]
+    if isinstance(section, list):
+        return [(node.get("id"), node) for node in section if isinstance(node, dict)]
+    return []
+
+
+def _levels(value) -> list[str]:
+    """A factor's declared levels as text, as :mod:`pyflic.base.about` reads
+    them: a single value (``Dose: 2``) is the one level it names."""
+    from .about import declared_levels
+
+    return declared_levels(value)
+
+
 def _misfit_chambers(config: dict, factors: dict) -> list[str]:
     """Assigned chambers of *config* that are not one declared level of each
     of *factors*, in order, as ``DFM<id> chamber <n>``."""
     names = [str(k).strip() for k in factors]
+    declared = {str(k).strip(): set(_levels(v)) for k, v in factors.items()}
     out: list[str] = []
-    for node in (config.get("dfms") or config.get("DFMs") or []):
-        if not isinstance(node, dict):
-            continue
+    for dfm_id, node in _dfm_entries(config):
         chambers = node.get("chambers") or node.get("Chambers") or {}
         if not isinstance(chambers, dict):
             continue
@@ -510,9 +533,8 @@ def _misfit_chambers(config: dict, factors: dict) -> list[str]:
                 continue
             parts = [p.strip() for p in text.split(",")]
             if len(parts) != len(names) or any(
-                    part not in {str(v).strip() for v in (factors.get(name) or [])}
-                    for name, part in zip(factors, parts)):
-                out.append(f"DFM{node.get('id')} chamber {chamber} ({text!r})")
+                    part not in declared[name] for name, part in zip(names, parts)):
+                out.append(f"DFM{dfm_id} chamber {chamber} ({text!r})")
     return out
 
 
@@ -552,14 +574,20 @@ def description_conflicts(config, design_global, where=None) -> list[str]:
                         f"{design_layout}")
 
     own_wells = own.get("well_names") if isinstance(own.get("well_names"), dict) else {}
-    design_wells = (design_global.get("well_names")
-                    if isinstance(design_global.get("well_names"), dict) else {})
+    stated_wells = design_global.get("well_names")
+    design_wells = stated_wells if isinstance(stated_wells, dict) else {}
+    ## A design naming no wells at all would write the Member's away; one
+    ## naming them in some other form is not compared.
+    names_none = stated_wells in (None, "", {}, [])
     for well, name in own_wells.items():
         expected = design_wells.get(well)
-        if str(name or "").strip() and expected is not None and \
-                str(name).strip() != str(expected).strip():
+        if not str(name or "").strip():
+            continue
+        if expected is not None and str(name).strip() != str(expected).strip():
             problems.append(f"well {well} holds {name!r} but the design says "
                             f"{expected!r}")
+        elif expected is None and names_none:
+            problems.append(f"well {well} holds {name!r} but the design names none")
 
     level = own.get("control_level")
     expected_level = design_global.get("control_level")
@@ -582,10 +610,10 @@ def description_conflicts(config, design_global, where=None) -> list[str]:
             problems.append(f"its factors are {', '.join(own_names)} but the design's "
                             f"are {', '.join(design_names)}, in that order")
         else:
+            design_by_name = {str(k).strip(): v for k, v in design_factors.items()}
             for name, levels in own_factors.items():
-                allowed = {str(v).strip() for v in (design_factors.get(name) or [])}
-                missing = [str(v).strip() for v in (levels or [])
-                           if str(v).strip() not in allowed]
+                allowed = set(_levels(design_by_name.get(str(name).strip())))
+                missing = [level for level in _levels(levels) if level not in allowed]
                 if missing:
                     problems.append(f"{name} has level(s) {', '.join(missing)} the "
                                     f"design does not declare")
@@ -789,7 +817,10 @@ def design_from_members(directory) -> dict:
     union: dict[str, list] = {name: [] for name in names[0]}
     for factors in factor_sets:
         for name, levels in factors.items():
-            for value in (levels or []):
+            ## A list keeps its values as written; one value is the level it
+            ## names, as the loader and about.declared_levels read it.
+            values = levels if isinstance(levels, (list, tuple)) else _levels(levels)
+            for value in values:
                 if str(value) not in map(str, union[str(name)]):
                     union[str(name)].append(value)
     design["experimental_design_factors"] = union
@@ -992,10 +1023,12 @@ class Project:
         self.experiment_type = experiment_types.get_experiment_type(
             source.get("experiment_type"), self.project_directory)
         self.chamber_layout = self.experiment_type.resolve_chamber_layout(source)
+        ## A factor given one value (Dose: 2) loads, so it is the level it names.
+        factors = source.get("experimental_design_factors")
         self.design_factors = {
-            str(k): [str(v) for v in (vals or [])]
-            for k, vals in (source.get("experimental_design_factors")
-                            or {}).items()
+            str(k): ([str(v) for v in vals] if isinstance(vals, (list, tuple))
+                     else _levels(vals))
+            for k, vals in (factors.items() if isinstance(factors, dict) else ())
         }
         ## A blank exclusion_group: is general, as the loader reads it; None
         ## here would reach load_member as "exclude nothing".
@@ -1013,8 +1046,9 @@ class Project:
     def _own_global(self, name: str) -> dict:
         """A Member's *own* ``global:`` block as written — not the resolved
         one.  Design validation compares what the file states, so a Member
-        that states nothing is conformant by construction."""
-        return dict((self.configs[name].get("global") or {}))
+        that states nothing is conformant by construction.  An empty
+        ``params: {}`` states nothing either (ADR-0030)."""
+        return analysis_settings.stated_global(self.configs[name].get("global"))
 
     def reads_recordings_config(self, name: str) -> bool:
         """Member *name* reads its recording's own config, named by its
@@ -1097,15 +1131,13 @@ class Project:
                     f"design requires {expected!r}")
         ## Per-DFM overrides are checked here too, so a Project fails to load
         ## rather than failing later inside one member's load.
-        for node in (config.get("dfms") or []):
-            if not isinstance(node, dict):
-                continue
+        for dfm_id, node in _dfm_entries(config):
             over = node.get("params") or node.get("parameters") or {}
             illegal = sorted(set(_normalize_param_overrides(over))
                              - PHYSICAL_DFM_KEYS)
             if illegal:
                 problems.append(
-                    f"{label}: DFM {node.get('id')} overrides params "
+                    f"{label}: DFM {dfm_id} overrides params "
                     f"{illegal}; only {sorted(PHYSICAL_DFM_KEYS)} may vary "
                     f"per DFM inside a Project")
         return problems
@@ -1131,7 +1163,7 @@ class Project:
         if not self.member_names:
             return []
         reference = self._own_global(self.member_names[0])
-        own = dict(config.get("global") or {})
+        own = analysis_settings.stated_global(config.get("global"))
         problems: list[str] = []
         for key in DESIGN_KEYS:
             if key not in reference and key not in own:
@@ -1193,8 +1225,7 @@ class Project:
             if location.problem:
                 self.warnings.append(f"{name}: {location.problem}")
             elif not has_experiment_data(self.member_dir(name)):
-                where = (f"{layout.DATA_FOLDER_KEY}: {location.written}"
-                         if location.referenced else "data/")
+                where = location.describe() if location.referenced else "data/"
                 self.warnings.append(f"{name}: no DFM CSVs in {where}")
         for problem in self.slice_problems:
             self.warnings.append(f"design: {problem}")
