@@ -269,7 +269,8 @@ def test_a_name_that_is_taken_is_refused(tmp_path):
     assert (folder / "DFM1_0.csv").is_file()
 
 
-@pytest.mark.parametrize("name", ["", "  ", " rec2", "a/b", "a\\b", "what?", "..", "rec2."])
+@pytest.mark.parametrize("name", ["", "  ", " rec2", "a/b", "a\\b", "what?", "..", "rec2.",
+                                  "CON", "nul.data", "Com1"])
 def test_a_name_that_cannot_be_a_folder_is_refused(tmp_path, name):
     folder = _loose(tmp_path / "rec")
     assert rf.name_problem(folder, name)

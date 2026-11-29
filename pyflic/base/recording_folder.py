@@ -84,6 +84,11 @@ _ORDER = (INTO_FOLDER, INTO_DATA, AT_TOP, INTO_EXTRA)
 
 #: What a folder name cannot hold on the lab's Windows computers.
 _BAD_CHARACTERS = '<>:"/\\|?*'
+#: Names Windows keeps for devices, whatever follows a full stop: a folder
+#: cannot be called ``CON`` or ``nul.data`` there.
+_RESERVED_NAMES = frozenset({"con", "prn", "aux", "nul",
+                             *(f"com{i}" for i in range(1, 10)),
+                             *(f"lpt{i}" for i in range(1, 10))})
 
 #: How many names a success lists before "and N more".
 _LISTED = 8
@@ -333,6 +338,8 @@ def name_problem(folder, name: str) -> str:
         return "A folder name cannot hold any of these: " + " ".join(_BAD_CHARACTERS)
     if name.endswith("."):
         return "A folder name cannot end with a full stop."
+    if name.partition(".")[0].strip().lower() in _RESERVED_NAMES:
+        return f"“{name}” is a name Windows keeps for a device.  Choose another name."
     if os.path.lexists(os.path.join(parent, name)):
         return f"There is already a folder or file named “{name}” in {parent}.  Choose another name."
     return ""

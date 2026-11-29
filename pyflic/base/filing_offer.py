@@ -111,8 +111,10 @@ def ask_filing(parent: QWidget | None, folder) -> str:
     box, buttons = filing_question(parent, folder)
     box.exec()
     clicked = box.clickedButton()
-    return next((choice for choice, button in buttons.items() if button is clicked),
-                NOTHING)
+    choice = next((choice for choice, button in buttons.items() if button is clicked),
+                  NOTHING)
+    box.deleteLater()            # parented to the window, it would live as long
+    return choice
 
 
 class NewFolderDialog(QDialog):
@@ -169,6 +171,7 @@ class NewFolderDialog(QDialog):
 def ask_new_folder_name(parent: QWidget | None, folder) -> str | None:
     """The new folder's name, or ``None`` when the person cancels."""
     dialog = NewFolderDialog(folder, parent)
-    if dialog.exec() != QDialog.DialogCode.Accepted:
-        return None
-    return dialog.name()
+    accepted = dialog.exec() == QDialog.DialogCode.Accepted
+    name = dialog.name()
+    dialog.deleteLater()         # parented to the window, it would live as long
+    return name if accepted else None
