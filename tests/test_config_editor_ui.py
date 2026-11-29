@@ -1250,3 +1250,58 @@ def test_global_settings_spelt_as_the_loader_reads_them_are_kept(app, tmp_path):
         assert values["feeding_event_link_gap"] == 9
     finally:
         win.close()
+
+
+def test_after_save_as_a_save_keeps_what_others_wrote_to_the_new_file(app, tmp_path,
+                                                                      monkeypatch):
+    """Save As wrote the copy; the Script Editor then added a script to it.
+    The next Save re-read only the file first opened, so it wrote the
+    scripts read at opening and the new script was gone."""
+    from pyflic.base import config_editor
+
+    win = _open(app, tmp_path, {
+        "global": {"chamber_layout": "single_well"},
+        "dfms": [{"id": 1, "chambers": {1: "Ctrl"}}],
+        "scripts": [{"name": "mine", "steps": []}]})
+    copy = tmp_path / "copy" / "flic_config.yaml"
+    copy.parent.mkdir()
+    try:
+        monkeypatch.setattr(config_editor.QFileDialog, "getSaveFileName",
+                            staticmethod(lambda *a, **k: (str(copy), "")))
+        monkeypatch.setattr(config_editor.QMessageBox, "information",
+                            staticmethod(lambda *a, **k: None))
+        win._confirm_save_with_problems = lambda _problems: True
+        win._save_as()
+        disk = yaml.safe_load(copy.read_text(encoding="utf-8"))
+        disk["scripts"].append({"name": "added elsewhere", "steps": []})
+        copy.write_text(yaml.safe_dump(disk, sort_keys=False), encoding="utf-8")
+        win._save()
+    finally:
+        win.close()
+    saved = yaml.safe_load(copy.read_text(encoding="utf-8"))
+    assert [s["name"] for s in saved["scripts"]] == ["mine", "added elsewhere"]
+
+
+def test_a_conflicting_members_global_is_written_as_the_file_now_holds_it(app, tmp_path):
+    """This editor writes a Member whose description conflicts with its
+    Design as it found it; put right elsewhere meanwhile (the Experiment
+    Editor writing the Design Copy), a save here undid the correction."""
+    design = {"experiment_type": "Hedonic", "well_names": {"A": "S5", "B": "S5Y5"}}
+    root = tmp_path / "Proj"
+    root.mkdir()
+    (root / "project.yaml").write_text(
+        yaml.safe_dump({"name": "Proj", "design": {"global": design}}), encoding="utf-8")
+    member = root / "m"
+    member.mkdir()
+    path = member / "flic_config.yaml"
+    clash = {"experiment_type": "Hedonic", "well_names": {"A": "Water", "B": "S5Y5"}}
+    path.write_text(yaml.safe_dump({"global": clash, "dfms": [{"id": 1}]}, sort_keys=False),
+                    encoding="utf-8")
+    win = FLICConfigEditor(initial_path=member)
+    try:
+        path.write_text(yaml.safe_dump({"global": design, "dfms": [{"id": 1}]},
+                                       sort_keys=False), encoding="utf-8")
+        saved = win._collect_yaml()
+    finally:
+        win.close()
+    assert saved["global"] == design

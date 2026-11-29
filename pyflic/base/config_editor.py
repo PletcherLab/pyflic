@@ -3297,28 +3297,33 @@ class FLICConfigEditor(QMainWindow):
 
             wanted = project_mod.member_global(
                 self._loaded_raw, self._design, self._type_where())
+            global_edited = wanted is not None
             if wanted is None:
                 if self._loaded_raw.get("global") is not None:
                     cfg["global"] = self._loaded_raw["global"]
             elif wanted:
                 cfg["global"] = wanted
         else:
+            global_edited = True
             cfg["global"] = self._global_section()
         cfg["dfms"] = [w.get_dict() for w in self._dfm_widgets]
-        cfg = self._with_unedited_on_disk(cfg)
+        cfg = self._with_unedited_on_disk(cfg, global_edited=global_edited)
         return self._with_about_on_disk(self._with_data_folder(cfg))
 
-    def _with_unedited_on_disk(self, cfg: dict[str, Any]) -> dict[str, Any]:
+    def _with_unedited_on_disk(self, cfg: dict[str, Any], *,
+                               global_edited: bool = True) -> dict[str, Any]:
         """*cfg* with what this editor has no field for as the file holds it
         **now**: every top-level key but ``global:``, ``dfms:``, ``about:``
         (:meth:`_with_about_on_disk`) and ``data_folder:``, and a standalone
-        config's Selection (``global.omit``).
+        config's Selection (``global.omit``).  With *global_edited* false (a
+        Member whose description conflicts with its Design, whose ``global:``
+        this editor writes as it found it), ``global:`` is the file's too.
 
         The Script Editor writes ``scripts:`` and a Hub tick writes the
         Selection, each perhaps while this editor has the file open, and a
         save wrote back the copy read when it was opened, undoing them.  Only
-        a save over the file that was opened reads it again; a file that is
-        gone or no longer parses keeps what was loaded.
+        a save over the file last read or written reads it again; a file that
+        is gone or no longer parses keeps what was loaded.
         """
         if (self._current_path is None or self._loaded_path is None
                 or not _same_path(self._current_path, self._loaded_path)):
@@ -3332,7 +3337,9 @@ class FLICConfigEditor(QMainWindow):
         from .about import ABOUT_KEY
         from .layout import DATA_FOLDER_KEY
 
-        edited = {"global", "dfms", "DFMs", ABOUT_KEY, DATA_FOLDER_KEY}
+        edited = {"dfms", "DFMs", ABOUT_KEY, DATA_FOLDER_KEY}
+        if global_edited:
+            edited.add("global")
         out: dict[str, Any] = {}
         for key, value in cfg.items():
             if key in edited:
@@ -3903,6 +3910,10 @@ class FLICConfigEditor(QMainWindow):
         except Exception as exc:
             QMessageBox.critical(self, "Error", f"Failed to save config:\n{exc}")
             return
+        ## What the file holds now: the next save re-reads this file for
+        ## what others write to it meanwhile, after a Save As too.
+        self._loaded_raw = dict(cfg)
+        self._loaded_path = path
         self.saved.emit(str(path))
         QMessageBox.information(self, "Saved", f"Config saved to:\n{path}")
 
