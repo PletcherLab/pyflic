@@ -47,6 +47,7 @@ from .config_editor import (
     FactorsWidget,
     ParamsForm,
     SlicesWidget,
+    _form_params,
     _group_list,
     _group_text,
     _opto_index,
@@ -950,7 +951,9 @@ class ProjectDesignDialog(QDialog):
             g.get("experimental_design_factors") or {})
 
         chamber_size = 2 if layout == "two_well" else 1
-        params = dict(g.get("params") or {})
+        ## As the loader reads it (another spelling, a side in any case): the
+        ## form would show, and a save write, the default instead.
+        params = _form_params(g.get("params"))
         params.pop("chamber_size", None)
         self.params_form.load_values(params, chamber_size)
         constants = g.get("constants") or {}

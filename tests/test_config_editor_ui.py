@@ -1230,3 +1230,23 @@ def test_a_save_keeps_what_others_wrote_since_the_file_was_opened(app, tmp_path)
         assert "lab_note" not in saved
     finally:
         win.close()
+
+
+def test_global_settings_spelt_as_the_loader_reads_them_are_kept(app, tmp_path):
+    """A global ``pi_multiplier: -1`` is well A on the right and ``link_gap: 9``
+    the link gap, as the loader reads them; the form showed its defaults and
+    a save wrote ``pi_direction: left`` and a link gap of 5."""
+    from pyflic.base.config_editor import FLICConfigEditor
+
+    path = tmp_path / "flic_config.yaml"
+    path.write_text(yaml.safe_dump({
+        "global": {"params": {"pi_multiplier": -1, "link_gap": 9}},
+        "dfms": [{"id": 1, "chambers": {1: "A", 2: "B"}}],
+    }, sort_keys=False), encoding="utf-8")
+    win = FLICConfigEditor(initial_path=path)
+    try:
+        values = win._global_params.get_values()
+        assert values["pi_direction"] == "right"
+        assert values["feeding_event_link_gap"] == 9
+    finally:
+        win.close()

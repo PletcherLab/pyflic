@@ -171,6 +171,36 @@ def _get_param_value(widget: QWidget) -> Any:
     return None
 
 
+def _form_params(raw: Any) -> dict[str, Any]:
+    """A ``params:`` block as the form reads it: each key under the name the
+    loader gives it, and the side as the loader reads it.
+
+    The loader takes other spellings (``link_gap``, ``Feeding Threshold``,
+    the legacy ``pi_multiplier``) and a side in any case (``Right``); the
+    form knows only its own, and showed the default for anything else, which
+    a save then wrote over the file's value: ``pi_direction: Right`` came
+    back ``left``.  The loader's own spelling wins over another for one key.
+    A value the loader would refuse is passed on as written.
+    """
+    from .yaml_config import _PARAM_ALIASES, _norm_key
+
+    out: dict[str, Any] = {}
+    if not isinstance(raw, Mapping):
+        return out
+    for key, value in raw.items():
+        spelt = _norm_key(key)
+        name = _PARAM_ALIASES.get(spelt, spelt)
+        if name in out and spelt != name:
+            continue                      # the loader's own spelling is already here
+        out[name] = value
+    side = out.get("pi_direction")
+    if isinstance(side, (int, float)) and not isinstance(side, bool):
+        out["pi_direction"] = "left" if int(side) == 1 else "right"
+    elif isinstance(side, str) and side.strip().lower() in ("left", "right"):
+        out["pi_direction"] = side.strip().lower()
+    return out
+
+
 def _set_param_value(widget: QWidget, value: Any) -> None:
     if isinstance(widget, QComboBox):
         idx = widget.findText(str(value))
@@ -1782,18 +1812,11 @@ class DFMWidget(QWidget):
             ## them), so saving must not write the pickers' defaults.
             self.set_groups_mode(PR_GROUPS_PROGRAM)
 
-        params_raw = dict(data.get("params", data.get("parameters", {})) or {})
-        if "pi_direction" not in params_raw and "pi_multiplier" in params_raw:
-            ## The legacy spelling, which the form has no field for: saving
-            ## dropped it, and the DFM was read as left.  Read it as the loader
-            ## does, 1 left and anything else right (ADR-0029).
-            from .yaml_config import _normalize_param_overrides
-
-            try:
-                params_raw["pi_direction"] = _normalize_param_overrides(
-                    {"pi_multiplier": params_raw["pi_multiplier"]})["pi_direction"]
-            except (TypeError, ValueError):
-                pass                      # not a side the loader takes either
+        ## As the loader reads it: the legacy pi_multiplier (1 left, anything
+        ## else right, ADR-0029), another spelling of a key, a side in any case.
+        ## The form has fields for its own spellings only, and saving wrote
+        ## the default over anything else.
+        params_raw = _form_params(data.get("params", data.get("parameters", {})))
         self._params_form.load_values(params_raw, chamber_size)
         self._side_stated = self.pi_direction() is not None
         self._sync_side_combo()
@@ -3575,7 +3598,8 @@ class FLICConfigEditor(QMainWindow):
         self._control_level_edit.setText(str(global_cfg.get("control_level") or ""))
         self._sync_control_level()
 
-        params_to_load = {k: v for k, v in global_params_raw.items() if k != "chamber_size"}
+        params_to_load = {k: v for k, v in _form_params(global_params_raw).items()
+                          if k != "chamber_size"}
         self._global_params.load_values(params_to_load, chamber_size)
         self._global_params.set_chamber_size(chamber_size)
 

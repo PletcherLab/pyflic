@@ -313,3 +313,32 @@ def test_a_new_config_states_every_side_and_loads(app, tmp_path):
                                                     {"pi_direction": "right"}]
     dfms = load_experiment_yaml(folder, eager=False, use_disk_cache=False).dfms
     assert {i: dfms[i].params.pi_direction for i in sorted(dfms)} == {1: "left", 2: "right"}
+
+
+def test_a_side_spelt_as_the_loader_reads_it_is_kept(app, tmp_path):
+    """The loader reads ``pi_direction: Right`` as right and ``link_gap`` as
+    the link gap; the editors showed the default for both, and saving wrote
+    it: DFM 1 came back left, its preference index reversed."""
+    path = tmp_path / "exp" / "flic_config.yaml"
+    path.parent.mkdir(parents=True)
+    config = {**CONFIG, "dfms": [
+        {"id": 1, "params": {"pi_direction": "Right", "link_gap": 9},
+         "chambers": {1: "Ctrl", 2: "Exp"}},
+        {"id": 2, "params": {"Pi Direction": "LEFT"}, "chambers": {1: "Exp", 2: "Ctrl"}}]}
+    path.write_text(yaml.safe_dump(config, sort_keys=False), encoding="utf-8")
+    editor = ExperimentEditor(path)
+    try:
+        assert [w.pi_direction() for w in editor._dfm_widgets] == ["right", "left"]
+        assert editor.write(path, confirm=False)
+    finally:
+        editor.close()
+    dfms = yaml.safe_load(path.read_text(encoding="utf-8"))["dfms"]
+    assert dfms[0]["params"] == {"feeding_event_link_gap": 9, "pi_direction": "right"}
+    assert dfms[1]["params"] == {"pi_direction": "left"}
+    ## The loader's own spelling wins over another for one key.
+    page = DFMWidget(1, chamber_size=2)
+    try:
+        page.load_dict({"id": 1, "params": {"pi_multiplier": 2, "pi_direction": "left"}}, 2)
+        assert page.get_dict()["params"] == {"pi_direction": "left"}
+    finally:
+        page.deleteLater()
