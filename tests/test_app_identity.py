@@ -67,6 +67,29 @@ def test_the_app_manifest_says_what_the_constants_say():
     assert manifest["windows"]["main"]["title"] == pyflic.APP_NAME
 
 
+def test_every_command_the_manifest_names_is_installed_and_its_names_stay():
+    """The Lab Hub starts each Window and asks each Lookup by the command the
+    manifest names, which ``uv sync`` must install; and it relies on the
+    Windows ``main`` and ``experiment`` and the Lookup ``version`` by name
+    (``docs/LAB_HUB_INTEGRATION.md``, rule 1).  A placeholder stands inside one
+    argument with its option, so the whole argument drops when there is
+    nothing to hand over."""
+    manifest = tomllib.loads((_REPO / "labapp.toml").read_text(encoding="utf-8"))
+    scripts = tomllib.loads((_REPO / "pyproject.toml").read_text(encoding="utf-8"))
+    installed = {**scripts["project"].get("scripts", {}),
+                 **scripts["project"].get("gui-scripts", {})}
+    assert {"main", "experiment"} <= set(manifest["windows"])
+    assert "version" in manifest["lookups"]
+    commands = [w["start"] for w in manifest["windows"].values()]
+    commands += [lookup["ask"] for lookup in manifest["lookups"].values()]
+    for command in commands:
+        assert command[0] in installed, command
+        for arg in command[1:]:
+            for placeholder in re.findall(r"\{(\w+)\}", arg):
+                assert placeholder in ("person", "folder", "store"), command
+                assert arg == f"{{{placeholder}}}" or arg.startswith("--"), command
+
+
 def test_asking_the_name_loads_neither_qt_nor_the_analysis_stack():
     """``pyflic version --json`` states the name, and must stay quick to ask."""
     import subprocess
