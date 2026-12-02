@@ -8,15 +8,15 @@ repeated, and figures drawn to fit their box under the report's own heading.
 ## Reading a report in the Hub
 
 Each report is also written as a Markdown copy beside its PDF, with the same name:
-`experiment_report.md` beside `experiment_report.pdf`, `<name>_report.md` beside
-`<name>_report.pdf`. It is made from the same report, so it has the same headings,
+`experiment_report.md` beside `experiment_report.pdf`, `NAME_report.md` beside
+`NAME_report.pdf`. It is made from the same report, so it has the same headings,
 paragraphs, tables and figures; the figures are PNG files in a folder beside it
 (`experiment_report_figures/`), linked by relative paths, so the pair can be moved or
 shared together. The PDF is the report of record: the Markdown copy has no page
 layout, running header or contents list.
 
 When a report is written in the Hub, it opens as a tab beside **Output**: a member's
-as *<member> report*, a Project's as *<name> report*. Making the report again replaces
+as *MEMBER report*, a Project's as *NAME report*. Making the report again replaces
 its tab. **View reports** opens the tabs as well as the PDFs. A report written before
 pyFLIC made Markdown copies has none: the Output tab says so, and making the report
 again writes one. During a Batch Run the *Suppress new plot / output tabs* switch
