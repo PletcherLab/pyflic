@@ -100,7 +100,7 @@ about:
   experimenter: scott
   series: pr-sucrose-2026            # shared by replicate recordings
   organism: Drosophila melanogaster
-  sex: [female]
+  sex: [female]                      # one word: female, male or mixed
   age_at_start: 5-7 days
   protocol: {name: FLIC progressive ratio, version: "2", link: https://...}
   notes: Free text.

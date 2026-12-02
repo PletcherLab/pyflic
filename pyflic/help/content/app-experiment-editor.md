@@ -93,7 +93,7 @@ pyFLIC never uses it to analyse; it is for whoever reads the config later.
   of the same question.
 - **Recorded**: the start, read from `Program.txt` in the data, or beside the config in
   an instrument folder. It is shown, not saved.
-- **The flies**: organism, sex and age at the start. The organism starts as *Drosophila melanogaster*, the lab's usual one, and is saved with the rest; change it, or empty the box to name none.
+- **The flies**: organism, sex and age at the start. Sex is one of three buttons, *female*, *male* or *mixed*; click the chosen one again to clear it. It is saved as one word, such as `sex: [mixed]`. A file that lists both sexes (`[female, male]`) opens as *mixed*, and a design with a Sex factor opens as *mixed* with a note saying why; saving a single sex beside a Sex factor warns you. Words that are not sexes are kept and written back. The organism starts as *Drosophila melanogaster*, the lab's usual one, and is saved with the rest; change it, or empty the box to name none.
 - **Protocol and notes**: the protocol's name, version and where it is written down, and
   anything else worth knowing.
 - **From Program.txt**: what each DFM ran, in order and for how long, and which PyMCU
