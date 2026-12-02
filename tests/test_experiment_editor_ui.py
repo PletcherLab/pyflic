@@ -88,7 +88,7 @@ def test_saving_changes_only_about_the_design_and_chambers(app, tmp_path):
         assert editor.factor_table.factors() == {"Genotype": ["Ctrl", "Exp"]}
         editor.title_edit.setText("Hedonic, replicate 1")
         editor.experimenter_edit.setText("scott")
-        editor.sex_checks["female"].setChecked(True)
+        editor.sex_buttons["female"].setChecked(True)
         editor.protocol_edits["name"].setText("FLIC hedonic")
         _set_kind(editor, 0, "genotype")
         editor.meaning_table.item(1, 2).setText("R12C11 > GtACR1")
@@ -121,12 +121,12 @@ def test_reopening_shows_what_was_saved(app, tmp_path):
     editor = ExperimentEditor(path)
     try:
         assert editor.title_edit.text() == "T"
-        assert editor.sex_checks["female"].isChecked()
-        assert "mixed" in editor.other_sex_label.text()
+        assert editor.sex() == "mixed"                       # [female, mixed] reads as mixed
+        assert "read as mixed" in editor.other_sex_label.text()
         assert editor.factor_table.kinds() == {"Genotype": "genotype"}
         assert editor.meaning_table.meanings() == {"Genotype": {"Ctrl": "w1118"}}
         about = editor.about_section()
-        assert about["sex"] == ["female", "mixed"]
+        assert about["sex"] == ["female", "mixed"]          # untouched: as the file had it
         assert about["lab_book"] == "p. 12"                 # no field, kept
     finally:
         editor.close()
@@ -480,11 +480,11 @@ def test_sex_is_written_as_the_file_had_it_until_it_is_changed(app, tmp_path):
     try:
         assert editor.write(path, confirm=False)
         assert _read(path)["about"]["sex"] == ["Male", "female", "mixed"]
-        editor.sex_checks["male"].setChecked(False)
+        editor.sex_buttons["male"].setChecked(True)
         assert editor.write(path, confirm=False)
     finally:
         editor.close()
-    assert _read(path)["about"]["sex"] == ["female", "mixed"]
+    assert _read(path)["about"]["sex"] == ["male"]
 
 
 def test_an_about_that_is_not_a_mapping_is_kept_until_something_is_typed(app, tmp_path):
@@ -758,7 +758,7 @@ def test_starting_from_another_recording_takes_everything_but_run_after_asking(
         assert editor.experimenter_edit.text() == "scott"
         assert editor.series_edit.text() == "hedonic-2026"
         assert editor.organism_edit.text() == "Drosophila melanogaster"
-        assert editor.sex_checks["female"].isChecked()
+        assert editor.sex() == "female"
         assert editor.age_edit.text() == "5-7 days"
         assert editor.protocol_edits["link"].text() == "https://example.org/h"
         assert editor.factor_table.kinds() == {"Genotype": "genotype"}
@@ -1590,3 +1590,80 @@ def test_a_folder_that_can_be_listed_but_not_entered_is_refused_not_a_crash(app,
             editor.close()
     finally:
         folder.chmod(0o755)
+
+
+# ---- sex: one of female, male or mixed ------------------------------------
+
+@pytest.mark.parametrize("word", ["female", "male", "mixed"])
+def test_each_sex_round_trips_as_a_one_word_list(app, tmp_path, word):
+    path = _filed(tmp_path, {"title": "T"})
+    editor = ExperimentEditor(path)
+    try:
+        editor.sex_buttons[word].setChecked(True)
+        assert editor.sex() == word
+        assert editor.write(path, confirm=False)
+    finally:
+        editor.close()
+    assert _read(path)["about"]["sex"] == [word]
+    editor = ExperimentEditor(path)
+    try:
+        assert editor.sex() == word
+    finally:
+        editor.close()
+
+
+def test_choosing_one_sex_unchecks_the_others_and_a_second_click_clears(app, tmp_path):
+    editor = ExperimentEditor(_filed(tmp_path, {"title": "T"}))
+    try:
+        editor.sex_buttons["female"].click()
+        editor.sex_buttons["male"].click()
+        assert editor.sex() == "male"
+        assert [b.isChecked() for b in editor.sex_buttons.values()] == [False, True, False]
+        editor.sex_buttons["male"].click()
+        assert editor.sex() == ""
+        assert not editor.about_section().get("sex")
+    finally:
+        editor.close()
+
+
+def test_a_list_of_both_sexes_reads_as_mixed_and_stays_byte_identical(app, tmp_path):
+    path = _filed(tmp_path, {"title": "T", "sex": ["female", "male"]})
+    editor = ExperimentEditor(path)
+    try:
+        assert editor.sex() == "mixed"
+        assert "female, male" in editor.other_sex_label.text()
+        assert editor.write(path, confirm=False)      # the first save sets the file's layout
+        first = path.read_bytes()
+        assert editor.write(path, confirm=False)
+    finally:
+        editor.close()
+    assert path.read_bytes() == first
+    assert _read(path)["about"]["sex"] == ["female", "male"]
+
+
+def test_a_sex_factor_makes_it_mixed_and_a_single_sex_beside_it_is_a_problem(app, tmp_path):
+    design = {**FULL["global"], "experimental_design_factors": {"Sex": ["F", "M"]}}
+    path = tmp_path / "exp" / "flic_config.yaml"
+    _write(path, {**FULL, "global": design, "about": {"title": "T"}})
+    editor = ExperimentEditor(path)
+    try:
+        assert editor.sex() == "mixed"
+        assert "mixed: the design has a Sex factor" in editor.other_sex_label.text()
+        assert not any("Sex factor" in p for p in editor.problems())
+        editor.sex_buttons["female"].setChecked(True)
+        assert any("design has a Sex factor" in p for p in editor.problems())
+    finally:
+        editor.close()
+
+
+def test_words_that_are_not_sexes_are_kept(app, tmp_path):
+    path = _filed(tmp_path, {"title": "T", "sex": ["female", "mated"]})
+    editor = ExperimentEditor(path)
+    try:
+        assert editor.sex() == "female"
+        assert "mated" in editor.other_sex_label.text()
+        editor.sex_buttons["mixed"].setChecked(True)
+        assert editor.write(path, confirm=False)
+    finally:
+        editor.close()
+    assert _read(path)["about"]["sex"] == ["mixed", "mated"]

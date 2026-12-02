@@ -75,7 +75,6 @@ from PyQt6.QtGui import QAction
 from PyQt6.QtWidgets import (
     QAbstractItemView,
     QApplication,
-    QCheckBox,
     QFileDialog,
     QFormLayout,
     QFrame,
@@ -86,6 +85,7 @@ from PyQt6.QtWidgets import (
     QMainWindow,
     QMessageBox,
     QPlainTextEdit,
+    QRadioButton,
     QScrollArea,
     QSizePolicy,
     QStackedWidget,
@@ -119,6 +119,19 @@ WINDOW_TITLE = "FLIC Experiment Editor"
 #: the lab (2026-11-22).  A value, which Save writes, not a hint; a person who
 #: empties the box states no organism.
 DEFAULT_ORGANISM = "Drosophila melanogaster"
+
+#: A recording's sex is one word: the sex every fly is, or ``mixed`` when it
+#: holds more than one (labdata's ``biology.sex``; pySurvAnalysis and pyEggs
+#: do the same).  ``mixed`` is added here to the shared module's choices
+#: (``about.SEX_CHOICES``), which stays as it is.
+MIXED_SEX = "mixed"
+SEX_OPTIONS: tuple[str, ...] = (*about_mod.SEX_CHOICES, MIXED_SEX)
+SEX_TOOLTIPS = {
+    "female": "Every fly in the recording is female.",
+    "male": "Every fly in the recording is male.",
+    MIXED_SEX: "More than one sex in this recording. Saved as the word 'mixed'. "
+    "A Sex factor makes it mixed.",
+}
 #: The ``global:`` keys this editor writes; every other one is kept as read.
 _DESIGN_KEYS = ("experiment_type", "chamber_layout", "well_names",
                 "experimental_design_factors", "control_level")
@@ -642,8 +655,11 @@ class ExperimentEditor(QMainWindow):
         self._dfm_widgets: list[DFMWidget] = []
         self._last_layout = "two_well"
         self._last_type: str | None = None
-        #: Sex values the file holds that have no checkbox; written back.
+        #: Sex values the file holds that are not sexes; written back.
         self._other_sex: list[str] = []
+        #: Why the sex shown is what it is, when the file did not say it in one word.
+        self._sex_note = ""
+        self._filling = False
         #: The factors and levels the design declared when ``about:`` was
         #: read.  What ``about.factors`` says of any other was never shown
         #: here, so it is written back as read.
@@ -798,11 +814,16 @@ class ExperimentEditor(QMainWindow):
         self.organism_edit.setPlaceholderText("Species, such as Drosophila melanogaster")
         form.addRow("Organism:", self.organism_edit)
         sex_row = QHBoxLayout()
-        self.sex_checks: dict[str, QCheckBox] = {}
-        for value in about_mod.SEX_CHOICES:
-            check = QCheckBox(value)
-            self.sex_checks[value] = check
-            sex_row.addWidget(check)
+        self.sex_buttons: dict[str, QRadioButton] = {}
+        for value in SEX_OPTIONS:
+            button = QRadioButton(value)
+            ## One sex or none: not auto-exclusive, so clicking the checked one
+            ## clears it (_on_sex_toggled unchecks the others itself).
+            button.setAutoExclusive(False)
+            button.setToolTip(SEX_TOOLTIPS.get(value, ""))
+            button.toggled.connect(lambda on, v=value: self._on_sex_toggled(v, on))
+            self.sex_buttons[value] = button
+            sex_row.addWidget(button)
         self.other_sex_label = QLabel("")
         self.other_sex_label.setObjectName("PyflicCardSubtitle")
         sex_row.addWidget(self.other_sex_label)
@@ -1051,6 +1072,58 @@ class ExperimentEditor(QMainWindow):
         self.meaning_table.refresh(factors)
         for widget in self._dfm_widgets:
             widget.update_factors(factors)
+
+    def _on_sex_toggled(self, value: str, on: bool) -> None:
+        if self._filling:
+            return
+        self._sex_note = ""
+        if on:
+            for other, button in self.sex_buttons.items():
+                if other != value and button.isChecked():
+                    button.blockSignals(True)
+                    button.setChecked(False)
+                    button.blockSignals(False)
+        self._show_other_sex()
+
+    def sex(self) -> str:
+        """The chosen sex, or ``""``."""
+        return next((v for v, b in self.sex_buttons.items() if b.isChecked()), "")
+
+    def _show_other_sex(self) -> None:
+        parts = [self._sex_note] if self._sex_note else []
+        if self._other_sex:
+            parts.append(f"also kept: {', '.join(self._other_sex)}")
+        self.other_sex_label.setText(" · ".join(parts))
+
+    def has_sex_factor(self) -> bool:
+        """The design has a factor named Sex (any case) or of the kind ``sex``:
+        the recording holds more than one sex."""
+        return any(name.strip().lower() == "sex" for name in self.factor_table.factors()) or any(
+            kind == "sex" for kind in self.factor_table.kinds().values())
+
+    def _mixed_for_sex_factor(self) -> None:
+        """With no sex given, a Sex factor makes the recording mixed (a sex given
+        is kept, and :meth:`problems` says it disagrees)."""
+        if self.sex() or not self.has_sex_factor():
+            return
+        self._filling = True
+        try:
+            self.sex_buttons[MIXED_SEX].setChecked(True)
+        finally:
+            self._filling = False
+        self._sex_note = "mixed: the design has a Sex factor"
+        self._show_other_sex()
+
+    @staticmethod
+    def read_sex(words: list[str]) -> tuple[str, list[str]]:
+        """``(choice, other words)`` from a file's sex words: one known sex is that
+        sex; ``mixed`` among them, or more than one sex, is ``mixed``. Words that
+        are not sexes are returned to be kept."""
+        known = [w.lower() for w in words if w.lower() in SEX_OPTIONS]
+        others = [w for w in words if w.lower() not in SEX_OPTIONS]
+        if MIXED_SEX in known or len(set(known)) > 1:
+            return MIXED_SEX, others
+        return (known[0] if known else ""), others
 
     def _on_title_changed(self, text: str) -> None:
         n = len(text.strip())
@@ -1397,6 +1470,7 @@ class ExperimentEditor(QMainWindow):
         own = raw.get("global") if isinstance(raw.get("global"), dict) else {}
         shown = dict(self._design) if self._design else dict(own)
         self._load_design(shown, about)
+        self._mixed_for_sex_factor()
         self._note_declared()
         self._clear_dfms()
         chamber_size = _layout_chamber_size(self.chamber_layout())
@@ -1441,13 +1515,18 @@ class ExperimentEditor(QMainWindow):
         self.organism_edit.setText(about_mod._text(about.get("organism")) or DEFAULT_ORGANISM)
         self.age_edit.setText(about_mod._text(about.get("age_at_start")))
         self.notes_edit.setPlainText(about_mod._text(about.get("notes")))
-        sexes = about_mod.sex_values(about.get(about_mod.SEX_KEY))
-        lowered = [s.lower() for s in sexes]
-        for value, check in self.sex_checks.items():
-            check.setChecked(value in lowered)
-        self._other_sex = [s for s in sexes if s.lower() not in self.sex_checks]
-        self.other_sex_label.setText(
-            f"also: {', '.join(self._other_sex)}" if self._other_sex else "")
+        words = about_mod.sex_values(about.get(about_mod.SEX_KEY))
+        chosen, self._other_sex = self.read_sex(words)
+        self._filling = True
+        try:
+            for value, button in self.sex_buttons.items():
+                button.setChecked(value == chosen)
+        finally:
+            self._filling = False
+        known = [w for w in words if w.lower() in SEX_OPTIONS]
+        self._sex_note = (
+            f"the file says {', '.join(known)}: read as {chosen}" if len(known) > 1 else "")
+        self._show_other_sex()
         protocol = about.get(about_mod.PROTOCOL_KEY)
         if isinstance(protocol, str):
             protocol = {"name": protocol}
@@ -1598,6 +1677,7 @@ class ExperimentEditor(QMainWindow):
         self._load_about(merged)
         notes = about_mod.factor_notes(merged)
         self.factor_table.set_kinds({k: v["kind"] for k, v in notes.items()})
+        self._mixed_for_sex_factor()
         self.meaning_table.refresh(self.factor_table.factors(),
                                    {k: v["levels"] for k, v in notes.items()})
         self._note_declared()
@@ -1881,10 +1961,13 @@ class ExperimentEditor(QMainWindow):
                             ("series", self.series_edit), ("organism", self.organism_edit),
                             ("age_at_start", self.age_edit), ("notes", self.notes_edit)):
             section[key] = _text(widget)
-        ticked = [v for v, c in self.sex_checks.items() if c.isChecked()] + self._other_sex
+        chosen = self.sex()
+        ticked = ([chosen] if chosen else []) + self._other_sex
         was = about_mod.sex_values(loaded.get(about_mod.SEX_KEY))
-        ## Unchanged, it is written as the file had it: its order and spelling.
-        same = sorted(v.lower() for v in was) == sorted(v.lower() for v in ticked)
+        was_chosen, was_other = self.read_sex(was)
+        ## Unchanged, it is written as the file had it: its order and spelling
+        ## (a file's [female, male] reads as mixed and stays as it is).
+        same = was_chosen == chosen and sorted(was_other) == sorted(self._other_sex)
         section[about_mod.SEX_KEY] = was if same else ticked
         loaded_protocol = loaded.get(about_mod.PROTOCOL_KEY)
         protocol = {k: v for k, v in loaded_protocol.items()
@@ -2046,6 +2129,10 @@ class ExperimentEditor(QMainWindow):
             found.append("two DFM tabs have the same id")
         if not self._design:
             found += self.current_type().validate(self.design_section())
+        if self.sex() in about_mod.SEX_CHOICES and self.has_sex_factor():
+            found.append(
+                f"about.sex is {self.sex()}, but the design has a Sex factor: a recording "
+                "with more than one sex is mixed")
         for _where, message in about_mod.about_problems(
                 self.about_section(), (self._design or self.design_section()).get(
                     "experimental_design_factors") or {}):
