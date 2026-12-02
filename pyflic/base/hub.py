@@ -79,11 +79,13 @@ from .light_summary import NO_TRAINING_INFORMATION
 from .light_summary import no_training_information as _no_training_information
 from .opto_light import dfms_without_program as _dfms_without_program
 from .opto_light import no_program_warning as _no_program_warning
+from . import report_markdown
 from .run_selection import title_slice
 from .ui import (
     Category,
     OutputLog,
     PlotDock,
+    ZoomableMarkdownView,
     apply_app_identity,
     apply_theme,
     blocked_color,
@@ -195,6 +197,14 @@ class _Stream(QObject):
 
     def flush(self) -> None:
         pass
+
+
+class _ReportRelay(QObject):
+    """Carries a written report's Markdown path from whichever thread wrote it
+    to the GUI thread, where its tab is made: a signal emitted off the GUI
+    thread is queued, and no widget is ever created by a worker."""
+
+    written = pyqtSignal(str)
 
 
 class Worker(QThread):
@@ -334,6 +344,13 @@ class AnalysisHubWindow(QMainWindow):
         self.log = OutputLog()
         self.errors = OutputLog()
         self.dock = PlotDock(self.log, self.errors)
+        ## A report written by any task (a button, a script step, a Batch Run)
+        ## opens as a tab beside the PDF; the writer announces its Markdown
+        ## and this relay hands it to the GUI thread.
+        self._report_relay = _ReportRelay(self)
+        self._report_relay.written.connect(self._on_report_written)
+        self._report_listener = lambda path: self._report_relay.written.emit(str(path))
+        report_markdown.add_listener(self._report_listener)
         splitter = QSplitter(Qt.Orientation.Vertical)
         splitter.addWidget(self.dock)
         root.addWidget(splitter, 1)
@@ -2895,6 +2912,52 @@ class AnalysisHubWindow(QMainWindow):
             return
         for path in found:
             self._open_externally(path)
+            self.open_report(report_markdown.markdown_path(path))
+
+    # ---- report tabs -------------------------------------------------
+
+    def _on_report_written(self, path: str) -> None:
+        """A task wrote a report's Markdown: show it, unless a Batch Run's
+        suppress-tabs switch says not to."""
+        if self._tabs_suppressed():
+            self.log.append_line(
+                f"Report tab for {Path(path).name} not shown — 'Suppress new "
+                "plot / output tabs during Batch Runs' is checked in the Batch "
+                "panel.")
+            return
+        self.open_report(Path(path))
+
+    @staticmethod
+    def _report_tab_title(md: Path) -> str:
+        """A member's report is ``<member>/analysis/experiment_report.md``,
+        and every member's has that name, so its tab is named for the member;
+        a Project's is named for itself."""
+        if md.parent.name == "analysis":
+            return f"{md.parent.parent.name} report"
+        return md.stem.replace("_", " ")
+
+    def open_report(self, md: Path) -> bool:
+        """Open a report's Markdown as a tab in the output panel, replacing
+        the tab the same report already has.  A missing file (a report from
+        before pyFLIC wrote Markdown) is said in the log and opens nothing.
+        GUI thread only."""
+        md = Path(md)
+        if not md.is_file():
+            self.log.append_line(
+                f"[report] No Markdown copy of {md.with_suffix('.pdf').name} at "
+                f"{md.parent} (a report from before pyFLIC wrote one); make the "
+                "report again to see it here.")
+            return False
+        try:
+            view = ZoomableMarkdownView(md)
+        except Exception as err:  # noqa: BLE001
+            self._log_issue(f"could not show {md}: {err}")
+            return False
+        self.dock.add_widget(self._report_tab_title(md), view,
+                             icon("report"),
+                             replace_existing=True)
+        self.log.append_line(f"[report] Opened {md}")
+        return True
 
     def _open_externally(self, path: Path) -> bool:
         """Hand *path* to the system viewer or file browser; report rather than
@@ -4063,6 +4126,7 @@ class AnalysisHubWindow(QMainWindow):
         app = QApplication.instance()
         if app is not None:
             app.removeEventFilter(self._click_filter)
+        report_markdown.remove_listener(self._report_listener)
         super().closeEvent(event)
 
 
