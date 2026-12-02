@@ -192,7 +192,9 @@ def write_project_report(project, path: str | Path | None = None, *,
         path = report_path(project)
     path = str(path)
     os.makedirs(os.path.dirname(path), exist_ok=True)
-    build_project_report(project, ai_summary=ai_summary).save(path)
+    from .report_markdown import save_with_markdown
+
+    save_with_markdown(build_project_report(project, ai_summary=ai_summary), path)
     return path
 
 

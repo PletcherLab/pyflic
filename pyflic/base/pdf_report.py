@@ -64,7 +64,9 @@ def write_experiment_report(
     include_comparison: bool = True,
 ) -> Path:
     """Write the experiment report for *experiment* and return its path —
-    ``analysis/experiment_report.pdf`` unless *path* says otherwise.
+    ``analysis/experiment_report.pdf`` unless *path* says otherwise — and
+    ``experiment_report.md`` beside it, from the same document
+    (:mod:`pyflic.base.report_markdown`).
 
     *metrics* are the time courses the Results section draws beside the
     type's own figures; *binsize_min* is their bin.  *include_comparison*
@@ -79,7 +81,9 @@ def write_experiment_report(
         experiment, metrics=metrics, binsize_min=binsize_min,
         range_minutes=range_minutes, transform_licks=transform_licks,
         include_comparison=include_comparison)
-    return doc.save(path)
+    from .report_markdown import save_with_markdown
+
+    return save_with_markdown(doc, path)
 
 
 def build_experiment_report(
