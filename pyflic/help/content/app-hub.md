@@ -260,7 +260,8 @@ Appears when a Project is open, in the order the work happens:
 - **Combine** / **Create report** — pool the members' summaries, and write the Project
   Report: the whole recording's, and each Slice's from the members that cover it.
 - **View reports** — opens the Project Report and each member's own report
-  (`analysis/experiment_report.pdf`), those of the Slice the picker shows. See
+  (`analysis/experiment_report.pdf`), those of the Slice the picker shows, and shows each
+  as a tab beside **Output**. A report written in the Hub opens as a tab the same way. See
   [Reports](reports.md).
 - **Apply exclusion sheet…** — see [Excluding chambers in bulk](concepts-exclusions.md).
 - **Plot editor…** / **Render figures** — the Project's publication figures.

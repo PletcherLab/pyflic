@@ -23,7 +23,7 @@ from .widgets import (
     SidebarNav,
     TopBar,
 )
-from .zoom import ZoomableImageView, ZoomableTextView
+from .zoom import ZoomableImageView, ZoomableMarkdownView, ZoomableTextView
 
 __all__ = [
     "ActionButton",
@@ -39,6 +39,7 @@ __all__ = [
     "ThemeMode",
     "TopBar",
     "ZoomableImageView",
+    "ZoomableMarkdownView",
     "ZoomableTextView",
     "app_icon",
     "apply_app_identity",
