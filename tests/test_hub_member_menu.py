@@ -13,15 +13,15 @@ import yaml
 
 pytest.importorskip("PyQt6")
 os.environ.setdefault("QT_QPA_PLATFORM", "offscreen")
-import matplotlib  # noqa: E402
+import matplotlib
 
 matplotlib.use("Agg")
 
-from PyQt6.QtCore import QPoint  # noqa: E402
-from PyQt6.QtWidgets import QApplication, QMenu  # noqa: E402
+from PyQt6.QtCore import QPoint
+from PyQt6.QtWidgets import QApplication, QMenu
 
-from pyflic.base import qc_viewer  # noqa: E402
-from pyflic.base.hub import AnalysisHubWindow  # noqa: E402
+from pyflic.base import qc_viewer
+from pyflic.base.hub import AnalysisHubWindow
 
 CHAMBERS = {1: "Ctrl", 2: "Ctrl", 3: "Exp", 4: "Exp", 5: "Ctrl", 6: "Exp"}
 
@@ -29,7 +29,10 @@ CHAMBERS = {1: "Ctrl", 2: "Ctrl", 3: "Exp", 4: "Exp", 5: "Ctrl", 6: "Exp"}
 def _recording(folder: Path) -> None:
     n = 600
     rng = np.random.default_rng(1)
-    cols: dict[str, object] = {"Sample": np.arange(1, n + 1), "Seconds": np.arange(n) / 5.0}
+    cols: dict[str, object] = {
+        "Sample": np.arange(1, n + 1),
+        "Seconds": np.arange(n) / 5.0,
+    }
     for w in range(1, 13):
         cols[f"W{w}"] = np.round(rng.normal(0.0, 0.3, size=n), 3)
     (folder / "data").mkdir(parents=True, exist_ok=True)
@@ -45,12 +48,18 @@ def app():
 def hub(app, tmp_path):
     root = tmp_path / "proj"
     root.mkdir()
-    (root / "project.yaml").write_text(yaml.safe_dump(
-        {"name": "proj", "design": {"global": {"exclusion_group": "general"}}}))
+    (root / "project.yaml").write_text(
+        yaml.safe_dump(
+            {"name": "proj", "design": {"global": {"exclusion_group": "general"}}}
+        )
+    )
     for name in ("alpha", "beta"):
         _recording(root / name)
-        (root / name / "flic_config.yaml").write_text(yaml.safe_dump(
-            {"dfms": [{"id": 1, "chambers": dict(CHAMBERS)}]}, sort_keys=False))
+        (root / name / "flic_config.yaml").write_text(
+            yaml.safe_dump(
+                {"dfms": [{"id": 1, "chambers": dict(CHAMBERS)}]}, sort_keys=False
+            )
+        )
     ## A recording with no config: a blocked row that is not a Member.
     _recording(root / "gamma")
     window = AnalysisHubWindow(target=str(root))
@@ -82,7 +91,11 @@ def _right_click(hub, monkeypatch, name: str, choose: str | None = None):
 
 def test_the_menu_has_three_items_in_order(hub, monkeypatch):
     items = _right_click(hub, monkeypatch, "alpha")
-    assert items == [("Edit config…", True), ("QC viewer…", True), ("Open folder", True)]
+    assert items == [
+        ("Edit config…", True),
+        ("QC viewer…", True),
+        ("Open folder", True),
+    ]
 
 
 def test_empty_space_shows_no_menu(hub, monkeypatch):
@@ -97,7 +110,9 @@ def test_edit_config_opens_the_editor_on_that_row(hub, monkeypatch):
     monkeypatch.setattr(hub, "_open_config_editor_on", opened.append)
     ## beta is neither selected nor loaded.
     _right_click(hub, monkeypatch, "beta", choose="Edit config…")
-    assert [Path(p) for p in opened] == [Path(hub.project.member_dir("beta")) / "flic_config.yaml"]
+    assert [Path(p) for p in opened] == [
+        Path(hub.project.member_dir("beta")) / "flic_config.yaml"
+    ]
 
 
 def test_open_folder_opens_the_rows_folder(hub, monkeypatch):
@@ -107,7 +122,9 @@ def test_open_folder_opens_the_rows_folder(hub, monkeypatch):
     assert opened == [Path(hub.project.member_dir("beta"))]
 
 
-def test_qc_viewer_for_a_member_that_is_not_loaded_opens_on_its_folder(hub, monkeypatch):
+def test_qc_viewer_for_a_member_that_is_not_loaded_opens_on_its_folder(
+    hub, monkeypatch
+):
     shown = []
     monkeypatch.setattr(qc_viewer.MainWindow, "show", lambda self: shown.append(self))
     loaded = object()
