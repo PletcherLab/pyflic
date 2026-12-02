@@ -744,6 +744,10 @@ class AnalysisHubWindow(QMainWindow):
             "Member — a run cannot use it as it stands; its reason is in the "
             "tooltip and the repair buttons below clear it.")
         self.project_table.itemDoubleClicked.connect(self._project_row_activated)
+        self.project_table.setContextMenuPolicy(
+            Qt.ContextMenuPolicy.CustomContextMenu)
+        self.project_table.customContextMenuRequested.connect(
+            self._project_table_menu)
         card.add_body(self.project_table)
         hint = QLabel("Double-click a member to load it as the current "
                       "experiment.")
@@ -1946,6 +1950,55 @@ class AnalysisHubWindow(QMainWindow):
                     and item.checkState() == Qt.CheckState.Checked:
                 keys.append(item.text())
         return keys
+
+    def _project_table_menu(self, point) -> None:
+        """Right-click a member: Edit config…, QC viewer… and Open folder.
+
+        The row under the pointer is the member, selected or loaded or not;
+        empty space shows no menu.
+        """
+        if self.project is None:
+            return
+        item = self.project_table.itemAt(point)
+        if item is None:
+            return
+        cell = self.project_table.item(item.row(), 0)
+        if cell is None:
+            return
+        name = cell.text()
+        directory = self.project.member_dir(name)
+        blocked = name in {m.name for m in self.project.blocked_members()}
+        config = self._config_to_open(directory)
+        menu = QMenu(self)
+        edit = menu.addAction("Edit config…")
+        edit.setEnabled(config is not None)
+        if config is None:
+            edit.setToolTip(f"{name} has no flic_config.yaml to open.")
+        viewer = menu.addAction("QC viewer…")
+        viewer.setEnabled(not blocked)
+        if blocked:
+            viewer.setToolTip(f"{name} is blocked: repair it first.")
+        folder = menu.addAction("Open folder")
+        chosen = menu.exec(self.project_table.viewport().mapToGlobal(point))
+        if chosen is edit:
+            self._open_config_editor_on(config)
+        elif chosen is viewer:
+            self._open_member_qc_viewer(name)
+        elif chosen is folder:
+            self._open_externally(Path(directory))
+
+    def _open_member_qc_viewer(self, name: str) -> None:
+        """The QC Viewer on member *name*.  The loaded member goes through
+        ``_open_qc_viewer``, handing over what is already parsed; any other
+        opens the viewer on its folder, whose Load tab loads it itself, so
+        the Hub's loaded member is not swapped for a look at another."""
+        if self.experiment is not None and self.experiment_name == name:
+            self._open_qc_viewer()
+            return
+        from .qc_viewer import MainWindow as QCViewerWindow
+
+        self._qc = QCViewerWindow(Path(self.project.member_dir(name)))
+        self._qc.show()
 
     def _project_row_activated(self, item) -> None:
         """Double-clicking a member loads it — and, once loaded, reveals the

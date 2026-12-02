@@ -174,6 +174,8 @@ row to load it — once the load finishes, the Experiment group expands to its s
 something with it. No panel is opened: the sub-strip is the menu of what you can now do,
 and which of those you want is your call.
 
+Right-click a member for Edit config…, QC viewer… and Open folder.
+
 **Red rows are blocked members** — folders a run cannot use as they stand, including ones
 the Project cannot even see yet because they have no config. Hover for the reason. These
 used to be invisible here, which is exactly where the fix lives. See
