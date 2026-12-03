@@ -4,6 +4,64 @@
 
 ### New features
 
+- **pyFLIC runs QC, the analysis and the report, and makes a Project, without a window: `run-qc`, `run-analysis`, `report --json`, `project init` and `project create`** (2026-12-03; `pyflic/base/run_jobs.py`, `pyflic/base/project_jobs.py`, `pyflic/base/design_form.py`, `pyflic/base/jobs.py`, `pyflic/base/project.py`, `pyflic/__main__.py`, `labapp.toml`, help topic *Install*). This is F3 of the Chat pilot (`docs/agent_pilot/F0.md`). A script, the Lab Hub or Claude can now run what the Analysis Hub's buttons run and make a Project as its Project panel does, and read in one JSON answer what was found and written. The names are F0's: **`run-qc`**, since `pyflic qc` opens the QC Viewer, and **`run-analysis`**.
+  - **`pyflic run-qc <folder>`** runs what **Run QC** runs on the recording loaded whole: the QC Set minus what the Selection leaves out, on the whole recording and then each Slice the Selection keeps, into `qc/`.
+    - A member loads through its Project, as the Hub's members table loads it. On a Project it runs every member, as a Project Script's `run_in_experiments` with a `run_qc` step does.
+    - The answer says what QC found in each DFM, in counts: samples, generation, minutes, lost and repeated records, data breaks, unknown-instruction rows, late records, restarts and ceilings. Then, for each run, the items run, left out and not applicable, each with the reason.
+    - It never writes exclusions: **Save Exclusions…** stays a person's act.
+  - **`pyflic run-analysis <folder> [--binsize MIN]`** runs what **Run analysis** runs, with the Bin size box's range and default (0.5 to 600 minutes, 30).
+    - On a Project it runs **Analyze all members** and then **Build combined analysis** (Scott's answer of 2026-12-03). If a member fails, the Combined Analysis is not built, as the Hub's Analyze all stops. `--binsize` on a Project is a warning, since Analyze all does not read the box.
+    - The answer lists the tables, figures and reports written, and every warning pyFLIC gave, such as *DFM(s) in config but missing from data/*.
+  - **`pyflic report <folder> --json`** writes what `pyflic report` writes, and names the PDF, the Markdown and its figures folder. Without `--json`, `pyflic report` is as it was. `pyflic report --help` now prints help.
+  - **These three are Jobs with no dry run**, as the Standard allows for a Job that writes only its results.
+    - Each writes only inside the folder it is given. `wrote` is read off the folder: every file that changed while the Job ran, the cache included.
+    - Each refuses, in words, a folder it cannot change, a loose recording (pointing to `move-into-data`) and a folder with no config (pointing to `describe set`).
+    - Its progress, the lines the Hub's log shows, goes to stderr. No answer holds the recording's signal.
+    - Run twice, each gives the same result and the same tables.
+  - **`pyflic project init <folder>`** is **Initialize existing directory…**: a Project whose members are inside it, ready to be submitted to LabData.
+    - The design is read off the members as the dialog reads it, put through the dialog's own rules, and written as its Save writes it: `project.yaml` byte for byte, the lab type's copy or none for a shipped one, and the type's Plot Specs.
+    - `--write-design-copy` is the dialog's **Write the design into the members**. Without it, the dialog's question comes back as a warning, since a member stating settings the design owns keeps the Project from loading.
+    - `--design FILE | -` states the design in `project.yaml`'s own keys (`notes:`, `design: {global: …}`). What it states replaces, what it leaves out stays, and `null` or `""` clears a key, so the dialog's default stands. A design the dialog's Save refuses is refused with its words.
+    - It refuses, with the dialog's words, a folder that is a Project already and a recording's own folder. A subfolder that is no member is a warning.
+  - **`pyflic project create <folder> --recording R …`** makes a new Project in a folder of the person's own, for an analysis of runs already filed (the chat route's D6, Scott's answer of 2026-12-03).
+    - Each recording gets a member folder holding a `flic_member.yaml` whose `config:` and `data_folder:` name the recording's config and data by **absolute** paths (ADR-0031). Nothing is written beside a recording.
+    - The design is read off the recordings as `project init` reads it off its members.
+    - It refuses a folder that already holds files, two recordings of one name, a recording that is not described or has no DFM data, and a recording and the Project inside one another.
+  - **Both are dry runs unless `--commit`**, with F2's rules. The `basis` covers the folder's listing, each member's config and member file, the type's copy and the Plot Specs; for `project create`, each recording's config and the listing of its data.
+  - **`labapp.toml` is at format 2** (the Standard's "Format 2: values, help and Jobs"), and reads cleanly, with no notes, with the Lab Hub's own parser. Every Window, Lookup, Job and value has its help.
+    - The Jobs are `describe-set`, `move-into-data`, `run-qc`, `run-analysis`, `project-init`, `project-create` and `report`. The first two and the two project Jobs have `commit = "--commit"`; the other three have none.
+    - `experiment-types` asks `{in_folder}`, a `folder` value that is not required, in place of `{folder}`. A format-2 Lookup naming `{folder}` is not run without one, and `folder` is the Lab Hub's own name.
+    - `project-create`'s `recording` is a `folder` that is required, `many` and `writes = false`.
+  - **`pyflic/base/design_form.py` is the Project design dialog without a window.** `DesignForm` is a model of `ProjectDesignDialog` (and `SliceTable` of its `SlicesWidget`). The helpers they share with `config_editor.py` and `design_editor.py` moved there unchanged, and are still importable from both. `build_design` gives the dialog's message for each refusal; a design the Experiment Type refuses is said under the dialog's heading, *This design is not valid:*.
+  - **`project.py` gains four pure pieces**, each split from code that did it in place or moved, with no change in behaviour:
+    - `project_file_payload`: what `create_project_file` writes;
+    - `member_design_states(..., design_global=)`: the states under a design not yet written;
+    - `design_from_configs`: `design_from_members` of configs in hand;
+    - `default_project_script`, moved unchanged from `script_editor/project_actions.py`, which still gives it. There it imported the Script Editor's window, and so Qt, into a Job that writes `project.yaml` (`tests/test_run_jobs.py` runs each Job and checks that no Qt was imported).
+  - **For the Lab Hub:**
+    - **pyFLIC now writes `flic_member.yaml` too**, from `project create`, with the same keys and meaning as LabData's and with absolute paths. A header comment says so. LabData writes relative paths, and still refuses a submitted Project whose member's recording lies outside it.
+    - The manifest is at format 2. The four manifest tests here now expect it.
+    - The person: only `describe-set` names `--person={person}`, as before, since it fills an empty Experimenter. The others take the person from `LABHUB_PERSON`, which the Lab Hub always sets when it knows one, so they are not refused for want of a person.
+    - The project Jobs take their design on stdin (`--design=-`). An empty stdin states nothing, so they run with the design read off the members.
+    - The integration guide, `docs/LAB_HUB_INTEGRATION.md`, is the Lab Hub's to rewrite, now with these Jobs and the format-2 manifest.
+  - **For LabData:** a `flic_member.yaml` may now come from pyFLIC as well as from LabData, in a Project made by `project create`. Its keys and their meaning are unchanged (`specs/SOURCE_FORMATS.md`); its paths are absolute and name recordings outside the Project, which LabData refuses on submission today. A Project to be submitted is made with `project init`, whose members are inside it and hold their own configs.
+  - **Not changed:**
+    - no window, no existing Lookup, command, option or label (`pyflic report` without `--json` is as it was);
+    - the keys and meaning of `flic_config.yaml`, `about:`, `flic_member.yaml` and `project.yaml`;
+    - `pyflic/base/about.py` and `handover.py`;
+    - no dependency added.
+  - **Left alone, as asked:** the Experiment Editor's **Start from another recording…** bug found in F2, and the `test_selections` failure on `labapp`.
+  - **To unify** (each written afresh beside the window's own, and held to it by a test):
+    - `DesignForm` and `SliceTable` mirror `ProjectDesignDialog` and `SlicesWidget`: its prefill, the type's seeding and `_build_design`;
+    - `run_jobs._each_slice` repeats the script runner's `run_qc` and `run_analysis` step, which the Hub's buttons run, to keep what each run did (the runner keeps no record);
+    - `project_jobs._write_beside` repeats the dialog's `_write_type_copy`, and `_refuse_init` its `_resolve_existing_directory`, which asks instead of refusing.
+
+    The refusals of `project create`, the warning for a subfolder that is no member, and the refusals of a loose recording or a folder with no config are the Jobs' own words: no window has them.
+  - Tests:
+    - `tests/test_design_form.py`: the model against the dialog, and no Qt in the new modules;
+    - `tests/test_project_jobs.py`: `project init` against the dialog's Save, byte for byte, and `project create` with read-only recordings;
+    - `tests/test_run_jobs.py`: the answers, the refusals, a run twice, a Project of recordings elsewhere made read-only, and, marked slow, the acceptance on a copy of `test_experiment_small`;
+    - `tests/test_run_jobs_ui.py`: each Job against the Hub's own button on a twin recording, the same files and tables (the copy of `test_experiment_small` marked slow).
 - **pyFLIC describes a recording, and files it, without a window: `describe show`, `describe set` and `move-into-data`** (2026-12-03; `pyflic/base/description.py`, `pyflic/base/describe.py`, `pyflic/base/jobs.py`, `pyflic/base/lookups.py`, `pyflic/base/recording_folder.py`, `pyflic/__main__.py`, `labapp.toml`, help topics *Install* and *Experiment Editor*). This is F2 of the Chat pilot (`docs/agent_pilot/F0.md`). A script, the Lab Hub or Claude can now read a recording's description and write one as the Experiment Editor would, and move a loose recording into `data/`, without opening a window.
   - **`pyflic describe show <folder>` is a Lookup**, with F1's rules: one JSON answer, nothing written, no Qt.
     - The description as the Experiment Editor shows it, in `flic_config.yaml`'s own keys, as its Save writes them: `about:`, the design in `global:`, and `dfms:` with each DFM's chambers, Chamber Groups and PI Direction.

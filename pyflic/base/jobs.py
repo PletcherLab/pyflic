@@ -12,13 +12,21 @@ that changed since.
     Editor's *File → Save* would (:func:`pyflic.base.describe.set_description`);
 ``pyflic move-into-data <folder> [--new-folder NAME]``
     what the Experiment Editor's **Move them into data** and **Into a new
-    folder…** do (:func:`move_into_data`).
+    folder…** do (:func:`move_into_data`);
+``pyflic project init <folder>`` and ``pyflic project create <folder> --recording R …``
+    a Project, as **Initialize existing directory…** makes one, or of
+    recordings that stay where they are (:mod:`pyflic.base.project_jobs`).
+
+``pyflic run-qc``, ``pyflic run-analysis`` and ``pyflic report --json`` are
+Jobs with no dry run: they write only their results, each time they run
+(:mod:`pyflic.base.run_jobs`).
 
 Every Job keeps these rules, and ``tests/test_jobs.py`` holds them:
 
 * **A dry run writes nothing**, and gives the same answer on a folder pyFLIC
   cannot change, but for ``cannot_write``, which says why the commit could
-  not write.
+  not write.  A Job with no dry run writes only inside the folder it is
+  given, and says what it wrote.
 * **It imports no Qt and needs no display.**
 * **stdout holds the answer and nothing else**, in ASCII, every path
   absolute.  Whatever pyFLIC prints while working goes to stderr.
@@ -59,6 +67,34 @@ What it keeps to:
     to do.
   - --person HANDLE (or the environment variable LABHUB_PERSON) names whom
     it runs for."""
+
+_RUN_RULES = """\
+What it keeps to:
+  - It has no dry run: it writes its results each time it runs, and only
+    inside the folder it is given.  It changes no config, no description and
+    no exclusion, and writes nothing beside a recording a member names in
+    another folder: a member's results go into the member's own folder.
+  - wrote lists every file it wrote or rewrote, read off the folder.
+  - stdout holds only the JSON answer, in ASCII, with every path absolute;
+    the run's progress, the lines the Hub's log shows, goes to stderr.  No
+    answer holds the recording's signal.
+  - It opens no window and needs no display.
+  - It exits with 0 when ok, 1 when not and 2 for a command typed wrongly;
+    on failure the last line it writes to stderr is a sentence saying what
+    to do.
+  - --person HANDLE (or the environment variable LABHUB_PERSON) names whom
+    it runs for."""
+
+_RUN_ANSWER = """\
+The answer (the Lab App Standard's "A Job's answer"):
+  ok            false when a problem of level error stopped it
+  dry_run       always false: it has no dry run
+  cannot_write  null
+  problems      each with level (error | warning), where and message: what
+                stopped it, and every warning pyFLIC gave while it ran
+  wrote, removed   the files it wrote, and any it removed
+  result        what it worked out (below)
+  app           pyFLIC's name, version and commit, and the Lab Release"""
 
 _ANSWER = """\
 The answer (the Lab App Standard's "A Job's answer"):
@@ -184,11 +220,238 @@ commit, says: what the Editor would say.
 """,
 }
 
+HELP.update({
+    "run-qc": f"""\
+usage: pyflic run-qc <folder> [--person HANDLE]
+
+Run QC on a recording, or on every member of a Project, as the Analysis
+Hub's Run QC does.
+
+What it is for: the QC reports of a recording without opening the Hub, the
+same files the Hub's button writes.
+
+What it needs: a recording's folder (its flic_config.yaml, or a member's
+flic_member.yaml), or a Project's.  A recording whose files sit loose at its
+top is refused: `pyflic move-into-data` files it first.
+
+What it runs: the QC Set minus the items the recording's Selection leaves
+out (global.omit.qc), on the whole recording and then on each Slice the
+Selection keeps, into qc/ (the Progressive Ratio light QC into analysis/).
+A member loads through its Project, with the Project's design.  On a
+Project it does this in every member, as a Project Script's
+run_in_experiments with a run_qc step does.  It never writes exclusions:
+Save Exclusions... stays a person's act in the QC Viewer.
+
+{_RUN_ANSWER}
+result holds: folder, kind (experiment, member or project); runs (for each
+of the whole recording and each Slice: slice, output_folder, ran, left_out
+and not_applicable, each item with its id, label and why); dfms (what QC
+found in each DFM, in counts: n_rawdata, generation, elapsed_minutes,
+index_increments_by_one, lost_records, repeated_records, data_breaks_count,
+unknown_instruction_rows, late_records, restarts, ceiling_wells,
+ceiling_board_minutes); for a Project, members, each with name, folder,
+runs, dfms and failed; and the files written, sorted into tables, figures,
+reports and other.
+
+{_RUN_RULES}
+""",
+    "run-analysis": f"""\
+usage: pyflic run-analysis <folder> [--binsize MIN] [--person HANDLE]
+
+Run the analysis of a recording, as the Analysis Hub's Run analysis does;
+of a Project, as Analyze all members and then Build combined analysis do.
+
+What it is for: the result tables, figures and experiment report without
+opening the Hub, the same files the Hub writes.
+
+What it needs: a recording's folder, a member's, or a Project's.  The
+settings are the ones its files state: the recording's flic_config.yaml, or
+the Project's design in project.yaml, and the Selection in each.
+
+What it runs: on a recording, the core (auto-removal, removed_chambers.csv,
+summary.txt, feeding_summary.csv and with Facets feeding_summary_facet.csv),
+then the Analysis Set minus what the Selection leaves out
+(global.omit.analyses), the experiment report last, on the whole recording
+and then each Slice the Selection keeps, into analysis/.  On a Project, each
+member's Basic analysis and experiment report, and every Slice's, then the
+Combined Analysis of the whole recording and of every Slice.  If a member
+fails, the Combined Analysis is not built, as in the Hub.
+
+  --binsize MIN   the Bin size box: the bin of the binned summary and the
+                  report's time courses, 0.5 to 600 minutes (default 30).
+                  A Project's Analyze all does not use it.
+
+{_RUN_ANSWER}
+result holds: folder, kind (experiment, member or project), binsize; runs
+(for each of the whole recording and each Slice: slice, output_folder, ran,
+left_out and not_applicable, each item with its id, label and why); for a
+Project, members (name, folder, failed) and combined (for the whole
+recording and each Slice: slice, written, missing, not_covered); and the
+files written, sorted into tables, figures, reports and other.
+
+{_RUN_RULES}
+""",
+    "report": f"""\
+usage: pyflic report <folder> [--json] [--person HANDLE]
+
+Write the report of a recording or a Project, as `pyflic report` always
+has: the experiment report of a recording, or the Project Report of a
+Project.  With --json it is a Job, and says what it wrote.
+
+What it is for: the report as a PDF, with the same document as Markdown
+beside it and the Markdown's figures in a folder beside that.
+
+What it needs: a recording's folder (flic_config.yaml) or a Project's
+(project.yaml).  A recording's report reads the analysis already written,
+so run `pyflic run-analysis` first; a Project's builds the Combined
+Analysis first when it is missing.
+
+What it writes: on a recording, analysis/experiment_report.pdf; on a
+Project, <name>_report.pdf in the Project's folder.  Beside each,
+<same name>.md and <same name>_figures/.
+
+  --json          answer as a Job, in JSON; without it pyflic report prints
+                  one line naming the PDF
+
+{_RUN_ANSWER}
+result holds: folder, kind (experiment or project), pdf, markdown,
+figures_folder, figures (the files in it written), and the files written,
+sorted into tables, figures, reports and other.
+
+{_RUN_RULES}
+""",
+    "project": """\
+usage: pyflic project init <folder> [--design FILE | -] [--write-design-copy]
+                           [--commit] [--if-unchanged BASIS] [--person HANDLE]
+       pyflic project create <folder> --recording RECORDING [--recording ...]
+                             [--design FILE | -] [--commit]
+                             [--if-unchanged BASIS] [--person HANDLE]
+
+Make a Project, as the Analysis Hub's Project panel does.
+
+  project init     make a Project of a folder of recordings, as Initialize
+                   existing directory... does: its members inside it, ready
+                   to be submitted to LabData
+  project create   make a new Project in a folder of your own, whose members
+                   read recordings where they are, such as runs already
+                   filed
+
+Both are Jobs: a dry run unless --commit.  Run `pyflic project init --help`
+or `pyflic project create --help` for each.
+""",
+    "project init": f"""\
+usage: pyflic project init <folder> [--design FILE | -] [--write-design-copy]
+                           [--commit] [--if-unchanged BASIS] [--person HANDLE]
+
+Make a Project of a folder that holds recordings, as the Project panel's
+Initialize existing directory... does.
+
+What it is for: a study whose recordings are already in one folder, to be
+analysed together and submitted to LabData as one Project.
+
+What it needs: the folder.  Each folder inside it that holds a
+flic_config.yaml (or a flic_member.yaml) becomes a member.  It refuses a
+folder that is a Project already, and a recording's own folder: initialize
+the folder that holds it.
+
+The design: read off the members, as the dialog reads it (the first
+member's global:, every level any member declares), then put through the
+Project design dialog's own rules, and written as its Save writes it.
+--design states the design in project.yaml's own keys, as YAML or JSON:
+  notes:            the Project's notes
+  design: global:   the design's keys, as a config's global: holds them
+What it states replaces what was read; what it leaves out stays; null or ""
+clears a key, and the dialog's default for it then stands.  The dry run
+shows the design it would write, and each member's state against it.
+
+What it writes: project.yaml, named for the folder; for a lab Experiment
+Type its copy (experiment_type.yaml), and for a shipped one it removes a
+copy; the type's Plot Specs (plot_specs.yaml) when it has some.  With
+--write-design-copy, also the design's copy into each member whose config
+lacks it, as the dialog's Write the design into the members does: only
+global:, and only for a member whose description agrees with the design.
+
+What it refuses, with the dialog's message: a design the dialog's Save
+refuses, such as cutoffs that are not numbers or a level the design does
+not declare.  It passes on its warnings, such as members that conflict with
+the design or a folder that is not a member.
+
+  --design FILE | -       the design to state; - reads it from stdin
+  --write-design-copy     also write the design's copy into the members
+  --commit                write; without it nothing is written
+  --if-unchanged BASIS    with --commit: write nothing if a file read has
+                          changed since the dry run that gave BASIS
+
+{_ANSWER}
+result holds: folder, project_file, name, design_read_from (the first
+member), design (as written), experiment_type, notes, members (each with
+name, folder, config, reads_recordings_config, state: in_step, write or
+conflict, and reasons), not_members, and design_copy (offered, written).
+
+{_JOB_RULES}
+""",
+    "project create": f"""\
+usage: pyflic project create <folder> --recording RECORDING [--recording ...]
+                             [--design FILE | -] [--commit]
+                             [--if-unchanged BASIS] [--person HANDLE]
+
+Make a new Project in a folder of your own whose members read recordings
+where they are.
+
+What it is for: an analysis of recordings that stay where they are, such as
+runs already filed in the Lab Data Store, which pyFLIC must not write
+beside.
+
+What it needs: the new folder, which must not exist yet or be empty, and
+each recording's folder (or its flic_config.yaml), with --recording once
+for each.  Each recording must be described and filed: a flic_config.yaml,
+and its DFM files in data/ (or where its data_folder: says).
+
+What it writes: the folder; in it, a member folder for each recording, named
+as the recording's folder is, holding a flic_member.yaml whose config: and
+data_folder: name the recording's config and data by absolute paths
+(pyFLIC's ADR-0031: the file LabData writes, with the same keys); then
+project.yaml, as project init writes it, with the design read off the
+recordings.  Nothing is ever written beside a recording: the analysis goes
+into the member folders.
+
+The design: as for project init.  --design takes name: too, the Project's
+name (the folder's name by default).
+
+What it refuses: a folder that already holds files, two recordings with one
+name, a recording that is not described or has no DFM data, and a
+recording and the Project inside one another.
+
+  --recording RECORDING   a recording's folder; give it once for each
+  --design FILE | -       the design to state; - reads it from stdin
+  --commit                write; without it nothing is written
+  --if-unchanged BASIS    with --commit: write nothing if a recording or the
+                          folder has changed since the dry run that gave
+                          BASIS
+
+{_ANSWER}
+result holds: folder, project_file, name, design_read_from (the first
+recording by name), design (as written), experiment_type, notes, and
+members (each with name, folder, member_file, recording, config and data).
+
+{_JOB_RULES}
+""",
+})
+
 #: Each Job's options that take a value, and its flags.
 _OPTIONS = {
     "describe set": (("--from", "--start-from", "--if-unchanged"), ("--commit",)),
     "move-into-data": (("--new-folder", "--if-unchanged"), ("--commit",)),
+    "run-qc": ((), ()),
+    "run-analysis": (("--binsize",), ()),
+    "report": ((), ("--json",)),
+    "project init": (("--design", "--if-unchanged"), ("--write-design-copy", "--commit")),
+    "project create": (("--recording", "--design", "--if-unchanged"), ("--commit",)),
 }
+#: The options that may be given more than once.
+_REPEATED = ("--recording",)
+#: The Jobs with a dry run: they write only with --commit.
+_DRY_RUN = ("describe set", "move-into-data", "project init", "project create")
 
 
 def app_answer() -> dict:
@@ -224,7 +487,10 @@ def _parse(command: str, argv) -> tuple[str | None, list[str], dict] | None:
                 if value is None:
                     raise UsageError(f"{name} needs a value.  Run `pyflic {command} --help` "
                                      "to see what it takes.")
-            options[name] = value
+            if name in _REPEATED:
+                options.setdefault(name, []).append(value)
+            else:
+                options[name] = value
         elif reading and arg in flags:
             options[arg] = True
         elif reading and arg.startswith("-") and arg != "-":
@@ -365,9 +631,39 @@ def _run(command: str, person: str | None, folder: str, options: dict) -> dict:
         text = _read_from(options["--from"]) if "--from" in options else ""
         answer = set_description(folder, text, start_from=options.get("--start-from"),
                                  person=person, commit=commit, if_unchanged=if_unchanged)
-    else:
+    elif command == "move-into-data":
         answer = move_into_data(folder, options.get("--new-folder"), commit=commit,
                                 if_unchanged=if_unchanged)
+    elif command in ("project init", "project create"):
+        from .project_jobs import project_create, project_init
+
+        text = _read_from(options["--design"]) if "--design" in options else ""
+        if command == "project init":
+            answer = project_init(folder, text,
+                                  write_design_copy=bool(options.get("--write-design-copy")),
+                                  commit=commit, if_unchanged=if_unchanged)
+        else:
+            if not options.get("--recording"):
+                raise UsageError("pyflic project create needs --recording RECORDING, once for "
+                                 "each recording its members read.  Run `pyflic project "
+                                 "create --help` to see what it takes.")
+            answer = project_create(folder, options["--recording"], text,
+                                    commit=commit, if_unchanged=if_unchanged)
+    elif command == "report":
+        from .run_jobs import report_job
+
+        answer = report_job(folder)
+    else:
+        from .run_jobs import binsize_value, run_analysis_job, run_qc_job
+
+        if command == "run-qc":
+            answer = run_qc_job(folder)
+        else:
+            try:
+                binsize = binsize_value(options.get("--binsize"))
+            except ValueError as err:
+                raise UsageError(str(err)) from None
+            answer = run_analysis_job(folder, binsize, binsize_given="--binsize" in options)
     answer["result"].setdefault("person", person)
     return answer
 
@@ -377,8 +673,9 @@ _ORDER = ("ok", "dry_run", "cannot_write", "basis", "problems", "would_write",
 
 
 def main(command: str, argv) -> int:
-    """Run the Job *command* (``describe set`` or ``move-into-data``) on
-    *argv* and return the exit code."""
+    """Run the Job *command* (``describe set``, ``move-into-data``,
+    ``project init``, ``project create``, ``run-qc``, ``run-analysis`` or
+    ``report``) on *argv* and return the exit code."""
     try:
         parsed = _parse(command, argv)
         if parsed is None:
@@ -388,10 +685,10 @@ def main(command: str, argv) -> int:
             try:
                 answer = _run(command, person, folders[0], options)
             except DescribeFailure as err:
-                answer = _empty_answer("--commit" not in options)
+                answer = _empty_answer(command in _DRY_RUN and "--commit" not in options)
                 answer["problems"].append(_problem("error", None, str(err)))
             except OSError as err:
-                answer = _empty_answer("--commit" not in options)
+                answer = _empty_answer(command in _DRY_RUN and "--commit" not in options)
                 answer["problems"].append(_problem(
                     "error", err.filename, f"pyFLIC could not read or write "
                     f"{err.filename or folders[0]} ({err.strerror or err}).  Check that you "
@@ -400,7 +697,7 @@ def main(command: str, argv) -> int:
                 raise
             except Exception as err:  # noqa: BLE001 - a fault must still end in a sentence
                 traceback.print_exc(file=sys.stderr)
-                answer = _empty_answer("--commit" not in options)
+                answer = _empty_answer(command in _DRY_RUN and "--commit" not in options)
                 answer["problems"].append(_problem(
                     "error", None, f"`pyflic {command}` stopped on a fault in pyFLIC "
                     f"({type(err).__name__}: {err}).  Report it to whoever keeps pyFLIC, "

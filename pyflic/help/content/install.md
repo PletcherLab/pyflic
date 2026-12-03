@@ -70,7 +70,11 @@ Both working means the package and its GUI dependencies are installed correctly.
 | `pyflic describe show <folder>` | Say a recording's description as JSON: its About, design and chambers, what the Experiment Editor's Save would warn about, and what is still missing |
 | `pyflic describe set <folder> --from FILE` | Write a description into the recording's `flic_config.yaml`, as the Experiment Editor's **Save** would; a dry run unless `--commit` |
 | `pyflic move-into-data <folder>` | Move a recording's loose files into `data/`, as **Move them into data** does (with `--new-folder NAME`, **Into a new folder…**); a dry run unless `--commit` |
-| `pyflic report <folder>` | Write the PDF report of a Project or an Experiment Directory |
+| `pyflic project init <folder>` | Make a Project of a folder of recordings, as **Initialize existing directory…** does; a dry run unless `--commit` |
+| `pyflic project create <folder> --recording R …` | Make a new Project whose members read recordings where they are, each through a `flic_member.yaml`; a dry run unless `--commit` |
+| `pyflic run-qc <folder>` | Run QC on a recording, or on every member of a Project, as **Run QC** does, and say what it found and wrote |
+| `pyflic run-analysis <folder>` | Run the analysis, as **Run analysis** does (on a Project, **Analyze all members** and **Build combined analysis**), and say what it wrote |
+| `pyflic report <folder>` | Write the PDF report of a Project or an Experiment Directory; with `--json`, say what it wrote |
 | `pyflic batch <folder> [script]` | Run the designated Project Script in every Project under the folder |
 | `pyflic clear-cache <experiment>` | Remove an Experiment Directory's cached feeding summaries |
 | `pyflic version` | Print the installed version |
@@ -79,8 +83,11 @@ Both working means the package and its GUI dependencies are installed correctly.
 `pyflic inspect`, `pyflic experiment-types`, `pyflic describe show` and `pyflic lint --json`
 print one JSON answer for a script or an assistant to read, and write nothing, so they work
 on a folder that cannot be written. `pyflic describe set` and `pyflic move-into-data` do what
-the Experiment Editor does, without a window: each first says, in one JSON answer, what it
-would write or move, and writes nothing until it is given `--commit`.
+the Experiment Editor does, without a window, and `pyflic project init` and `pyflic project
+create` what the Project panel does: each first says, in one JSON answer, what it would write
+or move, and writes nothing until it is given `--commit`. `pyflic run-qc`, `pyflic run-analysis`
+and `pyflic report --json` do what the Hub's buttons do: each writes its results inside the
+folder it is given, every time, and says in one JSON answer what it wrote.
 `pyflic <command> --help` says what each answers.
 
 `pyflic --help` prints the command list as text. The Experiment Type Editor has no

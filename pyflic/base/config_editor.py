@@ -71,6 +71,24 @@ from .description import (  # noqa: F401 - each still importable from here
     _same_path,
     _sanitize_treatment,
 )
+from .design_form import (  # noqa: F401 - each still importable from here
+    _OPTO_CHOICES,
+    _SLICE_BODY_KEYS,
+    _SLICE_COLUMNS,
+    _SLICE_CONSTANT_COLUMNS,
+    _SLICE_KIND_WORDS,
+    _SLICE_OPTO_KEYS,
+    _fmt_number,
+    _group_list,
+    _group_text,
+    _number_or_text,
+    _number_text,
+    _slice_constant,
+    _slice_constant_text,
+    _slice_entries,
+    _SliceKept,
+    _switch_value,
+)
 from .gui_env import sanitize_input_method_environment
 from .ui import (
     ActionButton, Card, Category, TopBar, apply_app_identity, apply_theme, icon,
@@ -472,129 +490,10 @@ class FactorsWidget(QWidget):
 # SlicesWidget
 # ---------------------------------------------------------------------------
 
-#: A Slice's own columns: (header, tooltip).
-_SLICE_COLUMNS: tuple[tuple[str, str], ...] = (
-    ("Name", "The Slice's name: letters, digits, _ and -.  It names the folder "
-             "slices/<name>/ its QC and results are written to."),
-    ("Start (min)", "The minute the Slice starts; blank is 0."),
-    ("End (min)", "The minute the Slice ends, or end (or blank) for the end of the "
-                  "recording."),
-    ("Own group", "exclusion_group — the remove_chambers.csv group this Slice's "
-                  "removals are read from and written to.  It is the Slice's name "
-                  "unless you change it, and a blank cell becomes the name.  No two "
-                  "analyses share one."),
-    ("Also exclude", "also_exclude — further groups whose chambers this Slice also "
-                     "leaves out, comma-separated.  Nothing is inherited from the "
-                     "whole recording, and nothing is written to these."),
-)
-#: The auto-removal cutoffs a Slice may override (``slices.AUTO_REMOVAL_CONSTANTS``),
-#: one column each: (key, header, kind, tooltip).  *kind* is ``cutoff`` (a
-#: number, or ``off`` for YAML null: the filter off), ``number`` or ``switch``
-#: (yes / no).  Blank takes the design's own; a key with no column here is
-#: kept as the file says.
-_SLICE_CONSTANT_COLUMNS: tuple[tuple[str, str, str, str], ...] = (
-    ("min_untransformed_licks_cutoff", "Min licks", "cutoff",
-     "min_untransformed_licks_cutoff for this Slice — blank takes the design's, a "
-     "number overrides it, off turns the filter off.  A Slice is shorter than the "
-     "recording, so a lower cutoff is often the point."),
-    ("exclude_failed_opto_chambers", "Opto failed", "switch",
-     "exclude_failed_opto_chambers for this Slice — blank takes the design's; yes "
-     "excludes the chambers whose optogenetic light QC fails, no keeps and flags "
-     "them."),
-    ("opto_unexplained_fail_fraction", "Fail fraction", "number",
-     "opto_unexplained_fail_fraction for this Slice — blank takes the design's; the "
-     "fraction of a linkage group's lit time, 0 to 1, that unexplained light must "
-     "reach to fail the group.  Not below the design's warning fraction."),
-    ("opto_unexplained_min_sec", "Unexplained (s)", "number",
-     "opto_unexplained_min_sec for this Slice — blank takes the design's; the "
-     "seconds of unexplained light before the optogenetic light QC judges a group."),
-)
-#: The optogenetic light QC's columns, shown only where the design's are.
-_SLICE_OPTO_KEYS = frozenset({"exclude_failed_opto_chambers",
-                              "opto_unexplained_fail_fraction", "opto_unexplained_min_sec"})
-#: A Slice's keys that have a column; any other is kept as the file says, so
-#: the check names it rather than the editor dropping it.
-_SLICE_BODY_KEYS = frozenset({"start", "end", "exclusion_group", "also_exclude",
-                              "constants"})
-_SLICE_KIND_WORDS = {"cutoff": "a number, or off", "number": "a number",
-                     "switch": "yes or no"}
 _TOLERANCE_TIP = (
     "slice_tolerance_min — how far short of a Slice's end a recording may stop and "
     "still cover it; a member that does not cover a Slice is left out of it.  A "
     "nominal 24-hour run often ends at minute 1439.8.")
-
-
-def _number_text(value: Any) -> str:
-    """A number as a cell shows it, and anything else (``.inf``, a word) as
-    written: ``_fmt_number`` cannot take an infinity."""
-    try:
-        if math.isfinite(float(value)):
-            return _fmt_number(value)
-    except (TypeError, ValueError):
-        pass
-    return str(value)
-
-
-def _group_list(text: str) -> list[str]:
-    """Comma-separated exclusion group names, blanks and repeats dropped."""
-    out: list[str] = []
-    for part in str(text or "").split(","):
-        name = part.strip()
-        if name and name not in out:
-            out.append(name)
-    return out
-
-
-def _group_text(value: Any) -> str:
-    """An ``also_exclude:`` value (a list, or one name) as a field shows it."""
-    if value is None or value == "":
-        return ""
-    if isinstance(value, (list, tuple)):
-        return ", ".join(str(v) for v in value)
-    return str(value)
-
-
-def _slice_entries(node: Any) -> list[tuple[str, Any]]:
-    """``slices:`` as (name, body) pairs in declared order: a mapping keyed by
-    name, or the list of ``{name: ...}`` entries the loader also accepts."""
-    if isinstance(node, Mapping):
-        return [(str(k), v) for k, v in node.items()]
-    if isinstance(node, list):
-        out = []
-        for item in node:
-            body = dict(item) if isinstance(item, Mapping) else {}
-            out.append((str(body.pop("name", "") or ""), body))
-        return out
-    return []
-
-
-def _slice_constant_text(kind: str, value: Any) -> str:
-    """A Slice's constant as its cell shows it."""
-    if kind == "switch":
-        state = _switch_value(value)
-        if state is None:
-            return "" if value is None else str(value)
-        return "yes" if state else "no"
-    if value is None:
-        return "off" if kind == "cutoff" else ""
-    return _number_text(value)
-
-
-def _slice_constant(kind: str, text: str) -> tuple[Any, bool]:
-    """A constant cell's text as its YAML value, and whether it could be read."""
-    word = text.strip().lower()
-    if kind == "switch":
-        state = _switch_value(word)
-        return state, state is not None
-    if kind == "cutoff" and word in ("off", "none", "null"):
-        return None, True
-    try:
-        value = float(text)
-    except ValueError:
-        return None, False
-    if not math.isfinite(value):
-        return None, False
-    return slices_mod.tidy_minute(value), True
 
 
 #: On a row's Name item: the name it had before the edit being made, so an
@@ -603,18 +502,6 @@ _PREVIOUS_NAME_ROLE = Qt.ItemDataRole.UserRole + 1
 #: On a row's Name item: the name the row was loaded with ("" for a row
 #: added here), so the Selection's ``omit.slices`` can follow a rename.
 _LOADED_NAME_ROLE = Qt.ItemDataRole.UserRole + 2
-
-
-class _SliceKept:
-    """A Slice's keys and constants that have no column, as the file stated
-    them.  An object rather than a dict: Qt would turn a dict stored on an
-    item into a sorted map and lose what it cannot convert."""
-
-    __slots__ = ("body", "constants")
-
-    def __init__(self, body: dict, constants: dict) -> None:
-        self.body = body
-        self.constants = constants
 
 
 class SlicesWidget(QWidget):
@@ -935,48 +822,6 @@ class SlicesWidget(QWidget):
 # ---------------------------------------------------------------------------
 # DFMWidget
 # ---------------------------------------------------------------------------
-
-
-def _fmt_number(value: Any) -> str:
-    """``13.0`` -> ``13``; anything else unchanged.  For placeholder text."""
-    try:
-        f = float(value)
-    except (TypeError, ValueError):
-        return str(value)
-    return str(int(f)) if f == int(f) else str(f)
-
-
-def _number_or_text(text: str) -> Any:
-    """*text* as an int when it is a whole number and a float otherwise — or
-    the text itself when it is no number at all, so the type's validation
-    names the mistake instead of the value silently vanishing."""
-    try:
-        value = float(text)
-    except ValueError:
-        return text
-    return int(value) if value.is_integer() else value
-
-
-#: The ``optogenetics:`` choices: (label, the value written to the yaml).
-#: ``auto`` is the default and is written as nothing.
-_OPTO_CHOICES: tuple[tuple[str, Any], ...] = (
-    ("auto — Program.txt or light data", "auto"),
-    ("yes — every DFM", True),
-    ("no — none", False),
-)
-
-
-def _switch_value(value: Any) -> bool | None:
-    """A yaml switch as True / False, or None when unset or unreadable."""
-    if isinstance(value, bool):
-        return value
-    if isinstance(value, str):
-        s = value.strip().lower()
-        if s in ("true", "yes", "on", "1"):
-            return True
-        if s in ("false", "no", "off", "0"):
-            return False
-    return None
 
 
 class _WestTabBar(QTabBar):

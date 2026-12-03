@@ -275,7 +275,8 @@ def test_the_manifest_has_the_experiment_editor_titled_as_its_window_is():
     assert window["start"] == ["pyflic", "experiment", "{folder}", "--person={person}"]
     ## Opened only on a folder: started bare it would open on pyFLIC's own folder.
     assert window["needs_folder"] is True
-    assert set(window) == {"title", "start", "needs_folder"}
+    ## Format 2 adds help to every Window (the Standard's "Format 2").
+    assert set(window) == {"title", "start", "needs_folder", "help"}
 
 
 def test_the_manifests_experiment_window_opens_the_folder_for_the_person(started, recording):

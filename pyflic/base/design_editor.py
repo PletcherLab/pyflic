@@ -52,46 +52,24 @@ from .config_editor import (
     _group_text,
     _opto_index,
 )
-from .experiment_types.progressive_ratio import PR_CONSTANT_FIELDS
+from .design_form import (  # noqa: F401 - each still importable from here
+    _CONSTANT_ROWS,
+    _EVERY_LAYOUT_KEYS,
+    _MANAGED_KEYS,
+    _OPTO_KEYS,
+    _PR_BREAK_ROWS,
+    _PR_KEYS,
+    _PR_NUMBER_ROWS,
+    _PR_SWITCH_ROWS,
+    _number,
+    _truthy,
+)
+from .experiment_types.progressive_ratio import PR_CONSTANT_FIELDS  # noqa: F401
 from .opto_qc import DEFAULT_CONSTANTS as OPTO_DEFAULTS
 from .opto_qc import OPTO_CONSTANT_FIELDS
 from .program_facets import FACET_SOURCES, SOURCE_LABELS, is_program_source
 from .ui import Category, icon
 from .ui.widgets import Card, CardGroup, NoWheelComboBox
-
-#: The three optional auto-removal cutoffs, in the order the config editor
-#: shows them.  Unchecked → YAML ``null`` (filter off); checked + blank →
-#: inherit the type default; checked + number → override.
-_CONSTANT_ROWS: tuple[tuple[str, str, str], ...] = (
-    ("min_untransformed_licks_cutoff", "Min Untransformed Licks",
-     "type default when checked and blank"),
-    ("max_med_duration_cutoff", "Max Median Duration",
-     "type default when checked and blank"),
-    ("max_events_cutoff", "Max Events",
-     "type default when checked and blank"),
-    ("max_ceiling_minutes", "Max Minutes at Ceiling",
-     "type default when checked and blank"),
-)
-#: The cutoffs that apply to a single-well layout too.
-_EVERY_LAYOUT_KEYS = frozenset({"min_untransformed_licks_cutoff", "max_ceiling_minutes"})
-
-#: Progressive Ratio's own constants, (key, label, tooltip) per row, from the
-#: one description the Config Editor and the type's validation also read
-#: (``experiment_types.progressive_ratio.PR_CONSTANT_FIELDS``): the switches
-#: that decide which failed Chamber Groups auto-removal takes out, the light
-#: QC's thresholds (pyflic.base.pr_light_qc) and the breaking point's
-#: first-gap rule (pyflic.base.pr_breaking_point, ADR-0014).
-_PR_SWITCH_ROWS: tuple[tuple[str, str, str], ...] = tuple(
-    (f.key, f.label, f.tooltip) for f in PR_CONSTANT_FIELDS if f.group == "switch")
-_PR_NUMBER_ROWS: tuple[tuple[str, str, str], ...] = tuple(
-    (f.key, f.label, f.tooltip) for f in PR_CONSTANT_FIELDS if f.group == "light_qc")
-_PR_BREAK_ROWS: tuple[tuple[str, str, str], ...] = tuple(
-    (f.key, f.label, f.tooltip) for f in PR_CONSTANT_FIELDS if f.group == "break")
-_PR_KEYS = {key for key, _l, _t in (*_PR_SWITCH_ROWS, *_PR_NUMBER_ROWS, *_PR_BREAK_ROWS)}
-_MANAGED_KEYS = {key for key, _l, _p in _CONSTANT_ROWS} | _PR_KEYS
-#: The optogenetic light QC's constants (``opto_qc.OPTO_CONSTANT_FIELDS``),
-#: every type's; managed only while their group is shown.
-_OPTO_KEYS = {f.key for f in OPTO_CONSTANT_FIELDS}
 
 
 def _add_help(target: Card | CardGroup, ref: str, tooltip: str) -> None:
@@ -128,18 +106,6 @@ def _add_section(card: Card, text: str, ref: str, tooltip: str) -> None:
     label = QLabel(text, card)
     label.setObjectName("PyflicSectionDivider")
     card.add_body(_with_help(label, ref, tooltip, grow=False))
-
-
-def _truthy(value) -> bool:
-    if isinstance(value, str):
-        return value.strip().lower() not in ("", "0", "false", "no", "off")
-    return bool(value)
-
-
-def _number(text: str):
-    """A yaml-tidy number from *text* — ints stay ints.  Raises ValueError."""
-    value = float(text)
-    return int(value) if value == int(value) else value
 
 
 class ProjectDesignDialog(QDialog):

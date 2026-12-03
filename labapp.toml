@@ -1,8 +1,12 @@
 # The App Manifest: what the Lab Hub reads to learn what this app is and can do.
 # Its shape and rules are in PletcherLabHub/docs/LAB_APP_STANDARD.md.
 # Change it in the same commit as any command it names.
+#
+# Format 2 says each command's values and its help (the Standard's "Format 2:
+# values, help and Jobs").  Each help is what `pyflic <command> --help` says
+# first; the command's --help says the rest.
 
-format = 1
+format = 2
 
 [app]
 name    = "pyFLIC"
@@ -13,6 +17,7 @@ colour  = "#7c3aed"
 [windows.main]
 title = "pyFLIC"
 start = ["pyflic", "hub", "{folder}", "--person={person}"]
+help  = "pyFLIC's Analysis Hub, on a recording, a Project or a folder of Projects: QC, the analysis, its figures and reports, and Projects. Without a folder it opens on none."
 
 [windows.experiment]
 title = "FLIC Experiment Editor"
@@ -20,27 +25,129 @@ start = ["pyflic", "experiment", "{folder}", "--person={person}"]
 # Opened only on a recording's folder (from the Lab Hub's wizard), never bare:
 # started bare, the editor would open on pyFLIC's own folder.
 needs_folder = true
-
-[lookups.version]
-ask = ["pyflic", "version", "--json"]
+help  = "The Experiment Editor, on one recording's folder: what the recording is (about:), its design and its chambers, saved into its flic_config.yaml."
 
 # Lookups answer in JSON and write nothing (pyflic/base/lookups.py).  Each
 # works on a folder that cannot be written; `pyflic <command> --help` says
 # what each answers.
 
+[lookups.version]
+ask  = ["pyflic", "version", "--json"]
+help = "pyFLIC's name, version and commit. Writes nothing."
+
 [lookups.inspect]
-ask = ["pyflic", "inspect", "{folder}"]
+ask  = ["pyflic", "inspect", "{folder}"]
+help = "What a folder is to pyFLIC (a recording, a Project, a member or none) and what it holds: its config, data, DFMs, Slices and results, and what is wrong. Writes nothing, even on a folder it cannot write."
 
 [lookups.lint]
-ask = ["pyflic", "lint", "{folder}", "--json"]
+ask  = ["pyflic", "lint", "{folder}", "--json"]
+help = "Check every config and project.yaml in a folder, as pyflic lint does: each problem, where it is and how to correct it. Writes nothing."
 
 [lookups.experiment-types]
-ask = ["pyflic", "experiment-types", "{folder}"]
-# The folder is optional to the command: without one it lists the shipped and
-# the lab library's types; with one, also the copy kept beside its data.
+ask  = ["pyflic", "experiment-types", "{in_folder}"]
+help = "The Experiment Types and Chamber Layouts a config can name: the shipped ones, the lab library's and, given a folder, the copy kept beside its data. Writes nothing."
+
+[lookups.experiment-types.values.in_folder]
+kind = "folder"
+help = "A recording's or a Project's folder, to list too the Experiment Type copy kept beside its data. Without it, only the shipped types and the lab library's."
 
 [lookups.describe-show]
-ask = ["pyflic", "describe", "show", "{folder}"]
-# A recording's description as the Experiment Editor shows it, what its Save
-# would warn about, and what is still missing.  The Jobs `describe set` and
-# `move-into-data` join this manifest when it moves to format 2.
+ask  = ["pyflic", "describe", "show", "{folder}"]
+help = "A recording's description as the Experiment Editor shows it: about:, the design in global: and the chambers in dfms:, what its Save would warn about, and what is still missing. Writes nothing."
+
+# Jobs answer as the Standard's "A Job's answer" (pyflic/base/jobs.py).  A Job
+# with commit is a dry run unless the Lab Hub adds it; the others write only
+# their results, inside the folder they are given, each time they run.  Each
+# takes the person from LABHUB_PERSON when the command does not name it.
+
+[jobs.describe-set]
+run    = ["pyflic", "describe", "set", "{folder}", "--from=-", "--start-from={start_from}",
+          "--if-unchanged={if_unchanged}", "--person={person}"]
+stdin  = "description"
+commit = "--commit"
+help   = "Write a recording's description into its flic_config.yaml, as the Experiment Editor's File > Save would: the same file, the Editor's refusals and warnings. A dry run says what it would write."
+
+[jobs.describe-set.values.description]
+kind = "text"
+help = "The description, in flic_config.yaml's own keys, as YAML or JSON: about:, the design in global: and the chambers in dfms:. What it states replaces what the recording says; what it leaves out stays; null or an empty text clears a field. Without it, what the Editor's Save would write as the file is."
+
+[jobs.describe-set.values.start_from]
+kind   = "folder"
+writes = false
+help   = "Another recording's folder (or its flic_config.yaml) to start from, as Start from another recording... does, before the description is typed. Only read."
+
+[jobs.describe-set.values.if_unchanged]
+kind = "text"
+help = "With commit: the basis of the dry run the commit follows. Nothing is written if a file the dry run read has changed since."
+
+[jobs.move-into-data]
+run    = ["pyflic", "move-into-data", "{folder}", "--new-folder={new_folder}",
+          "--if-unchanged={if_unchanged}"]
+commit = "--commit"
+help   = "Move a recording's loose files into data/, as the Experiment Editor's Move them into data and Into a new folder... do: the DFM files and Program.txt, Messages.csv and Baselines.csv into data/, other loose files into extra_files/, configs left at the top. Every move is a rename; nothing is copied or deleted. A dry run says what would move."
+
+[jobs.move-into-data.values.new_folder]
+kind = "name"
+help = "The name of a new folder beside this one to move everything into, as Into a new folder... does; the old folder is removed if nothing is left in it. Without it, the files go into data/ here."
+
+[jobs.move-into-data.values.if_unchanged]
+kind = "text"
+help = "With commit: the basis of the dry run the commit follows. Nothing moves if the folder has changed since."
+
+[jobs.run-qc]
+run  = ["pyflic", "run-qc", "{folder}"]
+help = "Run QC on a recording, or on every member of a Project, as the Analysis Hub's Run QC does: the QC Set minus what the Selection leaves out, on the whole recording and each Slice it keeps, into qc/. Says what QC found in each DFM and lists the files written. Never writes exclusions. No dry run: it writes its results each time."
+
+[jobs.run-analysis]
+run  = ["pyflic", "run-analysis", "{folder}", "--binsize={binsize}"]
+help = "Run the analysis of a recording, as the Analysis Hub's Run analysis does, or of a Project, as Analyze all members and then Build combined analysis do, with the settings its files state. Lists the tables, figures and reports written, and every warning. No dry run: it writes its results each time."
+
+[jobs.run-analysis.values.binsize]
+kind = "text"
+help = "The Bin size box, in minutes, from 0.5 to 600 (default 30): the bin of the binned summary and of the report's time courses. A Project's Analyze all does not use it."
+
+[jobs.project-init]
+run    = ["pyflic", "project", "init", "{folder}", "--design=-", "{write_design_copy}",
+          "--if-unchanged={if_unchanged}"]
+stdin  = "design"
+commit = "--commit"
+help   = "Make a Project of a folder that holds recordings, as the Project panel's Initialize existing directory... does: its members inside it, the design read off them and put through the Project design dialog's rules, project.yaml written as its Save writes it. Such a Project can be submitted to LabData. A dry run shows the design and each member's state against it."
+
+[jobs.project-init.values.design]
+kind = "text"
+help = "The design to state, in project.yaml's own keys, as YAML or JSON: notes:, and design: with global: under it. What it states replaces what was read off the members; what it leaves out stays; null or an empty text clears a key, and the dialog's default stands. Without it, the design read off the members."
+
+[jobs.project-init.values.write_design_copy]
+kind   = "flag"
+option = "--write-design-copy"
+help   = "Also write the design's copy into each member that lacks it, as the dialog's Write the design into the members does: only global: changes, and a member whose description conflicts with the design is left as it is."
+
+[jobs.project-init.values.if_unchanged]
+kind = "text"
+help = "With commit: the basis of the dry run the commit follows. Nothing is written if a file the dry run read has changed since."
+
+[jobs.project-create]
+run    = ["pyflic", "project", "create", "{folder}", "--recording={recording}", "--design=-",
+          "--if-unchanged={if_unchanged}"]
+stdin  = "design"
+commit = "--commit"
+help   = "Make a new Project in a folder of the person's own whose members read recordings where they are, such as runs already filed: each member folder holds a flic_member.yaml naming its recording's config and data by absolute paths, and nothing is written beside a recording. The folder must not exist yet, or be empty. A dry run shows the design read off the recordings."
+
+[jobs.project-create.values.recording]
+kind     = "folder"
+required = true
+many     = true
+writes   = false
+help     = "A recording's folder (or its flic_config.yaml), described and filed: its DFM files in data/. Give it once for each recording; each becomes a member of that name. Only read: nothing is ever written there."
+
+[jobs.project-create.values.design]
+kind = "text"
+help = "The design to state, in project.yaml's own keys, as YAML or JSON: name:, notes:, and design: with global: under it. What it states replaces what was read off the recordings; what it leaves out stays; null or an empty text clears a key, and the dialog's default stands. Without it, the design read off the recordings, and the folder's name."
+
+[jobs.project-create.values.if_unchanged]
+kind = "text"
+help = "With commit: the basis of the dry run the commit follows. Nothing is written if a recording or the folder has changed since."
+
+[jobs.report]
+run  = ["pyflic", "report", "{folder}", "--json"]
+help = "Write the report of a recording (analysis/experiment_report.pdf, from the analysis already written) or of a Project (<name>_report.pdf, building the Combined Analysis first when it is missing), as pyflic report does: the PDF, the same document as Markdown beside it, and the Markdown's figures. Names each. No dry run: it writes each time."

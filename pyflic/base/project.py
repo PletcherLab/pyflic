@@ -297,8 +297,51 @@ def create_project_file(project_dir, name: str | None = None,
     existing block is never touched: an empty list is a deliberate deletion and
     re-seeding it would undo the user's edit.
     """
-    from .script_editor.project_actions import default_project_script
+    path = os.path.join(str(project_dir), PROJECT_FILENAME)
+    payload = project_file_payload(project_dir, name, notes, design)
+    os.makedirs(str(project_dir), exist_ok=True)
+    with open(path, "w", encoding="utf-8") as handle:
+        yaml.safe_dump(payload, handle, sort_keys=False, allow_unicode=True)
+    return path
 
+
+def default_project_script() -> dict:
+    """The Project Script written into every new ``project.yaml``.
+
+    Here, without Qt, so that ``pyflic project init`` writes it without a
+    display; :mod:`.script_editor.project_actions` gives it too.
+
+    Named ``batch`` for the job it does rather than a built-in it was seeded
+    from, so a reader of the yaml can see what a Batch Run will do there.
+    The steps spell out the whole unattended run — analyze, pool, report,
+    figures — because ``project_report`` here builds the Combined Analysis
+    only when it is *missing* and never analyzes a member itself; a seeded
+    script of report+figures alone fails a fresh Project outright and pools
+    stale results on an old one.  (Upstream's ``project_report`` analyzes
+    internally, which is why its seed is shorter.)  Deliberately no
+    ``validate_design`` step, which would fail Projects mid-migration.
+    """
+    return {
+        "name": "batch",
+        "notes": "Created with the project, and what a Batch Run runs here "
+                 "unless another script is designated.  Analyzes every "
+                 "member, pools the results into the Combined Analysis, "
+                 "builds the Project Report, then renders curated figures.  "
+                 "Edit or replace it in the Script Editor — a project with "
+                 "no script here is reported and skipped by a Batch Run.",
+        "steps": [
+            {"action": "run_all_analyses"},
+            {"action": "build_combined_analysis"},
+            {"action": "project_report"},
+            {"action": "render_publication_figures"},
+        ],
+    }
+
+
+def project_file_payload(project_dir, name: str | None = None,
+                         notes: str = "", design: dict | None = None) -> dict:
+    """What :func:`create_project_file` writes into ``project.yaml``, written
+    nowhere: so that ``pyflic project init`` can say it in a dry run."""
     path = os.path.join(str(project_dir), PROJECT_FILENAME)
     payload: dict = {}
     if os.path.isfile(path):
@@ -314,10 +357,7 @@ def create_project_file(project_dir, name: str | None = None,
         payload["design"] = design
     if "scripts" not in payload:
         payload["scripts"] = [default_project_script()]
-    os.makedirs(str(project_dir), exist_ok=True)
-    with open(path, "w", encoding="utf-8") as handle:
-        yaml.safe_dump(payload, handle, sort_keys=False, allow_unicode=True)
-    return path
+    return payload
 
 
 def read_design(project_dir) -> dict:
@@ -712,10 +752,14 @@ def _read_member_configs(project_dir, *, whole: bool = False) -> list[tuple[str,
     return out
 
 
-def member_design_states(project_dir) -> list[MemberDesignState]:
+def member_design_states(project_dir, design_global: dict | None = None
+                         ) -> list[MemberDesignState]:
     """Every Member's :class:`MemberDesignState` under the Project's Design;
-    empty when the Project declares none."""
-    design_global = dict(read_design(project_dir).get("global") or {})
+    empty when the Project declares none.  *design_global*, when given, is
+    the Design to judge them by in place of ``project.yaml``'s (a dry run of
+    ``pyflic project init``, before there is one)."""
+    if design_global is None:
+        design_global = dict(read_design(project_dir).get("global") or {})
     if not design_global:
         return []
     return [_member_state(name, cfg, design_global, str(project_dir), referenced=named)
@@ -798,13 +842,20 @@ def design_from_members(directory) -> dict:
     ## A recording's own config whole (ADR-0031): the settings it was
     ## recorded with are a first design's starting point, which the person
     ## checks before the Project owns them.
-    configs = _read_member_configs(directory, whole=True)
+    return design_from_configs([cfg for _name, cfg, _named
+                                in _read_member_configs(directory, whole=True)])
+
+
+def design_from_configs(configs: list[dict]) -> dict:
+    """:func:`design_from_members` of the configs themselves, in the order of
+    the Members that read them: so that ``pyflic project create`` can say the
+    design before its Members exist."""
     if not configs:
         return {}
-    first = configs[0][1].get("global")
+    first = configs[0].get("global")
     design = copy.deepcopy(dict(first)) if isinstance(first, dict) else {}
     factor_sets = []
-    for _name, cfg, _named in configs:
+    for cfg in configs:
         g = cfg.get("global")
         factors = g.get("experimental_design_factors") if isinstance(g, dict) else None
         if isinstance(factors, dict) and factors:

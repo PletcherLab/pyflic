@@ -39,8 +39,24 @@ Or dispatch to a subcommand::
     pyflic move-into-data <folder> [--new-folder NAME] [--commit]
                                   -- move a recording's loose files into
                                      data/ (a Job: a dry run unless --commit)
+    pyflic project init <folder> [--design FILE | -] [--commit]
+                                  -- make a Project of a folder of
+                                     recordings, as Initialize existing
+                                     directory... does (a Job: a dry run
+                                     unless --commit)
+    pyflic project create <folder> --recording R [--recording R ...] [--commit]
+                                  -- make a new Project whose members read
+                                     recordings where they are (a Job: a dry
+                                     run unless --commit)
+    pyflic run-qc <folder>        -- Run QC, as the Hub's button does (a Job:
+                                     it writes its results each time)
+    pyflic run-analysis <folder> [--binsize MIN]
+                                  -- Run analysis; on a Project, Analyze all
+                                     and the Combined Analysis (a Job: it
+                                     writes its results each time)
     pyflic clear-cache <dir>      -- remove <dir>/.pyflic_cache
-    pyflic report <dir>           -- write a PDF report
+    pyflic report <dir> [--json]  -- write a PDF report; with --json, as a
+                                     Job that says what it wrote
     pyflic batch <dir> [script]   -- run the designated Project Script in
                                      every Project under <dir>
     pyflic version [--json]       -- print the installed version; with
@@ -78,8 +94,10 @@ from pathlib import Path
 
 
 _COMMANDS = ("config", "experiment", "qc", "hub", "plots", "lint", "inspect",
-             "experiment-types", "describe", "move-into-data", "clear-cache", "report",
-             "batch", "version", "help")
+             "experiment-types", "describe", "move-into-data", "project", "run-qc",
+             "run-analysis", "clear-cache", "report", "batch", "version", "help")
+#: The Jobs that are commands of their own (``pyflic.base.jobs``).
+_JOBS = ("move-into-data", "run-qc", "run-analysis")
 
 #: The Lookups that are commands of their own (``pyflic.base.lookups``).
 #: ``lint --json`` is the third, reached through ``lint``.
@@ -179,6 +197,22 @@ def _describe(rest: list[str]) -> int:
     return 2
 
 
+def _project(rest: list[str]) -> int:
+    """``pyflic project init`` and ``pyflic project create`` (Jobs)."""
+    from pyflic.base.jobs import HELP
+
+    if rest and rest[0] in ("init", "create"):
+        from pyflic.base.jobs import main as job_main
+        return job_main(f"project {rest[0]}", rest[1:])
+    if rest and rest[0] in ("-h", "--help"):
+        sys.stdout.write(HELP["project"])
+        return 0
+    print(HELP["project"].split("\n\n")[0], file=sys.stderr)
+    print("pyflic project is followed by init or create.  Run `pyflic project --help` to "
+          "see what each does.", file=sys.stderr)
+    return 2
+
+
 def main() -> None:
     argv = sys.argv[1:]
     if argv and argv[0] in ("-h", "--help"):
@@ -216,7 +250,16 @@ def main() -> None:
     if cmd == "describe":
         raise SystemExit(_describe(rest))
 
-    if cmd == "move-into-data":
+    if cmd in _JOBS:
+        from pyflic.base.jobs import main as job_main
+        raise SystemExit(job_main(cmd, rest))
+
+    if cmd == "project":
+        raise SystemExit(_project(rest))
+
+    if cmd == "report" and any(arg in ("--json", "-h", "--help") for arg in rest):
+        ## With --json the report is a Job, which says what it wrote; without,
+        ## pyflic report is as it always was.
         from pyflic.base.jobs import main as job_main
         raise SystemExit(job_main(cmd, rest))
 

@@ -1,0 +1,330 @@
+"""``pyflic project init`` and ``pyflic project create``: a Project as a Job.
+
+``project init`` is **Initialize existing directory…**: the same
+``project.yaml``, byte for byte, as the Project design dialog's Save writes
+for the folder, and with ``--write-design-copy`` the same members as its
+**Write the design into the members**.  ``project create`` makes a new folder
+whose members read recordings where they are through a ``flic_member.yaml``
+(ADR-0031) and writes nothing beside a recording.  Both are dry runs unless
+``--commit``, and keep the rules of ``tests/test_jobs.py``.
+"""
+
+from __future__ import annotations
+
+import json
+import os
+import stat
+import subprocess
+import sys
+from pathlib import Path
+
+import pytest
+import yaml
+
+from pyflic.base import layout
+from pyflic.base import project as project_mod
+from pyflic.base.project_jobs import project_create, project_init
+
+_REPO = Path(__file__).resolve().parents[1]
+DESIGN = {"transform_licks": False, "well_names": {"A": "sucrose", "B": "yeast"},
+          "params": {"feeding_threshold": 20},
+          "experimental_design_factors": {"Genotype": ["Ctrl", "Exp"]}}
+
+
+def _recording(folder: Path, design: dict | None = None, *, dfm: int = 1) -> Path:
+    """A described, filed recording: its config, and one DFM file in data/."""
+    (folder / "data").mkdir(parents=True)
+    (folder / "data" / f"DFM{dfm}_0.csv").write_text("Sample,W1\n1,0\n")
+    config: dict = {"global": dict(design if design is not None else DESIGN),
+                    "dfms": [{"id": dfm, "chambers": {1: "Ctrl", 2: "Exp"}}]}
+    (folder / "flic_config.yaml").write_text(yaml.safe_dump(config, sort_keys=False))
+    return folder
+
+
+def _study(root: Path) -> Path:
+    """A folder of two recordings, ``rep1`` and ``rep2``, about to be a Project."""
+    _recording(root / "rep1", {**DESIGN, "experimental_design_factors": {"Genotype": ["Ctrl"]}})
+    _recording(root / "rep2", {**DESIGN, "experimental_design_factors": {"Genotype": ["Exp"]}})
+    return root
+
+
+def _tree(folder: Path) -> dict[str, bytes]:
+    return {str(p.relative_to(folder)): p.read_bytes()
+            for p in sorted(folder.rglob("*")) if p.is_file()}
+
+
+def _errors(answer: dict) -> list[str]:
+    return [p["message"] for p in answer["problems"] if p["level"] == "error"]
+
+
+@pytest.fixture
+def told(monkeypatch) -> dict:
+    """The dialog's message boxes, answered without a window."""
+    pytest.importorskip("PyQt6")
+    from PyQt6.QtWidgets import QMessageBox
+
+    state = {"said": [], "yes": False}
+    for kind in ("information", "warning", "critical"):
+        monkeypatch.setattr(QMessageBox, kind,
+                            lambda *args, **_kw: state["said"].append(str(args[2])))
+    monkeypatch.setattr(QMessageBox, "question", lambda *_a, **_kw: (
+        QMessageBox.StandardButton.Yes if state["yes"] else QMessageBox.StandardButton.No))
+    return state
+
+
+def _saved_by_the_dialog(folder: Path) -> None:
+    from pyflic.base.design_editor import ProjectDesignDialog
+
+    dialog = ProjectDesignDialog(None, start_dir=str(folder), initialize_existing=True)
+    try:
+        dialog._save()
+        assert dialog.saved_dir == str(folder)
+    finally:
+        dialog.deleteLater()
+
+
+@pytest.fixture
+def read_only():
+    """Make folders read-only for a test, and writable again after it."""
+    made: list[Path] = []
+
+    def make(folder: Path) -> Path:
+        for path in [folder, *folder.rglob("*")]:
+            path.chmod(path.stat().st_mode & ~(stat.S_IWUSR | stat.S_IWGRP | stat.S_IWOTH))
+        made.append(folder)
+        return folder
+
+    yield make
+    for folder in made:
+        for path in [folder, *folder.rglob("*")]:
+            path.chmod(path.stat().st_mode | stat.S_IWUSR)
+
+
+# --------------------------------------------------------------------------- project init
+
+
+def test_the_dry_run_writes_nothing_and_shows_the_design(tmp_path):
+    folder = _study(tmp_path / "study")
+    before = _tree(folder)
+    answer = project_init(folder)
+    assert _tree(folder) == before
+    assert answer["ok"] and answer["dry_run"] and answer["cannot_write"] is None
+    assert answer["basis"].startswith("v1:")
+    assert answer["would_write"] == [str(folder / "project.yaml")]
+    result = answer["result"]
+    assert result["name"] == "study" and result["design_read_from"] == "rep1"
+    assert result["design"]["global"]["experimental_design_factors"] == {
+        "Genotype": ["Ctrl", "Exp"]}
+    assert [m["name"] for m in result["members"]] == ["rep1", "rep2"]
+    assert {m["state"] for m in result["members"]} == {"write"}
+    ## The dialog's question, as a warning: they state settings the design owns.
+    assert any("do not carry this design's description" in p["message"]
+               for p in answer["problems"])
+
+
+def test_the_commit_writes_the_project_file_the_dialogs_save_writes(tmp_path, told):
+    by_dialog = _study(tmp_path / "a" / "study")
+    by_job = _study(tmp_path / "b" / "study")
+    _saved_by_the_dialog(by_dialog)
+    answer = project_init(by_job, commit=True)
+    assert answer["ok"], answer["problems"]
+    assert answer["wrote"] == [str(by_job / "project.yaml")]
+    assert _tree(by_job) == _tree(by_dialog)
+
+
+def test_write_design_copy_writes_the_members_as_the_dialogs_yes_does(tmp_path, told):
+    told["yes"] = True
+    by_dialog = _study(tmp_path / "a" / "study")
+    by_job = _study(tmp_path / "b" / "study")
+    _saved_by_the_dialog(by_dialog)
+    dry = project_init(by_job, write_design_copy=True)
+    assert dry["would_write"] == [str(by_job / p) for p in
+                                  ("project.yaml", "rep1/flic_config.yaml",
+                                   "rep2/flic_config.yaml")]
+    answer = project_init(by_job, write_design_copy=True, commit=True,
+                          if_unchanged=dry["basis"])
+    assert answer["ok"], answer["problems"]
+    assert answer["result"]["design_copy"]["written_into"] == ["rep1", "rep2"]
+    assert _tree(by_job) == _tree(by_dialog)
+    ## And the Project loads, as the Hub opens it after the dialog.
+    assert project_mod.Project(by_job).member_names == ["rep1", "rep2"]
+
+
+def test_a_stated_design_replaces_what_was_read_and_null_clears(tmp_path):
+    folder = _study(tmp_path / "study")
+    text = yaml.safe_dump({"notes": "A dose series.",
+                           "design": {"global": {"well_names": {"A": "water", "B": "yeast"},
+                                                 "transform_licks": None}}})
+    answer = project_init(folder, text)
+    assert answer["ok"], answer["problems"]
+    design = answer["result"]["design"]["global"]
+    assert design["well_names"] == {"A": "water", "B": "yeast"}
+    ## Cleared, the dialog's own default stands, as on a design that states none.
+    assert design["transform_licks"] is True
+    assert answer["result"]["notes"] == "A dose series."
+
+
+@pytest.mark.parametrize("text, said", [
+    ("name: other\n", "does not take"),
+    ("colour: red\n", "has no place for"),
+    ("design: {members: []}\n", "only global:"),
+    ("design: {global: {facet_cutoffs: ten}}\n", "Facet cutoffs must be numbers"),
+    ("[1, 2]\n", "a mapping"),
+])
+def test_a_design_it_cannot_write_is_refused_in_words(tmp_path, text, said):
+    folder = _study(tmp_path / "study")
+    answer = project_init(folder, text, commit=True)
+    assert not answer["ok"] and said in " ".join(_errors(answer))
+    assert not (folder / "project.yaml").exists()
+
+
+def test_it_refuses_a_project_a_recording_and_a_missing_folder(tmp_path):
+    folder = _study(tmp_path / "study")
+    answer = project_init(folder / "rep1")
+    assert not answer["ok"]
+    assert f"Initialize the folder that holds it, '{folder}'" in _errors(answer)[0]
+    assert "is not a folder on disk" in _errors(project_init(tmp_path / "none"))[0]
+    project_init(folder, commit=True)
+    assert "it is a Project already" in _errors(project_init(folder))[0]
+
+
+def test_a_folder_that_is_not_a_member_is_said(tmp_path):
+    folder = _study(tmp_path / "study")
+    (folder / "notes").mkdir()
+    answer = project_init(folder)
+    assert answer["result"]["not_members"] == ["notes"]
+    assert any(p["where"] == "notes" for p in answer["problems"])
+
+
+def test_a_commit_after_a_change_writes_nothing(tmp_path):
+    folder = _study(tmp_path / "study")
+    basis = project_init(folder)["basis"]
+    (folder / "rep2" / "flic_config.yaml").write_text(yaml.safe_dump(
+        {"global": DESIGN, "dfms": [{"id": 1, "chambers": {1: "Exp"}}]}))
+    answer = project_init(folder, commit=True, if_unchanged=basis)
+    assert not answer["ok"] and "has changed since the dry run" in _errors(answer)[0]
+    assert not (folder / "project.yaml").exists()
+
+
+def test_on_a_folder_it_cannot_change_the_dry_run_answers_the_same(tmp_path, read_only):
+    folder = _study(tmp_path / "study")
+    writable = project_init(folder)
+    read_only(folder)
+    locked = project_init(folder)
+    assert locked["cannot_write"] and "cannot change" in locked["cannot_write"]
+    assert {**locked, "cannot_write": None} == writable
+    answer = project_init(folder, commit=True)
+    assert not answer["ok"] and not (folder / "project.yaml").exists()
+
+
+# --------------------------------------------------------------------------- project create
+
+
+def test_create_makes_members_that_read_the_recordings_where_they_are(tmp_path, read_only):
+    filed = tmp_path / "filed"
+    _recording(filed / "runA", {**DESIGN, "experimental_design_factors": {"Genotype": ["Ctrl"]}})
+    _recording(filed / "runB", {**DESIGN, "experimental_design_factors": {"Genotype": ["Exp"]}},
+               dfm=2)
+    read_only(filed)
+    before = _tree(filed)
+    mine = tmp_path / "mine"
+    dry = project_create(mine, [str(filed / "runB"), str(filed / "runA" / "flic_config.yaml")])
+    assert dry["ok"] and dry["dry_run"] and dry["cannot_write"] is None, dry["problems"]
+    assert not mine.exists()
+    assert dry["would_write"] == [str(mine / "runA" / "flic_member.yaml"),
+                                  str(mine / "runB" / "flic_member.yaml"),
+                                  str(mine / "project.yaml")]
+    assert dry["result"]["design"]["global"]["experimental_design_factors"] == {
+        "Genotype": ["Ctrl", "Exp"]}
+    answer = project_create(mine, [str(filed / "runB"), str(filed / "runA")], commit=True,
+                            if_unchanged=dry["basis"])
+    assert answer["ok"], answer["problems"]
+    assert answer["wrote"] == dry["would_write"]
+    assert _tree(filed) == before
+    member = yaml.safe_load((mine / "runA" / "flic_member.yaml").read_text())
+    assert member == {"config": str(filed / "runA" / "flic_config.yaml"),
+                      "data_folder": str(filed / "runA" / "data")}
+    assert (mine / "runA" / "flic_member.yaml").read_text().startswith("# A pyFLIC member")
+    found = layout.config_location(mine / "runA")
+    assert found.referenced and not found.problem
+    assert layout.data_location(mine / "runA").path == str(filed / "runA" / "data")
+    project = project_mod.Project(mine)
+    assert project.member_names == ["runA", "runB"] and project.name == "mine"
+
+
+def test_create_takes_a_name_and_notes(tmp_path):
+    _recording(tmp_path / "filed" / "runA")
+    answer = project_create(tmp_path / "mine", [str(tmp_path / "filed" / "runA")],
+                            "name: Sucrose panel\nnotes: Two runs.\n", commit=True)
+    assert answer["ok"], answer["problems"]
+    written = yaml.safe_load((tmp_path / "mine" / "project.yaml").read_text())
+    assert written["name"] == "Sucrose panel" and written["notes"] == "Two runs."
+
+
+def test_create_refuses_what_it_cannot_make(tmp_path):
+    filed = tmp_path / "filed"
+    _recording(filed / "runA")
+    _recording(tmp_path / "elsewhere" / "runA")
+    (tmp_path / "undescribed" / "data").mkdir(parents=True)
+    _recording(tmp_path / "nodata")
+    for csv in (tmp_path / "nodata" / "data").iterdir():
+        csv.unlink()
+    (tmp_path / "busy").mkdir()
+    (tmp_path / "busy" / "notes.txt").write_text("mine")
+    cases = [
+        (tmp_path / "busy", [filed / "runA"], "already holds files"),
+        (tmp_path / "mine", [filed / "runA", tmp_path / "elsewhere" / "runA"],
+         "both named runA"),
+        (tmp_path / "mine", [tmp_path / "undescribed"], "holds no flic_config.yaml"),
+        (tmp_path / "mine", [tmp_path / "nodata"], "has no DFM data"),
+        (filed / "runA" / "analysis_here", [filed / "runA"], "hold one another"),
+        (tmp_path / "mine", [], "Name at least one recording"),
+    ]
+    for target, recordings, said in cases:
+        answer = project_create(target, [str(r) for r in recordings], commit=True)
+        assert not answer["ok"] and said in " ".join(_errors(answer)), (said, answer)
+    assert not (tmp_path / "mine").exists() and not (filed / "runA" / "analysis_here").exists()
+
+
+# --------------------------------------------------------------------------- the command line
+
+
+def _run(*args: str, stdin: str = "") -> subprocess.CompletedProcess:
+    env = {**os.environ, "PYTHONDONTWRITEBYTECODE": "1"}
+    env.pop("LABHUB_PERSON", None)
+    return subprocess.run([sys.executable, "-m", "pyflic", *args], cwd=_REPO, env=env,
+                          input=stdin, capture_output=True, text=True, timeout=300)
+
+
+def test_the_commands_answer_in_json_and_exit_as_the_standard_says(tmp_path):
+    folder = _study(tmp_path / "study")
+    done = _run("project", "init", str(folder), "--design=-", "--person", "scott",
+                stdin="notes: From stdin.\n")
+    assert done.returncode == 0, done.stderr
+    answer = json.loads(done.stdout)
+    assert answer["result"]["notes"] == "From stdin." and answer["result"]["person"] == "scott"
+    assert list(answer)[:4] == ["ok", "dry_run", "cannot_write", "basis"]
+    assert answer["app"]["name"] == "pyFLIC"
+    done = _run("project", "create", str(tmp_path / "mine"))
+    assert done.returncode == 2 and "--recording" in done.stderr.splitlines()[-1]
+    done = _run("project", "init", str(folder / "rep1"))
+    assert done.returncode == 1 and done.stderr.splitlines()[-1].endswith(".")
+    done = _run("project", "create", str(tmp_path / "mine"),
+                f"--recording={folder / 'rep1'}", "--recording", str(folder / "rep2"))
+    assert done.returncode == 0, done.stderr
+    assert [m["name"] for m in json.loads(done.stdout)["result"]["members"]] == ["rep1",
+                                                                                 "rep2"]
+
+
+@pytest.mark.parametrize("args, first", [
+    (("project", "--help"), "usage: pyflic project init"),
+    (("project", "init", "--help"), "usage: pyflic project init"),
+    (("project", "create", "--help"), "usage: pyflic project create"),
+])
+def test_each_command_says_what_it_does(args, first):
+    done = _run(*args)
+    assert done.returncode == 0 and done.stdout.startswith(first)
+    if args[-2] != "project":
+        for part in ("What it is for:", "What it needs:", "What it writes:",
+                     "--commit", "LABHUB_PERSON"):
+            assert part in done.stdout, part

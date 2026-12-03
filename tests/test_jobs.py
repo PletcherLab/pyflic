@@ -555,9 +555,22 @@ def test_describe_show_help_and_describe_help(capsys):
         and b"describe set" in done.stdout
 
 
-def test_the_manifest_publishes_describe_show_and_stays_at_format_1():
+def test_the_manifest_publishes_describe_show_and_the_jobs_at_format_2():
     manifest = tomllib.loads((_REPO / "labapp.toml").read_text(encoding="utf-8"))
-    assert manifest["format"] == 1
+    assert manifest["format"] == 2
     assert manifest["lookups"]["describe-show"]["ask"] == ["pyflic", "describe", "show",
                                                            "{folder}"]
-    assert "jobs" not in manifest
+    jobs_ = manifest["jobs"]
+    assert set(jobs_) == {"describe-set", "move-into-data", "run-qc", "run-analysis",
+                          "project-init", "project-create", "report"}
+    ## Only the Jobs with a dry run name --commit; the others write each time.
+    assert {name for name, job in jobs_.items() if job.get("commit") == "--commit"} == {
+        "describe-set", "move-into-data", "project-init", "project-create"}
+    assert jobs_["describe-set"]["run"][:5] == ["pyflic", "describe", "set", "{folder}",
+                                                "--from=-"]
+    assert jobs_["describe-set"]["stdin"] == "description"
+    assert jobs_["describe-set"]["values"]["start_from"]["writes"] is False
+    recording = jobs_["project-create"]["values"]["recording"]
+    assert (recording["kind"], recording["required"], recording["many"],
+            recording["writes"]) == ("folder", True, True, False)
+    assert jobs_["report"]["run"] == ["pyflic", "report", "{folder}", "--json"]

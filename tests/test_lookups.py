@@ -539,13 +539,20 @@ def test_each_help_stands_on_its_own(capsys, monkeypatch, command):
 
 def test_the_manifest_publishes_the_lookups_with_only_a_folder():
     manifest = tomllib.loads((_REPO / "labapp.toml").read_text(encoding="utf-8"))
-    assert manifest["format"] == 1
+    assert manifest["format"] == 2
     lookups_ = manifest["lookups"]
     assert lookups_["inspect"]["ask"] == ["pyflic", "inspect", "{folder}"]
     assert lookups_["lint"]["ask"] == ["pyflic", "lint", "{folder}", "--json"]
-    assert lookups_["experiment-types"]["ask"] == ["pyflic", "experiment-types", "{folder}"]
+    ## In format 2 a Lookup naming {folder} is not run without one, and
+    ## experiment-types answers without one: its folder is a value of its own,
+    ## not required (folder is the Handover's name).
+    assert lookups_["experiment-types"]["ask"] == ["pyflic", "experiment-types",
+                                                   "{in_folder}"]
+    in_folder = lookups_["experiment-types"]["values"]["in_folder"]
+    assert in_folder["kind"] == "folder" and not in_folder.get("required", False)
     for lookup in lookups_.values():
         assert not any("{person}" in arg for arg in lookup["ask"])
+        assert lookup["help"].strip()
 
 
 # --------------------------------------------------------------------------- the repository's fixture

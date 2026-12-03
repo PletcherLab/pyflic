@@ -80,13 +80,15 @@ def test_every_command_the_manifest_names_is_installed_and_its_names_stay():
                  **scripts["project"].get("gui-scripts", {})}
     assert {"main", "experiment"} <= set(manifest["windows"])
     assert "version" in manifest["lookups"]
-    commands = [w["start"] for w in manifest["windows"].values()]
-    commands += [lookup["ask"] for lookup in manifest["lookups"].values()]
-    for command in commands:
+    commands = [(w["start"], {}) for w in manifest["windows"].values()]
+    commands += [(item.get("ask") or item["run"], item.get("values", {}))
+                 for kind in ("lookups", "jobs") for item in manifest.get(kind, {}).values()]
+    for command, values in commands:
         assert command[0] in installed, command
         for arg in command[1:]:
             for placeholder in re.findall(r"\{(\w+)\}", arg):
-                assert placeholder in ("person", "folder", "store"), command
+                ## A Handover item, or a value the command declares (format 2).
+                assert placeholder in ("person", "folder", "store", *values), command
                 assert arg == f"{{{placeholder}}}" or arg.startswith("--"), command
 
 
