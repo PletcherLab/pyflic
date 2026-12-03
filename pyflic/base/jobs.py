@@ -141,7 +141,14 @@ description, in flic_config.yaml's own keys, as YAML or JSON, from a file or
 from stdin (--from -).  `pyflic describe show` gives one to start from.
   about:   title, purpose, experimenter, series, organism, sex (female, male
            or mixed), age_at_start, protocol (name, version, link), notes,
-           and factors: each factor's kind and each level's meaning
+           and factors: each factor's kind and what each level means, as in
+             factors:
+               Diet:
+                 kind: diet     (genotype, treatment, diet, condition,
+                                 sex or other)
+                 levels:
+                   Ctrl:
+                     definition: what Ctrl means
   global:  experiment_type, chamber_layout, well_names,
            experimental_design_factors, control_level
   dfms:    each DFM's id, chambers, paired_chambers or chamber_groups

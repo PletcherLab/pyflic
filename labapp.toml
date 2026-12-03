@@ -55,6 +55,10 @@ help = "A recording's or a Project's folder, to list too the Experiment Type cop
 ask  = ["pyflic", "describe", "show", "{folder}"]
 help = "A recording's description as the Experiment Editor shows it: about:, the design in global: and the chambers in dfms:, what its Save would warn about, and what is still missing. Writes nothing."
 
+[lookups.skill]
+ask  = ["pyflic", "skill"]
+help = "pyFLIC's own Skill, for a client that loads none: how Claude describes, checks, analyses and reports on a FLIC recording or a Project with pyFLIC's commands, as the text of its SKILL.md, with where the plugin and the guide to reading pyFLIC's results are. Writes nothing."
+
 # Jobs answer as the Standard's "A Job's answer" (pyflic/base/jobs.py).  A Job
 # with commit is a dry run unless the Lab Hub adds it; the others write only
 # their results, inside the folder they are given, each time they run.  Each

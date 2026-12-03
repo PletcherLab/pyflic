@@ -59,6 +59,8 @@ Or dispatch to a subcommand::
                                      Job that says what it wrote
     pyflic batch <dir> [script]   -- run the designated Project Script in
                                      every Project under <dir>
+    pyflic skill                  -- pyFLIC's own Skill for Claude, the text
+                                     of its SKILL.md, as JSON (a Lookup)
     pyflic version [--json]       -- print the installed version; with
                                      --json, the name, version and commit
 
@@ -95,13 +97,14 @@ from pathlib import Path
 
 _COMMANDS = ("config", "experiment", "qc", "hub", "plots", "lint", "inspect",
              "experiment-types", "describe", "move-into-data", "project", "run-qc",
-             "run-analysis", "clear-cache", "report", "batch", "version", "help")
+             "run-analysis", "clear-cache", "report", "batch", "skill", "version", "help")
 #: The Jobs that are commands of their own (``pyflic.base.jobs``).
 _JOBS = ("move-into-data", "run-qc", "run-analysis")
 
 #: The Lookups that are commands of their own (``pyflic.base.lookups``).
-#: ``lint --json`` is the third, reached through ``lint``.
-_LOOKUPS = ("inspect", "experiment-types")
+#: ``lint --json`` and ``describe show`` are reached through ``lint`` and
+#: ``describe``.
+_LOOKUPS = ("inspect", "experiment-types", "skill")
 
 
 def _classify(path) -> str:

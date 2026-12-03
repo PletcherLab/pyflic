@@ -184,6 +184,7 @@ pyflic batch my_study/
 | `pyflic report <dir>` | Write an experiment or project report; with `--json`, say what it wrote |
 | `pyflic batch <dir>` | Run the designated Project Script in every Project |
 | `pyflic clear-cache <dir>` | Remove cached feeding summaries |
+| `pyflic skill` | Print pyFLIC's own Skill for Claude, the text of its `SKILL.md`, as JSON |
 | `pyflic version` | Print the installed version |
 
 Commands taking a directory work out what it is from its marker file — a `project.yaml`
@@ -192,8 +193,8 @@ level flag.
 
 `pyflic --help` prints this list as text.
 
-`pyflic inspect`, `pyflic experiment-types`, `pyflic describe show` and `pyflic lint --json` are
-Lookups: each prints one JSON answer and writes nothing, so it works on a folder that cannot be
+`pyflic inspect`, `pyflic experiment-types`, `pyflic describe show`, `pyflic skill` and `pyflic lint
+--json` are Lookups: each prints one JSON answer and writes nothing, so it works on a folder that cannot be
 written. `pyflic describe set`, `pyflic move-into-data`, `pyflic project init` and `pyflic project
 create` are Jobs: each is a dry run that writes nothing and says what it would do, in one JSON
 answer, until it is given `--commit`. `pyflic run-qc`, `pyflic run-analysis` and `pyflic report
@@ -202,6 +203,18 @@ what it wrote. `pyflic <command> --help` says what each answers.
 
 The Experiment Type Editor has an entry point of its own, `pyflic-types`, and opens from
 the Hub's Tools panel too.
+
+### Working with Claude
+
+`agent/pyflic-plugin/` is pyFLIC's own plugin for Claude Code. It holds one Skill,
+`skills/pyflic/SKILL.md`, which tells Claude how to describe, check, analyse and report on a
+recording or a Project with the commands above: read first, ask the person only what the files
+do not say, show every dry run before writing, repeat pyFLIC's checks, and leave to the windows
+what a person decides there (exclusions, plots, Experiment Types, detailed settings). Load it
+for one session with `claude --plugin-dir <pyFLIC's folder>/agent/pyflic-plugin`, or install
+it from the marketplace file in `agent/` (`claude plugin marketplace add <pyFLIC's
+folder>/agent`, then `claude plugin install pyflic@pyflic`). `pyflic skill` prints the same text
+for a client that loads no Skill. `agent/pyflic-plugin/README.md` says more.
 
 ## How it works
 

@@ -34,6 +34,14 @@ longer guides, the developer references and the decision records.
   every output file, how to recognise treatments and controls, how to weigh
   each QC check, and what each statistical test does and does not show.
   Written to be included in a larger prompt.
+- [pyFLIC's own Skill](../agent/pyflic-plugin/skills/pyflic/SKILL.md): how
+  Claude describes, checks, analyses and reports on a recording or a Project
+  with pyFLIC's commands, in a plugin for Claude Code
+  ([its README](../agent/pyflic-plugin/README.md)). It points to the guide
+  above for reading the results.
+- [The Chat pilot](agent_pilot/): what was built so that Claude can do this
+  work, checked against the code (`F0.md`), and the trials to run by hand
+  (`TRIAL.md`).
 
 ## References for developers
 

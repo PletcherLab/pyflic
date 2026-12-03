@@ -16,7 +16,10 @@ show, without opening a window:
 ``pyflic describe show <folder>``
     a recording's description as the Experiment Editor shows it, what its
     Save would warn about, and what is still missing
-    (:func:`describe_answer`, :func:`pyflic.base.describe.show`).
+    (:func:`describe_answer`, :func:`pyflic.base.describe.show`);
+``pyflic skill``
+    pyFLIC's own Skill, the text of ``agent/pyflic-plugin/skills/pyflic/SKILL.md``
+    (:func:`skill_answer`).
 
 Every one keeps these rules, and ``tests/test_lookups.py`` holds them:
 
@@ -562,6 +565,55 @@ def describe_answer(folder, person: str | None = None) -> dict:
         raise LookupFailure(str(err)) from None
 
 
+#: pyFLIC's clone: the folder that holds the package, ``agent/`` and ``docs/``.
+_CLONE = Path(__file__).resolve().parents[2]
+#: pyFLIC's own plugin for Claude Code, and its one Skill.
+PLUGIN_DIR = _CLONE / "agent" / "pyflic-plugin"
+SKILL_FILE = PLUGIN_DIR / "skills" / "pyflic" / "SKILL.md"
+#: The guide the Skill points to for reading pyFLIC's results.
+INTERPRETATION_GUIDE = _CLONE / "docs" / "ai-agent-interpretation-guide.md"
+
+
+def _skill_head(text: str) -> dict:
+    """The Skill's ``name`` and ``description``, from the YAML between the
+    ``---`` lines that open SKILL.md; empty when it has none."""
+    import yaml
+
+    lines = text.split("\n")
+    if not lines or lines[0].strip() != "---":
+        return {}
+    for end, line in enumerate(lines[1:], start=1):
+        if line.strip() == "---":
+            try:
+                head = yaml.safe_load("\n".join(lines[1:end]))
+            except yaml.YAMLError:
+                return {}
+            return head if isinstance(head, dict) else {}
+    return {}
+
+
+def skill_answer() -> dict:
+    """``pyflic skill``: pyFLIC's own Skill, the text of its SKILL.md exactly,
+    for a client that loads no Skill."""
+    try:
+        text = SKILL_FILE.read_bytes().decode("utf-8")
+    except FileNotFoundError:
+        raise LookupFailure(
+            f"pyFLIC's Skill is not here ({SKILL_FILE}): this pyFLIC was not "
+            "installed from its clone, which keeps it in agent/pyflic-plugin.  "
+            "Use a pyFLIC installed from its clone.") from None
+    head = _skill_head(text)
+    guide = INTERPRETATION_GUIDE if INTERPRETATION_GUIDE.is_file() else None
+    return {
+        "name": str(head.get("name") or SKILL_FILE.parent.name),
+        "description": str(head.get("description") or ""),
+        "text": text,
+        "path": str(SKILL_FILE),
+        "plugin": str(PLUGIN_DIR),
+        "interpretation_guide": str(guide) if guide else None,
+    }
+
+
 # ---------------------------------------------------------------------------
 # The command line
 # ---------------------------------------------------------------------------
@@ -703,6 +755,33 @@ The answer:
 
 {_RULES}
 """,
+    "skill": f"""\
+usage: pyflic skill [--person HANDLE]
+
+Print pyFLIC's own Skill in JSON: the instructions Claude follows to
+describe, check, analyse and report on a FLIC recording or a Project with
+pyFLIC's commands.
+
+What it is for: a client that loads no Skill.  Given this text, Claude
+works as the Skill says: it reads before asking, asks the person for what
+the files do not say, shows each Job's dry run before writing, repeats
+pyFLIC's checks, and leaves to pyFLIC's windows what a person decides
+there.  Every command's own --help says what that command does without it.
+
+What it needs: nothing.  It reads agent/pyflic-plugin/skills/pyflic/SKILL.md
+in pyFLIC's clone, the Skill the plugin in agent/pyflic-plugin loads.
+
+The answer:
+  name, description     the Skill's name, and when to use it
+  text                  SKILL.md, exactly as it is on disk
+  path                  SKILL.md's path
+  plugin                the plugin's folder, which Claude Code loads with
+                        claude --plugin-dir
+  interpretation_guide  pyFLIC's guide to reading its results, which the
+                        Skill points to (null when it is not there)
+
+{_RULES}
+""",
 }
 
 #: What each command takes: (fewest folders, most folders, its flags).
@@ -711,6 +790,7 @@ _SHAPE = {
     "lint": (1, 1, ("--json",)),
     "experiment-types": (0, 1, ()),
     "describe show": (1, 1, ()),
+    "skill": (0, 0, ()),
 }
 
 _BUILD = {
@@ -718,6 +798,7 @@ _BUILD = {
     "lint": lambda args, _person: lint_answer(args[0]),
     "experiment-types": lambda args, _person: experiment_types_answer(args[0] if args else None),
     "describe show": lambda args, person: describe_answer(args[0], person),
+    "skill": lambda _args, _person: skill_answer(),
 }
 
 
@@ -749,6 +830,8 @@ def _parse(command: str, argv) -> tuple[str | None, list[str]] | None:
             folders.append(arg)
     if not fewest <= len(folders) <= most:
         wanted = "one folder" if fewest == most == 1 else "at most one folder"
+        if most == 0:
+            wanted = "no folder"
         if command == "lint":
             wanted = "one folder or one flic_config.yaml"
         raise UsageError(f"pyflic {command} takes {wanted}, and was given "

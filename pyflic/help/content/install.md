@@ -77,11 +77,12 @@ Both working means the package and its GUI dependencies are installed correctly.
 | `pyflic report <folder>` | Write the PDF report of a Project or an Experiment Directory; with `--json`, say what it wrote |
 | `pyflic batch <folder> [script]` | Run the designated Project Script in every Project under the folder |
 | `pyflic clear-cache <experiment>` | Remove an Experiment Directory's cached feeding summaries |
+| `pyflic skill` | Print pyFLIC's own Skill for Claude, the text of its `SKILL.md`, as JSON |
 | `pyflic version` | Print the installed version |
 | `pyflic-types [type]` | Experiment Type Editor, on the shipped types and your lab's library (optionally opened on one type) |
 
-`pyflic inspect`, `pyflic experiment-types`, `pyflic describe show` and `pyflic lint --json`
-print one JSON answer for a script or an assistant to read, and write nothing, so they work
+`pyflic inspect`, `pyflic experiment-types`, `pyflic describe show`, `pyflic skill` and
+`pyflic lint --json` print one JSON answer for a script or an assistant to read, and write nothing, so they work
 on a folder that cannot be written. `pyflic describe set` and `pyflic move-into-data` do what
 the Experiment Editor does, without a window, and `pyflic project init` and `pyflic project
 create` what the Project panel does: each first says, in one JSON answer, what it would write
@@ -93,6 +94,21 @@ folder it is given, every time, and says in one JSON answer what it wrote.
 `pyflic --help` prints the command list as text. The Experiment Type Editor has no
 `pyflic` subcommand: run `pyflic-types`, or open it from the Hub's Tools panel
 (**Experiment type editor**).
+
+## Working with Claude
+
+pyFLIC carries a Skill of its own for Claude, in the folder `agent/pyflic-plugin` of its
+clone: a plugin for Claude Code. It tells Claude how to describe, check, analyse and report on
+a recording or a Project with the commands above. Claude reads the folder first, asks you only
+what the files do not say, shows you each change before it is written, repeats pyFLIC's own
+checks, and opens a window for what you decide there yourself: exclusions in the QC Viewer,
+plots, Experiment Types and detailed settings.
+
+To use it in Claude Code for one session, start Claude in a folder of your recordings with
+`claude --plugin-dir <pyFLIC's folder>/agent/pyflic-plugin`. To install it for good, run
+`claude plugin marketplace add <pyFLIC's folder>/agent` and then
+`claude plugin install pyflic@pyflic`. `pyflic skill` prints the same text for an assistant
+that loads no Skill.
 
 ## Updating
 

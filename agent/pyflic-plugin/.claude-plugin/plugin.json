@@ -1,0 +1,7 @@
+{
+  "name": "pyflic",
+  "description": "pyFLIC's own Skill: describe, check, analyse and report on FLIC feeding recordings and Projects with pyFLIC's commands, which answer in JSON. Needs pyFLIC installed; it has no tool server.",
+  "author": {
+    "name": "Scott Pletcher"
+  }
+}

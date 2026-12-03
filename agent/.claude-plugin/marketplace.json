@@ -1,0 +1,14 @@
+{
+  "name": "pyflic",
+  "owner": {
+    "name": "Scott Pletcher"
+  },
+  "description": "pyFLIC's own plugin for Claude Code: its Skill, for working with FLIC recordings through pyFLIC's commands.",
+  "plugins": [
+    {
+      "name": "pyflic",
+      "source": "./pyflic-plugin",
+      "description": "pyFLIC's own Skill: describe, check, analyse and report on FLIC recordings and Projects with pyFLIC's commands."
+    }
+  ]
+}

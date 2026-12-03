@@ -269,10 +269,18 @@ def findings(form: Form) -> list[dict]:
             for level, where, message in form.findings()]
 
 
-def defaults_of(form: Form, config: dict, stated: Mapping[str, Any] | None = None) -> list[dict]:
+def defaults_of(form: Form, config: dict, stated: Mapping[str, Any] | None = None,
+                files: list[Mapping[str, Any]] | None = None) -> list[dict]:
     """The About values the Experiment Editor fills in, which no one stated:
-    the organism's default, and the person's handle as the experimenter."""
-    file_about = about_mod.read_about(form.raw) if isinstance(form.raw.get("about"), dict) else {}
+    the organism's default, and the person's handle as the experimenter.
+
+    *files* are the ``about:`` sections of the files the description was read
+    from: the recording's own config as read and, with ``--start-from``, the
+    other recording's.  Without them, the form's own file.  A value one of
+    them states came from a file, not from pyFLIC."""
+    if files is None:
+        files = [about_mod.read_about(form.raw)
+                 if isinstance(form.raw.get("about"), dict) else {}]
     stated = stated or {}
     written = config.get(about_mod.ABOUT_KEY)
     written = written if isinstance(written, dict) else {}
@@ -282,8 +290,8 @@ def defaults_of(form: Form, config: dict, stated: Mapping[str, Any] | None = Non
              "pyFLIC's default, since the recording names no organism"),
             ("experimenter", form.person,
              "the person pyFLIC was run for, since the recording names no experimenter")):
-        if value and written.get(key) == value and not about_mod._text(file_about.get(key)) \
-                and key not in stated:
+        in_a_file = any(about_mod._text(about.get(key)) for about in files)
+        if value and written.get(key) == value and not in_a_file and key not in stated:
             out.append({"where": f"about.{key}", "value": value, "from": source})
     return out
 
@@ -1146,6 +1154,15 @@ def read_description(text: str) -> tuple[dict | None, str]:
     return value, ""
 
 
+def _about_in(config_path: Path) -> dict:
+    """The ``about:`` section of the config at *config_path*, or ``{}``."""
+    try:
+        raw = yaml.safe_load(config_path.read_text(encoding="utf-8"))
+    except (OSError, UnicodeDecodeError, yaml.YAMLError):
+        return {}
+    return about_mod.read_about(raw)
+
+
 def set_description(target, text: str, *, start_from=None, person: str | None = None,
                     commit: bool = False, if_unchanged: str | None = None) -> dict:
     """``pyflic describe set``: write the description *text* into the
@@ -1175,11 +1192,16 @@ def set_description(target, text: str, *, start_from=None, person: str | None = 
     answer["result"] = result
 
     extra: list[Path] = []
+    ## The About of each file the description is read from, for ``defaults``:
+    ## Start from another recording… folds the form's own defaults into what
+    ## it takes, so the form can no longer tell them apart.
+    file_abouts = [about_mod.read_about(before_raw)]
     if start_from is not None:
         started = form.start_from(start_from)
         if started["config"]:
             extra.append(Path(started["config"]))
             result["started_from"] = _abs(started["config"])
+            file_abouts.append(_about_in(Path(started["config"])))
         if started["refused"]:
             problems.append(_problem("error", None, started["refused"]))
             return answer
@@ -1227,7 +1249,7 @@ def set_description(target, text: str, *, start_from=None, person: str | None = 
         "description": description_of(form, config),
         "defaults": defaults_of(form, config, description.get(about_mod.ABOUT_KEY)
                                 if isinstance(description.get(about_mod.ABOUT_KEY), dict)
-                                else None),
+                                else None, files=file_abouts),
         "changed": _changed(before_raw if before_bytes is not None else {}, config)
         if writes_config else [],
         "diff": "".join(difflib.unified_diff(

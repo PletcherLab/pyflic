@@ -334,6 +334,33 @@ def test_the_person_is_the_experimenter_only_when_none_is_named(tmp_path, capsys
         "from": "pyFLIC's default, since the recording names no organism"}]
 
 
+def test_defaults_stay_pyflics_after_starting_from_another_recording(tmp_path, capsys):
+    """A value neither recording's file states is still pyFLIC's default when
+    the description starts from another recording; one the other recording
+    states came from its file."""
+    design = {"global": {"experimental_design_factors": {"Diet": ["Ctrl", "Exp"]}},
+              "dfms": [{"id": 1, "chambers": {1: "Ctrl", 2: "Exp"}}]}
+    earlier = _recording(tmp_path / "earlier", config=design, ids=(1,))
+    folder = _recording(tmp_path / "rec", ids=(1,))
+    _code, answer = _job(capsys, "describe set", str(folder), "--start-from", str(earlier),
+                         "--person", "cy")
+    assert answer["ok"] and answer["result"]["took"]
+    assert answer["result"]["defaults"] == [
+        {"where": "about.organism", "value": "Drosophila melanogaster",
+         "from": "pyFLIC's default, since the recording names no organism"},
+        {"where": "about.experimenter", "value": "cy",
+         "from": "the person pyFLIC was run for, since the recording names no experimenter"}]
+
+    _write(earlier / "flic_config.yaml", yaml.safe_dump(
+        {"about": {"organism": "Drosophila simulans", "experimenter": "ada"}, **design},
+        sort_keys=False))
+    _code, answer = _job(capsys, "describe set", str(folder), "--start-from", str(earlier),
+                         "--person", "cy")
+    assert answer["result"]["defaults"] == []
+    about = answer["result"]["description"]["about"]
+    assert about["organism"] == "Drosophila simulans" and about["experimenter"] == "ada"
+
+
 def test_the_release_is_handed_on(tmp_path, capsys, monkeypatch):
     folder = _recording(tmp_path / "rec", ids=(1,))
     monkeypatch.setenv("LABHUB_RELEASE", "2026-12")
