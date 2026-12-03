@@ -9,6 +9,10 @@ commands it names exist only in the worktree, so the session runs pyFLIC's envir
 worktree's code in front (`PYTHONPATH`). Once merged, drop `PYTHONPATH` and use the clone's
 `agent/pyflic-plugin`.
 
+These trials run pyFLIC's Skill on its own, as a lab without the Lab Hub would. A Chat does not
+load pyFLIC's plugin or put `pyflic` on the `PATH`: it reads the Skill through `pyflic skill`
+and reaches pyFLIC through the Lab Hub. The Lab Hub's trial E1 tries that route.
+
 ## Before the trials
 
 In a terminal:

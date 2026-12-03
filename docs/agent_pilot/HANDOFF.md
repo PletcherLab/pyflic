@@ -1,10 +1,11 @@
 # The Chat pilot in pyFLIC: handoff
 
-**Status:** written 2026-12-03, at the end of F5, on pyFLIC's branch `claudecode`. The brief is
+**Status:** written 2026-12-03, at the end of F5, on pyFLIC's branch `claudecode`; brought up to
+date the same day at the end of F6, with Scott's answers to its open questions. The brief is
 the Lab Hub's `docs/requests/pyflic.md`; the plan is its `docs/CHAT_ROUTE_PLAN.md`. F0
-(`F0.md`) checked the request against the code; F1 to F4 built it, and F5 hands it over. Each step's details, with
-its tests, are in `CHANGELOG.md` under *Unreleased*. Nothing is merged: the branch waits for
-Scott.
+(`F0.md`) checked the request against the code; F1 to F4 built it, F5 hands it over, and F6
+made the three fixes Scott okayed. Each step's details, with its tests, are in `CHANGELOG.md`
+under *Unreleased*. Nothing is merged: the branch waits for Scott.
 
 ## What was built
 
@@ -15,7 +16,8 @@ Scott.
 | F2 | Lookup `describe show`; Jobs `describe set` and `move-into-data` | `d7a8f7e` |
 | F3 | Jobs `run-qc`, `run-analysis`, `report --json`, `project init` and `project create`; `labapp.toml` at format 2 | `afd4e73` |
 | F4 | pyFLIC's own Skill in a plugin (`agent/pyflic-plugin`), the Lookup `skill`, and `TRIAL.md` | `e9aec25` |
-| F5 | This handoff | the commit after `e9aec25` |
+| F5 | This handoff | `fa1aefd` |
+| F6 | Three fixes Scott okayed: **Start from another recording…** keeps a DFM the other recording does not map; `describe show` and `describe set` warn of a DFM described with no data; `lint` no longer stops on a `global:` that is a list. Then this handoff, with Scott's answers | `66e3322`, `8562a63`, `a02f043`, and the commit after them |
 
 Every command the pilot added, with `lint --json` and `report --json`:
 - runs as `pyflic <command>` and `python -m pyflic <command>`;
@@ -36,12 +38,13 @@ has changed since. No answer holds a recording's signal.
   run. No model session was started in this work.
 - **Anything outside pyFLIC:** the tool server (H2), the Lab Plugin and its Skills (K1), and
   quarantine (L1) are the Lab Hub's and LabData's.
-- **The Start from another recording… bug** found in F2, left for Scott's decision (see *Open
-  questions*). The trials avoid it.
+- **A warning at the Experiment Editor's Save of a DFM described with no data.** `describe show`
+  and `describe set` give it (F6); the Editor says it only in the line above its DFM list. See
+  *Open questions*, 2.
+- **Questions 3 and 4** (the Chamber Layout and PI Direction in `defaults`, and a `sources` map):
+  yes, after trial E1, not now.
 - **The `test_selections` failure on `labapp`** (`experiment_report.md` not owned), and
   `test_parity_r`'s two failures where `Rscript` is missing, as before the pilot.
-- **The stop in `migration_lint.check_config` on a `global:` that is a list** (found in F1).
-  `describe` does not run that check; `lint` still stops on such a config.
 - **Windows.** No new command has been tried on a Windows PC.
 - **Claude Desktop and Claude Science.** pyFLIC's part for them is that every help stands alone,
   `pyflic skill` gives the Skill's text, and Lookups and dry runs work read-only. Nothing was
@@ -85,9 +88,36 @@ Made in the work, within the request:
   windows what a person decides there. It names neither LabData nor the Lab Hub.
 - **A fix in F4:** after `--start-from`, `defaults` no longer loses the Organism default.
 
+Scott's answers of 2026-12-03 to this handoff's open questions, and what F6 made of them:
+- **Start from another recording…** is fixed in `description.py`'s Start from and the
+  Experiment Editor's (`66e3322`). A DFM the other recording does not map keeps every level of
+  each chamber, under its factor by name, when the factors stay the same in any order; it is
+  still cleared when they change. The button's label is unchanged. The Skill no longer steers
+  round it.
+- **A DFM described with no data** is a warning in `describe show`'s and `describe set`'s
+  `problems`, at `dfms[i]`, as the loader's is at QC (`8562a63`). `describe set` still saves.
+  Nothing is said while the folder has no DFM files at all, as in the Editor. It sits in
+  `describe.py`, not in `description.Form.findings`, so the Editor's Save is unchanged and the
+  tests that hold `Form` to the Editor still hold.
+- **`lint`** reads what it can of a config whose blocks have the wrong shape, and finishes
+  (`a02f043`). The schema linter's *global: must be a mapping* stands as the error.
+- **Questions 3 and 4:** yes, after trial E1. Not now.
+- **Question 5:** the plugin carries no version.
+- **Question 6:** answered by the Lab Hub's rule R8: only `labhub` is on a Chat's `PATH`. The
+  Lab Plugin reads pyFLIC's Skill through the `skill` Lookup, and its guard turns a `pyflic`
+  command into the Hub Command. The proposal to put pyFLIC's `.venv/bin` on the `PATH`, and to
+  load pyFLIC's plugin beside the Lab Plugin, is dropped (the Lab Hub's
+  `docs/LAB_PLUGIN_PLAN.md`, *What contradicts this design*).
+- **Question 7** goes to LabData after trial E1, from the Lab Hub.
+
 ## For the Lab Hub
 
-### Running pyFLIC's Skill in Claude Code (trial E1)
+### Running pyFLIC's own Skill in Claude Code (`TRIAL.md`)
+
+This is pyFLIC's Skill on its own, as a lab without the Lab Hub would use it. A Chat (trial E1
+and after) does not run it this way: there only `labhub` is on the `PATH`, pyFLIC's plugin is
+not loaded, the Lab Plugin reads the Skill through the `skill` Lookup, and its guard turns a
+`pyflic` command into the Hub Command (R8).
 
 Until `claudecode` is merged, the commands exist only in the worktree. A Claude Code session in
 the trial's folder needs pyFLIC's environment on `PATH`, the worktree's code in front of the
@@ -104,12 +134,11 @@ claude --plugin-dir /home/scott/GithubLocal/pyflic/.worktrees/claudecode/agent/p
   `pyflic skill` must give a `path` inside the worktree. `PYTHONPATH` comes before the installed
   package on Python's path, so the worktree's code runs; checked on 2026-12-03.
 - Once merged and installed: `PATH=<pyFLIC's clone>/.venv/bin:$PATH claude --plugin-dir <pyFLIC's
-  clone>/agent/pyflic-plugin`. `--plugin-dir` may be given again for the Lab Plugin.
+  clone>/agent/pyflic-plugin`.
 - `LABHUB_PERSON` may be set; when it is not, the Skill has Claude ask the person's handle and
   pass `--person`. Leave it unset to try that.
-- The Skill needs `pyflic` on the Bash tool's `PATH`. The Lab Hub knows each app's environment,
-  so K1 can put pyFLIC's `.venv/bin` there when it starts a session. A plugin's own `bin/`
-  folder would also do it, but claude.ai and Cowork refuse a plugin that has one, so pyFLIC's has
+- On its own, the Skill needs `pyflic` on the Bash tool's `PATH`. A plugin's own `bin/` folder
+  would put it there, but claude.ai and Cowork refuse a plugin that has one, so pyFLIC's has
   none.
 - Not confirmed: whether `--plugin-dir` works with `claude -p`; nothing here ran a model
   session.
@@ -149,6 +178,13 @@ In `tools/integration_docs.py`, pyFLIC's part:
 - `run-analysis`'s row says **Analyze all** then the Combined Analysis; the Hub's labels are
   **Analyze all members** and **Build combined analysis**.
 
+After F6, the Lab Hub's `docs/LAB_PLUGIN_PLAN.md` (*pyFLIC's know-how, without naming `pyflic`*)
+names two traps that are gone: **Start from another recording…** losing a chamber's levels is
+fixed, and a DFM described with no data is now a warning in `problems`, which the Skill has
+Claude raise with the person. No answer changed shape: `describe show` and `describe set` may hold one more warning, and `lint`
+on a `global:` that is a list no longer holds the error *the migration checks stopped*. The
+Skill names no new command or option.
+
 No label a Wizard quotes changed, and no Wizard step needs new words. The Lab Plugin's Skills
 (K1) may quote labels the Skill quotes; every one of them is a label pyFLIC's windows show today:
 **Save Exclusions…**, **Run QC**, **Run analysis**, **Analyze all members**, **Build combined
@@ -179,14 +215,16 @@ What is missing:
   took from another recording (`took`, partly in words). Claude must assemble the rest: a key it
   stated is the person's, a key already in the file is the file's. A `sources` map in `describe
   set`'s result, key path to `stated`, `taken` (with the file), `in the file` or `default`, would
-  make this mechanical. Not built: it is a new field in an answer, for Scott to decide.
+  make this mechanical. Scott: yes, after trial E1.
 - **A file outside the submitted folder.** With `--start-from` an earlier recording that is not
   in the submission (a run filed last month, say), the source is that recording's
   `flic_config.yaml`, which LabData's `file` cannot name today ("the file of the submitted
   folder"). In a Project the earlier replicate is a member, and `rep1/flic_config.yaml` does.
+  Scott: the Lab Hub asks LabData after trial E1.
 - **The Chamber Layout and PI Direction pyFLIC starts with** (`two_well`, `left`) are not listed
   in `defaults`. The Skill has Claude ask both, but if a person leaves them, nothing marks them
-  as pyFLIC's. They decide which well is which side, so they belong to the `design`.
+  as pyFLIC's. They decide which well is which side, so they belong to the `design`. Scott:
+  list them in `defaults`, after trial E1.
 - **Well contents** (`global.well_names`, what each well held) are not an About value, and the
   statement's `design` names only factors, levels and the unit map. Whose they are is not said.
 - **`about.experimenter` from the person handed over** is listed as a default with `from`
@@ -233,29 +271,48 @@ Each was written afresh beside a window's own code and is held to it by a test:
   `project_jobs._write_beside` and the dialog's `_write_type_copy`; `_refuse_init` and
   `_resolve_existing_directory`.
 - F4: none. `describe.defaults_of` now reads the files themselves; the Editor has no such list.
+- F6: `Form._maps_kept` and `_keep_maps` and the Editor's, each over its own widgets; both use
+  `description._levels_for`. `describe.without_data` and the Editor's `_refresh_data_label`.
 
 ## Open questions
 
-1. **Fix Start from another recording…?** When the other recording does not map a DFM this one
-   holds, a chamber can lose its levels, in the Editor and in `describe set --start-from`. The
-   Skill steers round it; the fix is in `description.py`'s Start from and the Editor's.
-2. **Should a DFM described with no data be a warning in `describe show` and `describe set`?**
-   The Editor's Save does not warn; the loader does, at QC and analysis, and skips the DFM. The
-   Skill has Claude compare `dfms_in_data` with what is described (trial 3).
-3. **Should `defaults` list the Chamber Layout and PI Direction pyFLIC starts with?** (See *For
-   LabData*.)
-4. **Should `describe set` answer with a `sources` map?** (See *For LabData*.)
-5. **Should the plugin carry a version?** Only if it is installed from a git marketplace, where
-   a version pins it.
-6. **How does K1 put `pyflic` on the session's `PATH`?** (See *For the Lab Hub*.)
-7. **May the statement's `file` name a file outside the submitted folder?** (LabData's to
-   answer.)
-8. **The `migration_lint` stop on a `global:` that is a list**: fix it in `lint`?
+Scott answered all eight on 2026-12-03 (see *Decisions made*). One new question, from F6:
+
+1. **Answered: fix Start from another recording…?** Yes. Fixed in F6 (`66e3322`).
+2. **Answered: should a DFM described with no data be a warning in `describe show` and
+   `describe set`?** Yes. Built in F6 (`8562a63`).
+   - **New: should the Experiment Editor's Save warn of it too?** Proposed: yes. Move the check
+     into `description.Form.findings`, as a warning, so that the Editor's **Save with
+     problems?** lists it, and `describe` and the Editor give it from one function. Today the
+     Editor says *No data for: …* above its DFM list, which a person may not look at before
+     saving. Against it: one more question at Save for a recording whose missing DFM is
+     expected. Not built: Scott's to decide.
+3. **Answered: should `defaults` list the Chamber Layout and PI Direction pyFLIC starts with?**
+   Yes, after trial E1.
+4. **Answered: should `describe set` answer with a `sources` map?** Yes, after trial E1.
+5. **Answered: should the plugin carry a version?** No.
+6. **Answered: how does K1 put `pyflic` on the session's `PATH`?** It does not: only `labhub` is
+   on a Chat's `PATH` (R8). The proposal is dropped.
+7. **Answered: may the statement's `file` name a file outside the submitted folder?** Goes to
+   LabData after trial E1, from the Lab Hub.
+8. **Answered: the `migration_lint` stop on a `global:` that is a list.** Fixed in F6
+   (`a02f043`).
 
 ## Tests run
 
-On 2026-12-03, after F4, with pyFLIC's own interpreter, `QT_QPA_PLATFORM=offscreen` and
+On 2026-12-03, after F6, with pyFLIC's own interpreter, `QT_QPA_PLATFORM=offscreen` and
 `-m "not slow"`:
+- the whole suite: 2529 passed, 11 skipped, and the same three failures known before the pilot;
+- each fix with the files it touched: the Start-from fix with `test_description_editor`,
+  `test_describe`, `test_jobs`, `test_skill`, `test_experiment_editor_ui`,
+  `test_dfm_pi_direction_ui`, `test_help_refs` and `test_about` (417 passed); the warning with
+  `test_jobs`, `test_describe`, `test_description_editor`, `test_skill`, `test_lookups` and
+  `test_help_refs` (372 passed); `lint` with `test_migration_lint`, `test_yaml_lint`,
+  `test_lookups` and `test_help_refs` (147 passed);
+- `labapp.toml` did not change in F6, and still reads as format 2 with no notes in the Lab
+  Hub's parser.
+
+Before, after F4:
 - the whole suite: 2505 passed, 11 skipped, and the three failures known before the pilot
   (`test_parity_r`'s two, for want of `Rscript`, and `test_selections`'s one);
 - the files F4 touched or that import what it changed (`test_skill`, `test_jobs`,
@@ -265,7 +322,7 @@ On 2026-12-03, after F4, with pyFLIC's own interpreter, `QT_QPA_PLATFORM=offscre
   `test_dfm_pi_direction_ui`): 625 passed.
 
 The slow acceptance runs on a copy of `test_experiment_small` passed in F3 and were not run
-again: F4 changed nothing they run. `labapp.toml` reads as format 2 with no notes in the Lab
+again: F4 and F6 changed nothing they run (QC, the analysis and the report). `labapp.toml` reads as format 2 with no notes in the Lab
 Hub's parser, and `claude plugin validate` passes the plugin and its marketplace, with the
 warning about `version`.
 
