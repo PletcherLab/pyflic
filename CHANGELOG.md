@@ -4,6 +4,11 @@
 
 ### New features
 
+- **The Chat pilot's handoff** (2026-12-03; `docs/agent_pilot/HANDOFF.md`, `README.md`, `docs/README.md`). This is F5 of the Chat pilot, and changes no code.
+  - What F1 to F4 built and what they did not; the decisions, Scott's and the work's own.
+  - **For the Lab Hub:** the environment and command line a Claude Code session needs to use pyFLIC's plugin from a terminal in the trials (E1), the manifest's Lookups and Jobs with their values, and the lines of the Lab Hub's guide text for pyFLIC that no longer hold (the Lookup `skill`; pyFLIC writing `flic_member.yaml` too).
+  - **For LabData:** which fields of pyFLIC's answers give a quarantine submission's statement its `values` (`defaults` for `{source: default, by: pyFLIC}`, `took` and `started_from` for `file`), `design`, `questions` and `apps`, and what is missing: a source per value from pyFLIC, a `file` outside the submitted folder, the Chamber Layout and PI Direction pyFLIC starts with, and the wells' contents.
+  - For pyTrack, pySurv and pyEggs: what to copy and what turned out particular to pyFLIC; what is still **To unify**; eight open questions; and the commands to try it.
 - **pyFLIC's own Skill for Claude, in a plugin, and `pyflic skill`** (2026-12-03; `agent/pyflic-plugin/`, `agent/.claude-plugin/marketplace.json`, `pyflic/base/lookups.py`, `pyflic/__main__.py`, `labapp.toml`, help topic *Install*). This is F4 of the Chat pilot (`docs/agent_pilot/F0.md`).
   - **`agent/pyflic-plugin/` is a plugin for Claude Code**, laid out as the lab's `bioai-stores` is, without its tool server: `.claude-plugin/plugin.json`, a README and one Skill, `skills/pyflic/SKILL.md`. A marketplace file in `agent/` lists it. `claude plugin validate` passes it, warning only that `plugin.json` has no `version`: pyFLIC's version comes from git, and a plugin loaded in place, from a local marketplace or with `--plugin-dir`, is pinned by none.
   - **The Skill** tells Claude how to describe, check, analyse and report on a recording or a Project with pyFLIC's commands, in the order a request flows: look, ask, show then write, check, analyse, report.

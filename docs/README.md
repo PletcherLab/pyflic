@@ -40,8 +40,9 @@ longer guides, the developer references and the decision records.
   ([its README](../agent/pyflic-plugin/README.md)). It points to the guide
   above for reading the results.
 - [The Chat pilot](agent_pilot/): what was built so that Claude can do this
-  work, checked against the code (`F0.md`), and the trials to run by hand
-  (`TRIAL.md`).
+  work, checked against the code (`F0.md`), the trials to run by hand
+  (`TRIAL.md`), and the handoff (`HANDOFF.md`): what was built and what was
+  not, what the Lab Hub and LabData need from it, and the open questions.
 
 ## References for developers
 

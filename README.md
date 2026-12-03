@@ -214,7 +214,9 @@ what a person decides there (exclusions, plots, Experiment Types, detailed setti
 for one session with `claude --plugin-dir <pyFLIC's folder>/agent/pyflic-plugin`, or install
 it from the marketplace file in `agent/` (`claude plugin marketplace add <pyFLIC's
 folder>/agent`, then `claude plugin install pyflic@pyflic`). `pyflic skill` prints the same text
-for a client that loads no Skill. `agent/pyflic-plugin/README.md` says more.
+for a client that loads no Skill. `agent/pyflic-plugin/README.md` says more, and
+[docs/agent_pilot/](docs/agent_pilot/) holds the pilot that built it: the trials to try by hand
+(`TRIAL.md`) and the handoff (`HANDOFF.md`).
 
 ## How it works
 
