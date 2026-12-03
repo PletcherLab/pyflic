@@ -361,6 +361,22 @@ def test_defaults_stay_pyflics_after_starting_from_another_recording(tmp_path, c
     assert about["organism"] == "Drosophila simulans" and about["experimenter"] == "ada"
 
 
+def test_starting_from_a_recording_with_fewer_dfms_keeps_the_others_chambers(tmp_path, capsys):
+    """The other recording maps DFMs 1 and 2; DFM 3 is this one's alone, and
+    keeps both levels of every chamber."""
+    design = {"experimental_design_factors": {"Diet": ["Ctrl", "HS"], "Sex": ["M", "F"]}}
+    chambers = {1: "Ctrl, M", 2: "Ctrl, F", 3: "HS, M", 4: "HS, F", 5: "Ctrl, M", 6: "HS, F"}
+    earlier = _recording(tmp_path / "earlier", ids=(1, 2), config={
+        "global": design, "dfms": [{"id": i, "chambers": chambers} for i in (1, 2)]})
+    folder = _recording(tmp_path / "rec", ids=(1, 2, 3), config={
+        "global": design, "dfms": [{"id": i, "chambers": chambers} for i in (1, 2, 3)]})
+    code, answer = _job(capsys, "describe set", str(folder), "--start-from", str(earlier))
+    assert code == 0 and answer["ok"], answer["problems"]
+    assert answer["problems"] == []
+    [dfm3] = [d for d in answer["result"]["description"]["dfms"] if d["id"] == 3]
+    assert dfm3["chambers"] == {str(k): v for k, v in chambers.items()}     # JSON's keys
+
+
 def test_the_release_is_handed_on(tmp_path, capsys, monkeypatch):
     folder = _recording(tmp_path / "rec", ids=(1,))
     monkeypatch.setenv("LABHUB_RELEASE", "2026-12")

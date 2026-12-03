@@ -382,6 +382,25 @@ def _factors_text(factors: dict[str, list[str]]) -> str:
     return "; ".join(f"{name} ({', '.join(levels)})" for name, levels in factors.items())
 
 
+def _levels_for(rows: dict[int, list[str]], before: list[str],
+                after: list[str]) -> dict[int, str]:
+    """Each chamber's levels, *rows* (``{chamber: [its level for each factor
+    of before]}``, blanks kept), as ``chambers:`` text for the factors
+    *after*, each level matched to its factor by name.
+
+    *Start from another recording…* uses it for a DFM the other recording
+    does not map, whose chambers must outlast taking that recording's design
+    (the same factors, perhaps in another order).  A row that does not match
+    *before* one for one is kept as it is."""
+    out: dict[int, str] = {}
+    for chamber, parts in rows.items():
+        if before != after and len(parts) == len(before):
+            by_factor = dict(zip(before, parts))
+            parts = [by_factor.get(factor, "") for factor in after]
+        out[chamber] = ", ".join(parts)
+    return out
+
+
 def _chamber_text(chambers: Any) -> dict[int, str]:
     """A ``chambers:`` value as ``{chamber: "level, level"}``, for comparing
     two maps however each was written."""
@@ -1124,9 +1143,11 @@ class Form:
         answer["replaced"] = changes
 
         took: list[str] = []
+        kept = self._maps_kept(load, clear) if theirs is not None else {}
         if theirs is not None:
             self._show_design(theirs)
             took.append("the design")
+        self._keep_maps(kept, list(factors_now))
         mapped = self._take_map(load, clear)
         if mapped:
             took.append(f"the chamber map of DFM {', '.join(map(str, mapped))}")
@@ -1326,6 +1347,24 @@ class Form:
         for chamber_map in self.dfms:
             chamber_map.update_chamber_size(size)
             chamber_map.update_factors(factors)
+
+    def _maps_kept(self, load: dict[int, dict], clear: list[int]) -> dict[int, tuple]:
+        """The DFMs here with chambers assigned that taking the other design
+        neither replaces nor clears, as they stand: :meth:`_keep_maps` puts
+        them back once the design is shown, which loads its factors one at a
+        time and would leave each chamber its first factor's level only."""
+        return {m.id: (m.get_dict(), {chamber: m._row_levels(chamber - 1)
+                                      for chamber, _text in m.assignments_beyond(0)})
+                for m in self.dfms
+                if m.id not in load and m.id not in clear and m.assignments_beyond(0)}
+
+    def _keep_maps(self, kept: dict[int, tuple], factors_before: list[str]) -> None:
+        size = _layout_chamber_size(self.chamber_layout())
+        after = list(self.factors())
+        tabs = {m.id: m for m in self.dfms}
+        for dfm_id, (entry, rows) in kept.items():
+            chambers = _levels_for(rows, factors_before, after)
+            tabs[dfm_id].load_dict({**entry, "chambers": chambers}, size)
 
     def _take_map(self, load: dict[int, dict], clear: list[int]) -> list[int]:
         size = _layout_chamber_size(self.chamber_layout())

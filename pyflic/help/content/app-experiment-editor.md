@@ -119,9 +119,11 @@ It takes:
   level. Inside a Project with a design, the design stays the Project's.
 - **the chamber map**, for the DFMs this recording's data holds: each chamber's levels and,
   for a Progressive Ratio type, the chamber groups. A DFM only the other recording has is
-  not added. When the factors change, a DFM only this recording has is cleared, since its
-  levels would name nothing. Inside a Project, the map is taken when the other
-  recording's factors are the design's.
+  not added. A DFM only this recording has keeps its chambers, each with every level it
+  had, when the factors stay the same, even if the other recording lists them in another
+  order. When the factors change, such a DFM is cleared, since its levels would name
+  nothing. Inside a Project, the map is taken when the other recording's factors are the
+  design's.
 
 - **each DFM's PI Direction**, the side well A is on, where the other recording states one
   for a DFM this recording's data holds, on a two-well layout (ADR-0028): for that DFM, or

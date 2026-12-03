@@ -119,9 +119,8 @@ Read the files first, and ask only what they do not say. The order:
    DFM's chambers and PI Direction), and `replaced` what it would replace
    here. Then ask only what differs, such as the title, the age at start
    and the notes, and check with the person that the chambers held the same
-   flies. Start only from a recording that describes every DFM this one has
-   (compare its `dfms_described` with this one's `dfms_in_data`); if it does
-   not, describe the chambers in full instead.
+   flies. A DFM the earlier recording does not describe is not taken: ask
+   what its chambers held, unless this recording already says.
 2. **The design.** The Experiment Type (offer the ones
    `pyflic experiment-types` lists), the Chamber Layout (`single_well` or `two_well`), for two wells
    what is in well A and in well B, the factors and their levels, and the

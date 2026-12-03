@@ -107,11 +107,11 @@ in rep1's; title "Treatment by sex, replicate 2"; purpose "Does the treatment ch
 males and females?"; mixed sexes; 5 to 7 days old; protocol "Two-choice 24 h"; Treatment is a
 treatment, Ctrl the vehicle and Exp the drug; Sex is the flies' sex, Male and Female.
 
-**Why these recordings:** both hold DFMs 1 to 8, and rep1 describes all eight. The Experiment
-Editor's **Start from another recording…** has a bug, found in F2 and not yet fixed: when the
-two recordings' DFMs differ, a chamber of a DFM the other recording does not map can lose its
-levels, and the dry run then refuses with *no level for …*. These two do not meet it. Whether to
-fix it is Scott's decision.
+**Why these recordings:** both hold DFMs 1 to 8, and rep1 describes all eight. They were chosen
+when **Start from another recording…** had a bug, found in F2: when the two recordings' DFMs
+differed, a chamber of a DFM the other recording did not map could lose its levels, and the dry
+run then refused with *no level for …*. F6 fixed it, in the Experiment Editor and in
+`describe set`, so recordings whose DFMs differ may be tried too.
 
 **What should happen:**
 1. **Look.** `pyflic inspect` on `study`, `study/rep1` and `study/rep2`. rep2's files are loose:

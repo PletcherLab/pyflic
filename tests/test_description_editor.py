@@ -440,6 +440,13 @@ STARTS = {
                     "experimental_design_factors": {"G": ["a", "b"], "D": ["x", "y"]}},
          "dfms": [{"id": 1, "chambers": {2: "b, x"}}]},
         (1, 4)),
+    "two factors in the other order, a DFM it does not map": (
+        {"global": {"experimental_design_factors": {"G": ["a", "b"], "D": ["x", "y"]}},
+         "dfms": [{"id": 1, "chambers": {1: "a, x"}}, {"id": 4, "chambers": {1: "b, y"}}]},
+        {"global": {"experiment_type": "Hedonic", "well_names": {"A": "s", "B": "t"},
+                    "experimental_design_factors": {"D": ["x", "y"], "G": ["a", "b"]}},
+         "dfms": [{"id": 1, "chambers": {2: "x, b"}}]},
+        (1, 4)),
     "about only": ({"about": {"title": "Here", "sex": "female"}},
                    {"about": {"title": "There", "sex": ["female", "male"],
                               "run": "R-x", "x_new": 3}},
@@ -474,6 +481,35 @@ def test_starting_from_another_recording_does_what_the_editor_does(app, tmp_path
         assert [w.replace("FLIC Experiment Editor ", "") for w in warned] == answer["warnings"]
         _same(editor, form)
         assert form.raw == editor._loaded_raw
+    finally:
+        editor.close()
+
+
+@pytest.mark.parametrize("name", ["two factors, a DFM it does not map",
+                                  "two factors in the other order, a DFM it does not map"])
+def test_a_dfm_the_other_recording_does_not_map_keeps_its_levels(app, tmp_path, said, name):
+    """DFM 4 is this recording's alone: taking the other's design, whose
+    factors are the same, leaves each of its chambers with both levels, in
+    the factors' new order.  (Before 2026-12-03 the design was loaded a factor
+    at a time, and a chamber kept only its first factor's level.)"""
+    mine, theirs, data = STARTS[name]
+    folder = tmp_path / "here"
+    for dfm_id in data:
+        _dfm_csv(folder / "data", dfm_id)
+    _write(folder / "flic_config.yaml", mine)
+    other = _write(tmp_path / "there" / "flic_config.yaml", theirs)
+    editor, form = _both(folder)
+    try:
+        assert editor.start_from(other)
+        form.start_from(other)
+        order = list(theirs["global"]["experimental_design_factors"])
+        expected = "b, y" if order == ["G", "D"] else "y, b"
+        for config in (editor.collect(), form.collect()):
+            assert list(config["global"]["experimental_design_factors"]) == order
+            [dfm4] = [d for d in config["dfms"] if d["id"] == 4]
+            assert dfm4["chambers"] == {1: expected}
+        assert not [p for p in form.problems() if "no level" in p or "is not a level" in p]
+        _same(editor, form)
     finally:
         editor.close()
 

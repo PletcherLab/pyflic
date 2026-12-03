@@ -116,6 +116,7 @@ from .description import (  # noqa: F401 - each still importable from here
     _factors_text,
     _folder_config,
     _layout_chamber_size,
+    _levels_for,
     _member_problem,
     _normalise_layout,
     _parse_config,
@@ -1480,9 +1481,11 @@ class ExperimentEditor(QMainWindow):
             return False
 
         took: list[str] = []
+        kept = self._maps_kept(load, clear) if theirs is not None else {}
         if theirs is not None:
             self._show_design(theirs)
             took.append("the design")
+        self._keep_maps(kept, list(factors_now))
         mapped = self._take_map(load, clear)
         if mapped:
             took.append(f"the chamber map of DFM {', '.join(map(str, mapped))}")
@@ -1737,6 +1740,32 @@ class ExperimentEditor(QMainWindow):
         for widget in self._dfm_widgets:
             widget.update_chamber_size(size)
             widget.update_factors(factors)
+
+    def _maps_kept(self, load: dict[int, dict], clear: list[int]) -> dict[int, tuple]:
+        """The DFM tabs with chambers assigned that taking the other design
+        neither replaces nor clears, as they stand.  Showing the design loads
+        its factors one row at a time, and each row added refits every tab,
+        which would leave each chamber its first factor's level only:
+        :meth:`_keep_maps` puts these back once the design is shown."""
+        kept: dict[int, tuple] = {}
+        for widget in self._dfm_widgets:
+            dfm_id = widget._id_spin.value()
+            assigned = widget.assignments_beyond(0)
+            if dfm_id not in load and dfm_id not in clear and assigned:
+                kept[dfm_id] = (widget.get_dict(),
+                                {chamber: widget._row_levels(chamber - 1)
+                                 for chamber, _text in assigned})
+        return kept
+
+    def _keep_maps(self, kept: dict[int, tuple], factors_before: list[str]) -> None:
+        """Show again the chamber maps *kept*, each chamber's levels matched to
+        the factors shown now by name."""
+        size = _layout_chamber_size(self.chamber_layout())
+        after = list(self.factor_table.factors())
+        tabs = {w._id_spin.value(): w for w in self._dfm_widgets}
+        for dfm_id, (entry, rows) in kept.items():
+            chambers = _levels_for(rows, factors_before, after)
+            tabs[dfm_id].load_dict({**entry, "chambers": chambers}, size)
 
     def _take_map(self, load: dict[int, dict], clear: list[int]) -> list[int]:
         """Show the chamber maps *load* (adding a tab where there is none) and
