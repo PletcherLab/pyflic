@@ -4,6 +4,43 @@
 
 ### New features
 
+- **pyFLIC answers three questions in JSON without a window: `inspect`, `lint --json` and `experiment-types`** (2026-12-02; `pyflic/base/lookups.py`, `pyflic/__main__.py`, `pyflic/base/yaml_lint.py`, `labapp.toml`, help topic *Install*). This is F1 of the Chat pilot the Lab Hub asked for (`docs/agent_pilot/F0.md`). A script, the Lab Hub or Claude can now ask what pyFLIC's windows would show without opening one. Each command is a Lookup:
+  - stdout holds one JSON answer and nothing else, in ASCII, with every path absolute;
+  - it writes nothing (no cache, no temporary file, no lock), so it answers the same on a folder that cannot be written;
+  - it imports no Qt and needs no display;
+  - on failure it exits non-zero, and the last line on stderr is a sentence a person can act on;
+  - it takes `--person HANDLE`, then `LABHUB_PERSON`, and names the person in the answer.
+
+  Each `--help` says what the command is for, what it needs and which of these rules it keeps.
+  - **`pyflic inspect <folder>` says what a folder is.**
+    - Its `kind`: a loose recording, a recording with `data/`, an Experiment Directory, a member of a Project, a Project, a folder of Projects, or none of these. `says` puts it in a sentence.
+    - Its `status`: what a run would make of it, as the Hub's members table and a Batch Run would say it. A member gets the Project's own verdict.
+    - The config it reads, the DFMs of its recording, and each file with its size and date.
+    - `move_into_data`: whether pyFLIC's windows offer to move the loose files into `data/`, and if not, why. The offer is judged by the folder's shape: `recording_folder.why_not`, and the rule `plan` applies to a recording file that is a shortcut. Whether the folder can be written is a separate field, `writable`, so a read-only folder changes that one field and nothing else.
+    - It parses no recording.
+    - It looks for Projects at most 1000 folders deep, where a Batch Run looks 20000 deep. `truncated` says when it stopped early.
+  - **`pyflic lint <dir | file> --json` gives the linter's findings as JSON.**
+    - For each config, its issues with line, column, key and the line the text would print.
+    - The migration findings, each with its fix.
+    - The counts, and `ok`.
+    - It exits 0 whenever it could check, because the Lab Hub reads a Lookup's answer only on 0.
+    - Without `--json`, the text and the exit code are as they were, 1 on an error. `pyflic lint --help` now prints help; before, it stopped with a traceback looking for a folder named `--help`.
+    - **A bug found, not fixed:** a `global:` that is a list stops the text with a traceback, in `migration_lint.check_config` (line 55, `AttributeError`). The JSON answer keeps what was found and reports the stop as an error.
+  - **`pyflic experiment-types [folder]` lists what a config can name.**
+    - The Chamber Layouts, with their chambers per DFM.
+    - The Experiment Types: pyFLIC's shipped ones, the lab library's, and, given a folder, the copy kept beside its data. A copy that shares a name with a library type is listed in that type's place, because that is the one a config there reads.
+    - Each type with its Chamber Layout, light, required wells, factors, Treatment control, Roles and Analysis Modules.
+    - The library's folder and any of its files that cannot be used, and the copy's problem or drift.
+  - **`labapp.toml` publishes all three**, still at format 1 and with only `{folder}`: `[lookups.inspect]`, `[lookups.lint]` and `[lookups.experiment-types]`. No Lookup's line names `{person}`.
+  - **For the Lab Hub:**
+    - The Lab Hub puts a Lookup that names `{folder}` only when it has a folder (`Handover.missing`). So `experiment-types` is never asked without one, though the command can answer without. A manifest that can mark a value optional (F0's proposal for format 2) would let it be.
+    - The integration guide, `docs/LAB_HUB_INTEGRATION.md`, is the Lab Hub's to rewrite.
+  - **Not changed:**
+    - no window, no existing Lookup, and no existing option;
+    - `flic_config.yaml`, `about:`, `flic_member.yaml` and `project.yaml`;
+    - `pyflic/base/about.py`, `recording_folder.py` and `batch.py`;
+    - no dependency added.
+  - Tests: `tests/test_lookups.py`.
 - **A report opens as a tab in the Hub, beside its PDF** (2026-12-01; `pyflic/base/report_markdown.py`, `pyflic/base/hub.py`, help topics *Reports* and *Analysis Hub*). The experiment report and the Project Report are now also written as Markdown, and the Hub shows that as a tab beside **Output**, as pyEggAnalysis does.
   - **Written beside the PDF** from the same report document: `experiment_report.md` and `<name>_report.md`, with the figures as PNGs in `<stem>_figures/` beside it, linked relatively. Both writers (`write_experiment_report`, `write_project_report`) do it, so every route that writes a PDF (the buttons, Analyze all, script steps, Batch Runs, the command line) writes the Markdown. If the PDF fails the Markdown is still written; if the Markdown fails the PDF is not affected. A block the renderer does not know becomes a plain line naming it. Nothing is written anywhere the PDF does not already go.
   - **The Hub opens it** when the report is written (a signal to the GUI thread; no widget is made by a worker), in a zoomable Markdown view. A member's tab is *<member> report*, a Project's *<name> report*; making the report again replaces the tab. **View reports** opens the tabs too, and says in Output when an older report has no Markdown copy. A Batch Run's *Suppress new plot / output tabs* switch holds these tabs back too.

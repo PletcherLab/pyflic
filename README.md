@@ -171,7 +171,9 @@ pyflic batch my_study/
 | `pyflic plots <project>` | Launch the Plot Editor (project level) |
 | `pyflic qc <dir>` | Launch the QC viewer |
 | `pyflic help [topic]` | Open the help window |
-| `pyflic lint <dir>` | Validate configs and report needed migrations |
+| `pyflic lint <dir>` | Validate configs and report needed migrations; with `--json`, the same findings as JSON |
+| `pyflic inspect <dir>` | Say what a folder is, as JSON: its kind, its recording, its config and its files |
+| `pyflic experiment-types [dir]` | List the Experiment Types and Chamber Layouts a config can name, as JSON |
 | `pyflic report <dir>` | Write an experiment or project report |
 | `pyflic batch <dir>` | Run the designated Project Script in every Project |
 | `pyflic clear-cache <dir>` | Remove cached feeding summaries |
@@ -182,6 +184,10 @@ means Project, a `flic_config.yaml` means Experiment Directory — so no command
 level flag.
 
 `pyflic --help` prints this list as text.
+
+`pyflic inspect`, `pyflic experiment-types` and `pyflic lint --json` are Lookups: each prints one
+JSON answer and writes nothing, so it works on a folder that cannot be written.
+`pyflic <command> --help` says what each answers.
 
 The Experiment Type Editor has an entry point of its own, `pyflic-types`, and opens from
 the Hub's Tools panel too.

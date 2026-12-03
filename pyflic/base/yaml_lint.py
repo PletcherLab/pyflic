@@ -647,8 +647,16 @@ def main_cli() -> None:
     Runs the schema linter and, for a directory, the migration checks — the
     two together are the whole crossing from the pre-overhaul layout, since
     there is deliberately no migration tool.
+
+    With ``--json`` it is a Lookup instead (:func:`pyflic.base.lookups.lint_answer`):
+    the same findings as JSON, and exit 0 whenever it could check.  ``--help``
+    says both.  Without either the text and the exit code are as they were.
     """
     import sys
+    args = sys.argv[1:]
+    if "--json" in args or args in (["-h"], ["--help"]):
+        from .lookups import main as lookup_main
+        raise SystemExit(lookup_main("lint", args))
     if len(sys.argv) != 2:
         print("usage: pyflic-lint <dir | flic_config.yaml>", file=sys.stderr)
         raise SystemExit(2)

@@ -23,3 +23,18 @@ needs_folder = true
 
 [lookups.version]
 ask = ["pyflic", "version", "--json"]
+
+# Lookups answer in JSON and write nothing (pyflic/base/lookups.py).  Each
+# works on a folder that cannot be written; `pyflic <command> --help` says
+# what each answers.
+
+[lookups.inspect]
+ask = ["pyflic", "inspect", "{folder}"]
+
+[lookups.lint]
+ask = ["pyflic", "lint", "{folder}", "--json"]
+
+[lookups.experiment-types]
+ask = ["pyflic", "experiment-types", "{folder}"]
+# The folder is optional to the command: without one it lists the shipped and
+# the lab library's types; with one, also the copy kept beside its data.

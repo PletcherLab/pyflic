@@ -21,7 +21,14 @@ Or dispatch to a subcommand::
                                      current folder)
     pyflic plots [project]        -- launch the Plot Editor (project level)
     pyflic help [topic]           -- open the help window
-    pyflic lint <dir | file>      -- validate configs and report migrations
+    pyflic lint <dir | file> [--json]
+                                  -- validate configs and report migrations;
+                                     with --json, as JSON (a Lookup)
+    pyflic inspect <folder>       -- say what a folder is, as JSON (a Lookup:
+                                     it writes nothing)
+    pyflic experiment-types [folder]
+                                  -- the Experiment Types and Chamber Layouts
+                                     a config can name, as JSON (a Lookup)
     pyflic clear-cache <dir>      -- remove <dir>/.pyflic_cache
     pyflic report <dir>           -- write a PDF report
     pyflic batch <dir> [script]   -- run the designated Project Script in
@@ -32,6 +39,9 @@ Or dispatch to a subcommand::
 Commands taking a directory decide what to do from its marker file: a
 ``project.yaml`` means Project, a ``flic_config.yaml`` means Experiment
 Directory. No command needs a level flag.
+
+A Lookup prints one JSON answer and changes nothing on disk; ``pyflic
+<command> --help`` says what each one answers.
 
 Use ``pyflic --help`` (or ``-h``) for this list; ``pyflic help`` opens the
 graphical help.
@@ -44,7 +54,8 @@ Every tool also has an entry point of its own::
                                   -- the Experiment Editor (as pyflic experiment)
     pyflic-qc [dir]               -- the QC viewer (as pyflic qc)
     pyflic-plots [project]        -- the Plot Editor (as pyflic plots)
-    pyflic-lint <dir | file>      -- the linter (as pyflic lint)
+    pyflic-lint <dir | file> [--json]
+                                  -- the linter (as pyflic lint)
     pyflic-types [type]           -- the Experiment Type Editor, which has
                                      no pyflic subcommand
 """
@@ -55,8 +66,12 @@ import sys
 from pathlib import Path
 
 
-_COMMANDS = ("config", "experiment", "qc", "hub", "plots", "lint", "clear-cache", "report",
-             "batch", "version", "help")
+_COMMANDS = ("config", "experiment", "qc", "hub", "plots", "lint", "inspect",
+             "experiment-types", "clear-cache", "report", "batch", "version", "help")
+
+#: The Lookups that are commands of their own (``pyflic.base.lookups``).
+#: ``lint --json`` is the third, reached through ``lint``.
+_LOOKUPS = ("inspect", "experiment-types")
 
 
 def _classify(path) -> str:
@@ -162,6 +177,10 @@ def main() -> None:
             return
         print(__version__)
         return
+
+    if cmd in _LOOKUPS:
+        from pyflic.base.lookups import main as lookup_main
+        raise SystemExit(lookup_main(cmd, rest))
 
     if cmd == "config":
         from pyflic.base.config_editor import launch
