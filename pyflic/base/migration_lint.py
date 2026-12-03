@@ -32,10 +32,23 @@ class MigrationIssue:
         return f"{where}{self.severity}: {self.message}\n    fix: {self.fix}"
 
 
+## The schema linter reports a block of the wrong shape (``global: must be a
+## mapping``).  These checks read what they can of such a file and go on, so
+## that ``pyflic lint`` gives every finding instead of stopping on one.
+def _mapping(value) -> dict:
+    """*value* if it is a mapping, else an empty one."""
+    return value if isinstance(value, dict) else {}
+
+
+def _items(value) -> list:
+    """*value* if it is a list, else an empty one."""
+    return value if isinstance(value, list) else []
+
+
 def _load(path: Path) -> dict:
     try:
         with open(path, encoding="utf-8") as handle:
-            return yaml.safe_load(handle) or {}
+            return _mapping(yaml.safe_load(handle))
     except Exception:  # noqa: BLE001
         return {}
 
@@ -49,7 +62,7 @@ def check_config(config_path: Path, *, in_project: bool = False
     issues: list[MigrationIssue] = []
     rel = str(config_path)
     cfg = _load(config_path)
-    global_cfg = cfg.get("global") or {}
+    global_cfg = _mapping(cfg.get("global"))
 
     # ---- experiment_type that is now a Chamber Layout (ADR-0007) --------
     raw_type = str(global_cfg.get("experiment_type") or "").strip()
@@ -81,29 +94,36 @@ def check_config(config_path: Path, *, in_project: bool = False
                 "value (ADR-0007)", rel))
 
     # ---- chamber_size on an untyped config -----------------------------
-    params = global_cfg.get("params") or global_cfg.get("parameters") or {}
+    params = _mapping(global_cfg.get("params") or global_cfg.get("parameters"))
     if exp_type.layout_free and params.get("chamber_size") is not None:
-        layout = ("single_well" if int(params["chamber_size"]) == 1
-                  else "two_well")
+        try:
+            layouts = ["single_well" if int(params["chamber_size"]) == 1
+                       else "two_well"]
+        except (TypeError, ValueError):
+            layouts = ["single_well", "two_well"]
         issues.append(MigrationIssue(
             "warning",
             "params.chamber_size is derived from the chamber layout now",
-            f"replace it with 'chamber_layout: {layout}' under global:", rel))
+            "replace it with "
+            + " or ".join(f"'chamber_layout: {layout}'" for layout in layouts)
+            + " under global:", rel))
 
     # ---- per-DFM analysis overrides inside a Project (ADR-0005) ---------
     if in_project:
-        if global_cfg:
+        if cfg.get("global"):
             issues.append(MigrationIssue(
                 "warning",
                 "this member states its own global: block",
                 "delete it and inherit the project design, or make sure every "
                 "key matches the design exactly — a mismatch is a load error",
                 rel))
-        for node in (cfg.get("dfms") or []):
+        for node in _items(cfg.get("dfms")):
             if not isinstance(node, dict):
                 continue
-            over = node.get("params") or node.get("parameters") or {}
-            illegal = sorted(set(_normalize_param_overrides(over))
+            over = _mapping(node.get("params") or node.get("parameters"))
+            ## The keys alone: a value the loader would refuse is the schema
+            ## linter's to report.
+            illegal = sorted(set(_normalize_param_overrides(dict.fromkeys(over)))
                              - PHYSICAL_DFM_KEYS)
             if illegal:
                 issues.append(MigrationIssue(
@@ -113,10 +133,10 @@ def check_config(config_path: Path, *, in_project: bool = False
                     f"{sorted(PHYSICAL_DFM_KEYS)} may vary per DFM", rel))
 
     # ---- Script windows retired by Slices (ADR-0020) -------------------
-    issues += script_window_issues(cfg.get("scripts") or [], rel)
+    issues += script_window_issues(_items(cfg.get("scripts")), rel)
 
     # ---- Experiment Scripts named 'batch' (ADR-0006) -------------------
-    for script in (cfg.get("scripts") or []):
+    for script in _items(cfg.get("scripts")):
         if isinstance(script, dict) and \
                 str(script.get("name", "")).strip().lower() == "batch":
             issues.append(MigrationIssue(
@@ -159,7 +179,7 @@ def script_window_issues(scripts, rel: str | None = None) -> list[MigrationIssue
         windows: list[tuple[float, float]] = []
         if (w := _window(script)) is not None:
             windows.append(w)
-        for step in (script.get("steps") or []):
+        for step in _items(script.get("steps")):
             if isinstance(step, dict) and (w := _window(step)) is not None \
                     and w not in windows:
                 windows.append(w)
@@ -255,7 +275,7 @@ def check_tree(root: Path) -> list[MigrationIssue]:
 
     if is_project_dir(root):
         meta = _load(root / "project.yaml")
-        if not (meta.get("design") or {}).get("global"):
+        if not _mapping(meta.get("design")).get("global"):
             issues.append(MigrationIssue(
                 "warning",
                 "project.yaml has no design.global section, so members are "
@@ -263,7 +283,7 @@ def check_tree(root: Path) -> list[MigrationIssue]:
                 "add a design: global: block naming the shared settings "
                 "(ADR-0005)", str(root)))
         ## The central Experiment Scripts the Members share.
-        issues += script_window_issues(meta.get("experiment_scripts") or [],
+        issues += script_window_issues(_items(meta.get("experiment_scripts")),
                                        str(root / "project.yaml"))
         for entry in sorted(root.iterdir()):
             if entry.is_dir() and is_experiment_dir(entry):

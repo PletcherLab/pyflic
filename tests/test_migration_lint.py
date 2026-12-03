@@ -4,6 +4,7 @@ from __future__ import annotations
 
 from pathlib import Path
 
+import pytest
 import yaml
 
 from pyflic.base.migration_lint import check_directory, check_tree
@@ -132,3 +133,49 @@ def test_check_tree_descends_a_batch(tmp_path: Path):
                                           encoding="utf-8")
     _experiment(project / "rep1", {"dfms": []})
     assert check_tree(batch)          # found the project below
+
+
+# A config the schema linter already calls wrong (``global: must be a
+# mapping``) does not stop the migration checks: they read what they can and
+# report the rest, so ``pyflic lint`` gives every finding, not a traceback.
+WRONG_SHAPES = {
+    "global: a list": {"global": [{"experiment_type": "Hedonic"}], "dfms": []},
+    "global: a word": {"global": "two_well", "dfms": []},
+    "the whole file a list": [{"global": {}}],
+    "params: a list": {"global": {"params": [1, 2]}, "dfms": []},
+    "chamber_size: a word": {"global": {"params": {"chamber_size": "two"}}, "dfms": []},
+    "dfms: a word": {"global": {}, "dfms": "all"},
+    "scripts: a mapping": {"global": {}, "dfms": [], "scripts": {"name": "batch"}},
+    "a script's steps: a word": {"global": {}, "dfms": [],
+                                 "scripts": [{"name": "s", "steps": "all"}]},
+}
+
+
+@pytest.mark.parametrize("config", WRONG_SHAPES.values(), ids=list(WRONG_SHAPES))
+def test_a_config_of_the_wrong_shape_does_not_stop_the_checks(tmp_path: Path, config):
+    root = _experiment(tmp_path / "exp", config)
+    (root / "old_results").mkdir()
+    issues = check_tree(root)
+    assert "old_results/ is an orphaned output directory" in _messages(issues)
+
+
+@pytest.mark.parametrize("member", [
+    {"global": [1], "dfms": [{"id": 1, "params": [1]}]},
+    {"dfms": [{"id": 1, "params": "fast"}]},
+], ids=["global: a list", "a DFM's params: a word"])
+@pytest.mark.parametrize("project", [
+    {"name": "p", "design": [1]},
+    {"name": "p", "design": {"global": [1]}},
+    {"name": "p", "experiment_scripts": {"name": "s"}},
+    ["p"],
+], ids=["design: a list", "design.global: a list", "experiment_scripts: a mapping",
+        "the whole file a list"])
+def test_a_project_of_the_wrong_shape_does_not_stop_the_checks(tmp_path: Path, project,
+                                                                member):
+    root = tmp_path / "proj"
+    root.mkdir()
+    (root / "project.yaml").write_text(yaml.safe_dump(project), encoding="utf-8")
+    _experiment(root / "rep1", member)
+    (root / "rep1" / "old_results").mkdir()
+    assert "old_results/ is an orphaned output directory" in _messages(check_tree(root))
+

@@ -310,10 +310,32 @@ def test_lint_json_exits_0_with_errors_and_the_text_still_exits_1(tmp_path):
     assert _run("lint", str(target)).returncode == 1
 
 
-def test_lint_json_answers_where_the_migration_checks_stop(tmp_path, capsys):
-    """A ``global:`` that is a list stops the migration checks with a traceback
-    (``migration_lint.check_config``), and the text with them.  The answer
-    keeps the linter's findings and says the checks stopped."""
+def test_lint_json_on_a_list_global_finishes_the_migration_checks(tmp_path, capsys):
+    """A ``global:`` that is a list once stopped the migration checks
+    (``migration_lint.check_config``).  Now they read what they can: the
+    linter's error is said once, and the checks finish."""
+    target = tmp_path / "broken"
+    _write(target / "flic_config.yaml", "global: [not, a, mapping]\n")
+    (target / "old_results").mkdir()
+    answer = _ask(capsys, "lint", str(target))
+    messages = [i["message"] for c in answer["configs"] for i in c["issues"]]
+    assert "global: must be a mapping" in messages
+    migration = [m["message"] for m in answer["migration"]]
+    assert not [m for m in migration if "stopped" in m]
+    assert any(m.startswith("old_results/ is an orphaned output directory") for m in migration)
+    assert answer["ok"] is False
+    assert _run("lint", str(target)).returncode == 1       # the text finishes too
+
+
+def test_lint_json_answers_where_the_migration_checks_stop(tmp_path, capsys, monkeypatch):
+    """Should a migration check stop on a fault, the answer keeps the
+    linter's findings and says the checks stopped."""
+    from pyflic.base import migration_lint
+
+    def stops(_root):
+        raise AttributeError("'list' object has no attribute 'get'")
+
+    monkeypatch.setattr(migration_lint, "check_tree", stops)
     target = tmp_path / "broken"
     _write(target / "flic_config.yaml", "global: [not, a, mapping]\n")
     answer = _ask(capsys, "lint", str(target))

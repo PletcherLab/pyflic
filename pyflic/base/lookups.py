@@ -435,9 +435,9 @@ def lint_answer(target) -> dict:
         except OSError:
             raise
         except Exception as err:  # noqa: BLE001 - the findings above still stand
-            ## The text stops here with a traceback (a ``global:`` that is not
-            ## a mapping does it).  The answer keeps what was found and says
-            ## the migration checks did not finish.
+            ## Should a check stop on a fault, the text stops here with a
+            ## traceback.  The answer keeps what was found and says the
+            ## migration checks did not finish.
             found = [MigrationIssue(
                 "error",
                 f"the migration checks stopped on a fault in pyFLIC "
