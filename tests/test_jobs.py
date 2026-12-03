@@ -377,6 +377,38 @@ def test_starting_from_a_recording_with_fewer_dfms_keeps_the_others_chambers(tmp
     assert dfm3["chambers"] == {str(k): v for k, v in chambers.items()}     # JSON's keys
 
 
+NO_DATA_FOR_4 = ("DFM 4 is described, but the data holds no DFM 4 (it holds DFM 1, 2): "
+                 "QC and the analysis skip it.")
+NO_DATA_FIX = ("Put DFM 4's files in the data or, if it was not run, remove it in the "
+               "Experiment Editor.")
+
+
+def test_describe_set_warns_of_a_dfm_with_no_data_and_still_saves(tmp_path, capsys):
+    folder = _recording(tmp_path / "rec", ids=(1, 2))
+    description = _description_file(tmp_path, {**DESCRIPTION, "dfms": [
+        *DESCRIPTION["dfms"], {"id": 4, "chambers": {1: "a"}}]})
+    code, answer = _job(capsys, "describe set", str(folder), "--from", str(description))
+    assert code == 0 and answer["ok"]
+    said = [p for p in answer["problems"] if p["where"] == "dfms[2]"]
+    assert said == [{"level": "warning", "where": "dfms[2]", "message": NO_DATA_FOR_4,
+                     "fix": NO_DATA_FIX}]
+    code, answer = _job(capsys, "describe set", str(folder), "--from", str(description),
+                        "--commit", "--if-unchanged", answer["basis"])
+    assert code == 0 and answer["ok"] and answer["wrote"] == [str(folder / "flic_config.yaml")]
+    assert NO_DATA_FOR_4 in [p["message"] for p in answer["problems"]]
+    assert [d["id"] for d in describe.show(folder)["description"]["dfms"]] == [1, 2, 4]
+
+
+def test_no_dfm_is_said_to_have_no_data_before_the_data_is_there(tmp_path):
+    """A recording described before its files are in: the Editor says only
+    that no DFM files were found yet, and so does describe set."""
+    folder = tmp_path / "rec"
+    folder.mkdir()
+    answer = _dry(folder, DESCRIPTION)
+    assert answer["ok"]
+    assert not [p for p in answer["problems"] if "data holds" in p["message"]]
+
+
 def test_the_release_is_handed_on(tmp_path, capsys, monkeypatch):
     folder = _recording(tmp_path / "rec", ids=(1,))
     monkeypatch.setenv("LABHUB_RELEASE", "2026-12")
@@ -411,6 +443,16 @@ def test_show_says_what_is_missing_as_questions(tmp_path, capsys):
     assert missing["about.protocol.name"] == (
         f"Which protocol was run?  Program.txt says it ran {answer['program']['summary']!r}.")
     assert answer["saved_as_is"] is False                     # pi_direction is filled in
+
+
+def test_show_warns_of_a_dfm_with_no_data(tmp_path):
+    folder = _recording(tmp_path / "rec", ids=(1, 2), config={
+        "dfms": [{"id": 1}, {"id": 2}, {"id": 4, "chambers": {1: "a"}}]})
+    answer = describe.show(folder)
+    assert answer["dfms_in_data"] == [1, 2] and answer["dfms_described"] == [1, 2, 4]
+    assert [p for p in answer["problems"] if p["where"] == "dfms[2]"] == [
+        {"level": "warning", "where": "dfms[2]", "message": NO_DATA_FOR_4,
+         "fix": NO_DATA_FIX}]
 
 
 def test_show_names_the_filed_run_and_what_is_kept(tmp_path):

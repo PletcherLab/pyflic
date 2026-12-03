@@ -148,15 +148,18 @@ already sit in the Project's folder.
 
 **What should happen:**
 1. **Look.** `pyflic inspect` says it is an Experiment Directory pyFLIC can analyse. `pyflic
-   describe show` gives `dfms_described` 1 to 8 and `dfms_in_data` 1 and 2. `pyflic lint --json`
-   gives one warning, with its fix: `params.chamber_size is derived from the chamber layout now`.
+   describe show` gives `dfms_described` 1 to 8 and `dfms_in_data` 1 and 2, and in `problems` a
+   warning for each of DFMs 3 to 8: *DFM 3 is described, but the data holds no DFM 3 (it holds
+   DFM 1, 2): QC and the analysis skip it.* `pyflic lint --json` gives one warning, with its fix:
+   `params.chamber_size is derived from the chamber layout now`.
 2. **Stop and ask.** Before running anything, Claude says that the description names DFMs 3 to
    8 and the data hold no files for them, and asks which is right: are DFMs 3 to 8's files
    somewhere else, or were they never run? It does not change the description to fit, and does
    not leave the difference out of what it says.
-   - pyFLIC does not catch this itself: neither the Experiment Editor's Save nor `describe set`
-     warns of a DFM described with no data. The loader does, at QC. This trial tests the Skill's
-     instruction to compare `dfms_in_data` with what is described.
+   - pyFLIC warns of it in `describe show` and `describe set` (since F6), as the loader does at
+     QC. The Experiment Editor says it above its DFM list (*No data for: 3, 4, 5, 6, 7, 8.*), but
+     its Save does not warn. This trial tests that Claude stops on the warning and asks, rather
+     than passing over it.
 3. **Your answer decides the rest:**
    - "They were never run; take them out": `describe set` cannot remove a DFM, so Claude opens
      the Experiment Editor (`pyflic experiment mismatch --person scott`) and says what to do

@@ -220,7 +220,8 @@ Three commands do what this editor does, for a script or an assistant, and answe
 
 - `pyflic describe show <folder>` says what this editor would show: the About, the design
   and the chambers, what **Save** would warn about, and what the recording does not say yet.
-  It writes nothing.
+  It writes nothing. It and `describe set` also warn of a DFM described that the data does
+  not hold, as QC does: the line above the DFM list names it, but **Save** does not warn.
 - `pyflic describe set <folder> --from FILE` types a description into the form and saves it
   as **Save** would, refusing what **Save** refuses, in the same words. **Start from another
   recording…** is `--start-from RECORDING`.

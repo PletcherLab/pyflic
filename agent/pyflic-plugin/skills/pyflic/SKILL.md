@@ -140,9 +140,10 @@ know" is an answer: leave the field empty and say it is still missing.
 
 If what the person says does not fit the files, say so and ask which is
 right. Do not change either to make them agree. For example: they describe
-DFMs the data does not hold, or the data holds DFMs they do not describe
-(`dfms_in_data` against what they said); Program.txt names another
-protocol; they say one sex while a factor is Sex.
+a DFM the data does not hold (a warning in `problems` says so), or the
+data holds DFMs they do not describe (`dfms_in_data`, and a question in
+`missing`); Program.txt names another protocol; they say one sex while a
+factor is Sex.
 
 ## 3. Show, then write
 

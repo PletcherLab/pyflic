@@ -173,7 +173,8 @@ What it refuses, with the Editor's message: a chamber whose levels are not
 the design's, a DFM listed twice, what the Experiment Type requires, a key
 the Editor has no field for, and a Project member whose flic_member.yaml
 names a config in another folder.  It passes on the Editor's warnings, such
-as one sex beside a Sex factor.
+as one sex beside a Sex factor, and warns of a DFM described that the data
+does not hold, which QC and the analysis skip.
 
   --from FILE | -           the description; - reads it from stdin
   --start-from RECORDING    first do what Start from another recording...
