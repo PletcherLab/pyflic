@@ -38,3 +38,9 @@ ask = ["pyflic", "lint", "{folder}", "--json"]
 ask = ["pyflic", "experiment-types", "{folder}"]
 # The folder is optional to the command: without one it lists the shipped and
 # the lab library's types; with one, also the copy kept beside its data.
+
+[lookups.describe-show]
+ask = ["pyflic", "describe", "show", "{folder}"]
+# A recording's description as the Experiment Editor shows it, what its Save
+# would warn about, and what is still missing.  The Jobs `describe set` and
+# `move-into-data` join this manifest when it moves to format 2.

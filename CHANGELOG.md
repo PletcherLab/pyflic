@@ -4,6 +4,102 @@
 
 ### New features
 
+- **pyFLIC describes a recording, and files it, without a window: `describe show`, `describe set` and `move-into-data`** (2026-12-03; `pyflic/base/description.py`, `pyflic/base/describe.py`, `pyflic/base/jobs.py`, `pyflic/base/lookups.py`, `pyflic/base/recording_folder.py`, `pyflic/__main__.py`, `labapp.toml`, help topics *Install* and *Experiment Editor*). This is F2 of the Chat pilot (`docs/agent_pilot/F0.md`). A script, the Lab Hub or Claude can now read a recording's description and write one as the Experiment Editor would, and move a loose recording into `data/`, without opening a window.
+  - **`pyflic describe show <folder>` is a Lookup**, with F1's rules: one JSON answer, nothing written, no Qt.
+    - The description as the Experiment Editor shows it, in `flic_config.yaml`'s own keys, as its Save writes them: `about:`, the design in `global:`, and `dfms:` with each DFM's chambers, Chamber Groups and PI Direction.
+    - `problems`: every problem the Editor's Save would list, each with `level`, `where` (a key path such as `dfms[1].chambers.4`), the Editor's own `message`, and a `fix`. A problem that makes the analysis wrong is an `error`: a chamber whose levels are not the design's, a chamber with no level for a factor, a Chamber Group whose chambers differ, a DFM listed twice, or what the Experiment Type requires. What the About tab warns about, such as one sex beside a Sex factor, is a `warning`.
+    - `missing`: what the recording does not say yet, each as a question.
+    - `defaults`: the values the Editor fills in that no one stated (the organism's default, and the person as Experimenter).
+    - Also the Experiment Type with its Chamber Layout, wells and factors; the DFMs in the data and those described; what `Program.txt` says was run; the keys kept as read; and whether Save would leave the file byte for byte as it is.
+    - A folder with no config yet is described as the Editor would start it. A Project member's design is its Project's.
+  - **`pyflic describe set <folder> --from FILE | -` is a Job**: it writes a description into `flic_config.yaml` as the Editor's **File → Save** would.
+    - The description is YAML or JSON in `flic_config.yaml`'s own keys. What it states replaces what the recording says, what it leaves out stays, and `null` or `""` clears a field. A DFM it lists is changed, or added in number order as **Add DFM** adds one. A DFM it leaves out stays. A Progressive Ratio DFM not yet in the file, listed without `paired_chambers` or `chamber_groups`, takes `Program.txt`'s groups.
+    - It types the description into a model of the Editor's form, and then saves as the Editor does. So it keeps every key it does not edit, and never writes `about.run` or a level's term, label or role. Like the Editor, it:
+      - cleans a chamber's text;
+      - clamps a parameter to its box;
+      - gives a two-well DFM with no side the experiment's;
+      - fills an empty Organism with the default, and an empty Experimenter with the person (`--person`, then `LABHUB_PERSON`);
+      - writes or removes the lab type's copy, `experiment_type.yaml`.
+
+      A value the Editor would write otherwise ("is written …"), or has no place for, is a warning.
+    - **It refuses what makes the analysis wrong**, with the Editor's message: the errors above. It also refuses a key the Editor has no field for, unless it equals the file's value; a member's design that is not the Project's; a Project's own folder; and a member whose `flic_member.yaml` names a config in another folder. It passes on the Editor's warnings without stopping. Saving over an error is done in the Editor, which asks *Save anyway?* (Scott's decision, 2026-12-02).
+    - **`--start-from RECORDING`** does first what **Start from another recording…** does, with the same refusals. `replaced` lists what the Editor's one question would have listed, such as *Experimenter: scott → ada*.
+    - It writes the config whole or not at all: a temporary file beside it, then a rename. The temporary file is made only on `--commit`. A file that changed while it was reading is refused.
+    - `result` gives the description as written, the defaults, the key paths changed, the diff and the keys kept.
+  - **`pyflic move-into-data <folder> [--new-folder NAME]` is a Job**: it does what the Editor's **Move them into data** and **Into a new folder…** do, with the same plan (`recording_folder.plan`) and the same refusals. `result` lists what goes into `data/` and `extra_files/`, what stays and why, and after a commit what the Editor would say.
+  - **Every Job keeps the Standard's "A Job's answer"**, and `tests/test_jobs.py` holds it:
+    - one JSON object on stdout, in ASCII, with absolute paths and the keys in the Standard's order;
+    - exit 0 when `ok`, 1 when not, and 2 for a command typed wrongly, with a sentence on the last line of stderr;
+    - **a dry run unless `--commit`.** A dry run writes nothing, not even a temporary file, and gives the same answer on a folder pyFLIC cannot change, but for `cannot_write`;
+    - **`basis`**: the dry run's fingerprint of what it read. `--commit --if-unchanged BASIS` writes nothing if any of it has changed since. For `describe set` that is the config, the type's copy, `project.yaml` and `flic_member.yaml`, the config started from, and the DFMs in the data. For `move-into-data` it is the folder's listing.
+    - no Qt imported, no display needed, and no per-sample signal printed.
+  - **The Editor's rules are in a module without Qt.** `pyflic/base/description.py` holds them: the helpers that were in `config_editor.py` and `experiment_editor.py`, moved unchanged and still importable from both, and a model of the Editor's form (`Form`, `ChamberMap`). `tests/test_description_editor.py` holds the model to the Editor, case by case. For each config, description and start, it checks that the model and the real window give the same problems, the same file and the same questions.
+  - **`recording_folder.plan`** gains `check_access=False`, so a dry run plans the same moves on a folder it cannot change. **`access_problem`** gives the reason, with the same words as before. Called as before, `plan` is unchanged.
+  - **`labapp.toml` publishes `describe show`** as `[lookups.describe-show]`, still at format 1 and with only `{folder}`. The two Jobs stay out of the manifest until it moves to format 2.
+  - **For the Lab Hub:**
+    - These are the two Jobs' entries for format 2, as their `--help` describes them. They are not in `labapp.toml` yet, since a format-1 Lab Hub would refuse the manifest:
+
+      ```toml
+      [jobs.describe-set]
+      run    = ["pyflic", "describe", "set", "{folder}", "--from=-",
+                "--start-from={start_from}", "--if-unchanged={if_unchanged}",
+                "--person={person}"]
+      stdin  = "description"
+      commit = "--commit"
+      help   = "Write a recording's description into its flic_config.yaml as the Experiment Editor's Save would. It refuses what would make the analysis wrong, with the Editor's message, and passes on the Editor's warnings. Run `describe show` first: it gives the description to start from, and the problems and the questions."
+
+      [jobs.describe-set.values.description]
+      kind     = "text"
+      required = true
+      help     = "The description, as YAML or JSON in flic_config.yaml's own keys: about:, the design in global:, dfms:. What it states replaces, what it leaves out stays, null or \"\" clears; {} types nothing. `pyflic describe set --help` lists the keys."
+
+      [jobs.describe-set.values.start_from]
+      kind   = "folder"
+      writes = false
+      help   = "Another recording, to start from as Start from another recording… does, before the description is typed."
+
+      [jobs.describe-set.values.if_unchanged]
+      kind = "text"
+      help = "With --commit: the basis the dry run gave. Nothing is written if a file it read has changed since."
+
+      [jobs.move-into-data]
+      run    = ["pyflic", "move-into-data", "{folder}", "--new-folder={new_folder}",
+                "--if-unchanged={if_unchanged}", "--person={person}"]
+      commit = "--commit"
+      help   = "Move a recording's loose files into data/, as the Experiment Editor's Move them into data does, so that pyFLIC and LabData read it. Nothing is copied, overwritten or deleted, but an old folder left empty."
+
+      [jobs.move-into-data.values.new_folder]
+      kind = "name"
+      help = "Move the recording into a new folder of this name beside this one, as Into a new folder… does."
+
+      [jobs.move-into-data.values.if_unchanged]
+      kind = "text"
+      help = "With --commit: the basis the dry run gave. Nothing moves if the folder has changed since."
+      ```
+
+    - `--if-unchanged` without `--commit` is a command typed wrongly (exit 2), since a dry run has no basis to compare.
+    - A new folder is made beside `{folder}`, so the Lab Hub's store check on `{folder}` covers it.
+    - **`flic_member.yaml`** (Scott's decision, 2026-12-02, for F3): pyFLIC may write it, with the same keys and meaning as now, and with absolute paths. For now LabData refuses a submitted Project whose member's recording lies outside the Project's folder. So F3's `project init` is for a Project to be submitted, and `project create` is for runs already filed.
+    - The integration guide, `docs/LAB_HUB_INTEGRATION.md`, is the Lab Hub's to rewrite, now with the `describe-show` Lookup.
+  - **Not changed:**
+    - no window, no existing Lookup, command, option or label;
+    - the keys and meaning of `flic_config.yaml`, `about:`, `flic_member.yaml` and `project.yaml`;
+    - `pyflic/base/about.py` and `handover.py`;
+    - no dependency added.
+  - **Not fixed:** the stop in `migration_lint.check_config` on a `global:` that is a list (F1). Neither `describe` command runs that check. `describe show` reports such a config as the Editor reads it, with no traceback.
+  - **A bug found in the Experiment Editor, not fixed:** **Start from another recording…** loads the other recording's factors row by row. A DFM that recording does not map loses the columns of the factors it does not share, so a chamber that was complete becomes *no level for …*. `describe set --start-from` does the same, and then refuses with that error, as the Editor's Save would warn.
+  - **To unify** (each written afresh beside the Editor's own, and held to it by a test):
+    - `description.PARAM_RANGES` and the ranges in `config_editor._make_param_widget`;
+    - `ChamberMap` and `DFMWidget`;
+    - `Form` and the Experiment Editor's load, collect and Start from;
+    - `describe._type_copy` and the Editor's `_write_type_copy`;
+    - `Form.program` and the Editor's `_program_path` and `_refresh_started`.
+
+    The refusals of a member whose config lies elsewhere and of a Project's folder are the Job's own words: the Editor has no such message. When a description switches to a smaller Chamber Layout, the Editor asks *Switch anyway?*; the Job switches and gives the Editor's list as a warning, leaving out the DFMs the description maps afresh.
+  - Tests:
+    - `tests/test_description_editor.py`: the model against the Editor;
+    - `tests/test_describe.py`: the Job against the Editor, including the round trips and the acceptance cases;
+    - `tests/test_jobs.py`: the answer, the commands and their rules.
 - **pyFLIC answers three questions in JSON without a window: `inspect`, `lint --json` and `experiment-types`** (2026-12-02; `pyflic/base/lookups.py`, `pyflic/__main__.py`, `pyflic/base/yaml_lint.py`, `labapp.toml`, help topic *Install*). This is F1 of the Chat pilot the Lab Hub asked for (`docs/agent_pilot/F0.md`). A script, the Lab Hub or Claude can now ask what pyFLIC's windows would show without opening one. Each command is a Lookup:
   - stdout holds one JSON answer and nothing else, in ASCII, with every path absolute;
   - it writes nothing (no cache, no temporary file, no lock), so it answers the same on a folder that cannot be written;

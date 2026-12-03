@@ -345,9 +345,14 @@ def name_problem(folder, name: str) -> str:
     return ""
 
 
-def plan(folder, new_name: str | None = None) -> Plan:
+def plan(folder, new_name: str | None = None, *, check_access: bool = True) -> Plan:
     """What filing *folder* would do: into its own ``data/``, or with
-    *new_name* into the ``data/`` of a new folder of that name beside it."""
+    *new_name* into the ``data/`` of a new folder of that name beside it.
+
+    Without *check_access* the plan is what filing would do were pyFLIC
+    allowed to change the folders, so that a dry run on a folder it cannot
+    change shows the same moves (``pyflic move-into-data``,
+    :func:`access_problem`)."""
     folder = os.path.abspath(str(folder))
     parent = os.path.dirname(folder)
     target = folder if new_name is None else os.path.join(parent, new_name)
@@ -359,10 +364,8 @@ def plan(folder, new_name: str | None = None) -> Plan:
         if not problem and os.stat(folder).st_dev != os.stat(parent).st_dev:
             problem = (f"{folder} is the top of a drive, so a folder beside it "
                        "would be on another drive")
-        if not problem and not os.access(parent, os.W_OK):
-            problem = f"pyFLIC cannot make a folder in {parent}"
-    if not problem and new_name is None and not os.access(folder, os.W_OK):
-        problem = f"pyFLIC cannot change {folder}"
+    if not problem and check_access:
+        problem = access_problem(folder, new_name)
     if problem:
         result.refused = problem
         return result
@@ -409,6 +412,19 @@ def plan(folder, new_name: str | None = None) -> Plan:
     ## The DFM files first, then what PyMCU writes beside them, as it lists them.
     result.moves.sort(key=lambda move: (_ORDER.index(move.kind), _companion_rank(move.name)))
     return result
+
+
+def access_problem(folder, new_name: str | None = None) -> str:
+    """Why pyFLIC may not make the moves filing *folder* takes, or ``""``:
+    it must be able to change *folder* (and, with *new_name*, to make a
+    folder in its parent)."""
+    folder = os.path.abspath(str(folder))
+    parent = os.path.dirname(folder)
+    if new_name is not None and not os.access(parent, os.W_OK):
+        return f"pyFLIC cannot make a folder in {parent}"
+    if new_name is None and not os.access(folder, os.W_OK):
+        return f"pyFLIC cannot change {folder}"
+    return ""
 
 
 def _companion_rank(name: str) -> int:

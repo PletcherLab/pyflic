@@ -99,44 +99,49 @@ from PyQt6.QtWidgets import (
 
 from . import about as about_mod
 from ..handover import take_person, titled
-from .config_editor import (
+from .config_editor import DFMWidget, _WestTabBar
+from .description import (  # noqa: F401 - each still importable from here
+    _ABOUT_LABELS,
+    _DESIGN_KEYS,
+    _DFM_KEYS,
     _LAYOUT_LABELS,
-    DFMWidget,
+    CONFIG_NAME,
+    DEFAULT_ORGANISM,
+    MIXED_SEX,
+    SEX_OPTIONS,
+    _about_taken,
+    _chamber_text,
+    _declared,
+    _dfms_over,
+    _factors_text,
+    _folder_config,
     _layout_chamber_size,
+    _member_problem,
     _normalise_layout,
+    _parse_config,
+    _protocol_text,
     _same_path,
-    _WestTabBar,
+    _short,
+    _stated_side,
+    _states,
+    _states_design,
+    dfm_nodes,
 )
+from .description import read_sex as _read_sex
 from .filing_offer import FilingNotice, ask_new_folder_name
 from .gui_env import sanitize_input_method_environment
 from .ui import ActionButton, Card, Category, TopBar, apply_app_identity, apply_theme
 from .ui import settings as ui_settings
 from .ui.widgets import NoWheelComboBox
 
-CONFIG_NAME = "flic_config.yaml"
 WINDOW_TITLE = "FLIC Experiment Editor"
-#: What the Organism box holds when a recording names none: nearly every study in
-#: the lab (2026-11-22).  A value, which Save writes, not a hint; a person who
-#: empties the box states no organism.
-DEFAULT_ORGANISM = "Drosophila melanogaster"
 
-#: A recording's sex is one word: the sex every fly is, or ``mixed`` when it
-#: holds more than one (labdata's ``biology.sex``; pySurvAnalysis and pyEggs
-#: do the same).  ``mixed`` is added here to the shared module's choices
-#: (``about.SEX_CHOICES``), which stays as it is.
-MIXED_SEX = "mixed"
-SEX_OPTIONS: tuple[str, ...] = (*about_mod.SEX_CHOICES, MIXED_SEX)
 SEX_TOOLTIPS = {
     "female": "Every fly in the recording is female.",
     "male": "Every fly in the recording is male.",
     MIXED_SEX: "More than one sex in this recording. Saved as the word 'mixed'. "
     "A Sex factor makes it mixed.",
 }
-#: The ``global:`` keys this editor writes; every other one is kept as read.
-_DESIGN_KEYS = ("experiment_type", "chamber_layout", "well_names",
-                "experimental_design_factors", "control_level")
-#: The keys of a ``dfms:`` entry this editor has a field for.
-_DFM_KEYS = ("id", "chambers", "paired_chambers", "chamber_groups")
 #: What a person may answer when the file changed on disk since it was read.
 RELOAD, OVERWRITE, CANCEL = "reload", "overwrite", "cancel"
 
@@ -147,193 +152,9 @@ def _text(widget) -> str:
     return widget.text().strip()
 
 
-def _parse_config(data: bytes) -> dict | None:
-    """*data* as a config, or ``None`` when it does not read as one."""
-    try:
-        raw = yaml.safe_load(data.decode("utf-8"))
-    except (UnicodeDecodeError, yaml.YAMLError):
-        return None
-    if raw is None:
-        return {}
-    return raw if isinstance(raw, dict) else None
-
-
-def _dfms_over(dfms: list[dict], on_disk: dict) -> list[dict]:
-    """*dfms*, as the tabs give them, with every key this editor has no field
-    for (a DFM's overrides, its optogenetics, a note) taken from *on_disk*'s
-    entry for that DFM, when it has one."""
-    theirs = {node["id"]: node for node in dfm_nodes(on_disk)}
-    out: list[dict] = []
-    for node in dfms:
-        other = theirs.get(node.get("id"))
-        if other is None:
-            out.append(node)
-            continue
-        kept = {k: v for k, v in other.items() if k not in (*_DFM_KEYS, "Chambers")}
-        out.append({"id": node["id"], **kept,
-                    **{k: v for k, v in node.items() if k in _DFM_KEYS[1:]}})
-    return out
-
-
-def dfm_nodes(config: Any) -> list[dict]:
-    """The ``dfms:`` entries of *config*, one mapping per DFM, each with its
-    ``id``.  The section is a list of entries or a mapping keyed by DFM id, as
-    the loader reads it; an entry with no integer id is left out."""
-    section = config.get("dfms", config.get("DFMs")) if isinstance(config, dict) else None
-    if isinstance(section, dict):
-        ## Keyed by id: the key is the id unless the entry states its own.
-        entries = [{"id": key, **(node if isinstance(node, dict) else {})}
-                   for key, node in section.items()]
-    else:
-        entries = [node for node in (section or []) if isinstance(node, dict)]
-    out: list[dict] = []
-    for node in entries:
-        try:
-            dfm_id = int(node.get("id", node.get("ID")))
-        except (TypeError, ValueError):
-            continue
-        out.append({**{k: v for k, v in node.items() if k != "ID"}, "id": dfm_id})
-    return out
-
-
 # ---------------------------------------------------------------------------
 # Starting from another recording (ADR-0027)
 # ---------------------------------------------------------------------------
-
-#: The About fields of one line or a paragraph, as the replace question names them.
-_ABOUT_LABELS = (("title", "Title"), ("purpose", "Purpose"),
-                 ("experimenter", "Experimenter"), ("series", "Series"),
-                 ("organism", "Organism"), ("age_at_start", "Age at start"),
-                 ("notes", "Notes"))
-
-
-def _states(value: Any) -> bool:
-    """Whether *value* says anything: not nothing, a blank or an empty
-    list or mapping."""
-    if value is None:
-        return False
-    if isinstance(value, str):
-        return bool(value.strip())
-    if isinstance(value, (list, tuple, dict)):
-        return bool(value)
-    return True
-
-
-def _stated_side(section: Any) -> str | None:
-    """The ``pi_direction`` that *section*, a DFM's entry or a ``global:``,
-    states in its ``params:`` (legacy ``pi_multiplier`` included), or
-    ``None``."""
-    from .yaml_config import _normalize_param_overrides
-
-    params = section.get("params", section.get("parameters")) \
-        if isinstance(section, dict) else None
-    if not isinstance(params, dict):
-        return None
-    try:
-        return _normalize_param_overrides(params).get("pi_direction")
-    except (TypeError, ValueError):
-        return None                            # not a side the loader takes
-
-
-def _folder_config(folder: Path) -> Path:
-    """The config a folder's experiment reads: its own ``flic_config.yaml``,
-    or, for a Project Member holding ``flic_member.yaml``, the recording's own
-    config that it names (ADR-0031), so that Save writes the one config the
-    recording has and never a second one beside the Member file.
-
-    A ``flic_member.yaml`` that names no config it can read gives the folder's
-    own ``flic_config.yaml``: never the Member file itself, which the lab's
-    catalogue wrote and which a Save would replace with a whole config
-    (:func:`_member_problem` says what is wrong with it)."""
-    from .layout import config_location
-
-    found = config_location(folder)
-    if found.problem:
-        return Path(folder) / CONFIG_NAME
-    return Path(found.path)
-
-
-def _member_problem(folder: Path) -> str:
-    """Why the Member *folder*'s ``flic_member.yaml`` names no config this
-    editor can open (ADR-0031), or ``""``: always ``""`` for a folder without
-    one."""
-    from .layout import config_location
-
-    return config_location(folder).problem
-
-
-def _states_design(design: dict) -> bool:
-    """Whether *design* (a ``global:``) states any key of the design, so
-    that taking it describes something rather than resetting the form."""
-    if any(_states(design.get(key)) for key in _DESIGN_KEYS):
-        return True
-    params = design.get("params", design.get("parameters"))
-    return isinstance(params, dict) and params.get("chamber_size") is not None
-
-
-def _declared(design: dict | None) -> dict[str, list[str]]:
-    """The factors *design* declares, as the factor table gives them."""
-    factors = (design or {}).get("experimental_design_factors")
-    if not isinstance(factors, dict):
-        return {}
-    return {str(name).strip(): about_mod.declared_levels(levels)
-            for name, levels in factors.items() if str(name).strip()}
-
-
-def _about_taken(mine: dict, earlier: dict, factors: dict | None) -> dict:
-    """The About *mine* with every field *earlier* states: its shared About
-    (``about.start_from``, limited to *factors* when given), and its title,
-    purpose, notes and any key pyflic does not know.  Never its ``run:``:
-    *mine*'s is kept exactly as read."""
-    merged = about_mod.start_from(mine, earlier, factors)
-    rest = {key: copy.deepcopy(value) for key, value in earlier.items()
-            if key not in about_mod.SHARED_KEYS and key != about_mod.RUN_KEY
-            and _states(value)}
-    merged = about_mod.clean_about({**merged, **rest})
-    if about_mod.RUN_KEY in mine:
-        ## The catalogue's, as read: cleaning the section must not reword it.
-        merged = {about_mod.RUN_KEY: mine[about_mod.RUN_KEY],
-                  **{k: v for k, v in merged.items() if k != about_mod.RUN_KEY}}
-    return merged
-
-
-def _short(text: str, limit: int = 60) -> str:
-    line = " ".join(str(text).split())
-    return line if len(line) <= limit else line[:limit - 1].rstrip() + "…"
-
-
-def _protocol_text(value: Any) -> str:
-    if isinstance(value, str):
-        return value.strip()
-    if not isinstance(value, dict):
-        return ""
-    return ", ".join(about_mod._text(value.get(field)) for field in about_mod.PROTOCOL_FIELDS
-                     if about_mod._text(value.get(field)))
-
-
-def _factors_text(factors: dict[str, list[str]]) -> str:
-    return "; ".join(f"{name} ({', '.join(levels)})" for name, levels in factors.items())
-
-
-def _chamber_text(chambers: Any) -> dict[int, str]:
-    """A ``chambers:`` value as ``{chamber: "level, level"}``, for comparing
-    two maps however each was written."""
-    if isinstance(chambers, list):
-        chambers = {item.get("index"): item.get("treatment", item.get("levels", ""))
-                    for item in chambers if isinstance(item, dict)}
-    if not isinstance(chambers, dict):
-        return {}
-    out: dict[int, str] = {}
-    for key, value in chambers.items():
-        try:
-            chamber = int(key)
-        except (TypeError, ValueError):
-            continue
-        parts = value if isinstance(value, (list, tuple)) else str(value).split(",")
-        text = ", ".join(str(part).strip() for part in parts if str(part).strip())
-        if text:
-            out[chamber] = text
-    return out
 
 
 # ---------------------------------------------------------------------------
@@ -1119,11 +940,7 @@ class ExperimentEditor(QMainWindow):
         """``(choice, other words)`` from a file's sex words: one known sex is that
         sex; ``mixed`` among them, or more than one sex, is ``mixed``. Words that
         are not sexes are returned to be kept."""
-        known = [w.lower() for w in words if w.lower() in SEX_OPTIONS]
-        others = [w for w in words if w.lower() not in SEX_OPTIONS]
-        if MIXED_SEX in known or len(set(known)) > 1:
-            return MIXED_SEX, others
-        return (known[0] if known else ""), others
+        return _read_sex(words)
 
     def _on_title_changed(self, text: str) -> None:
         n = len(text.strip())

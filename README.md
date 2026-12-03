@@ -174,6 +174,9 @@ pyflic batch my_study/
 | `pyflic lint <dir>` | Validate configs and report needed migrations; with `--json`, the same findings as JSON |
 | `pyflic inspect <dir>` | Say what a folder is, as JSON: its kind, its recording, its config and its files |
 | `pyflic experiment-types [dir]` | List the Experiment Types and Chamber Layouts a config can name, as JSON |
+| `pyflic describe show <dir>` | Say a recording's description as JSON: its About, design and chambers, what the Experiment Editor's Save would warn about, and what is missing |
+| `pyflic describe set <dir> --from FILE` | Write a description into `flic_config.yaml` as the Experiment Editor's Save would (a dry run unless `--commit`) |
+| `pyflic move-into-data <dir>` | Move a recording's loose files into `data/`, or with `--new-folder NAME` into a new folder (a dry run unless `--commit`) |
 | `pyflic report <dir>` | Write an experiment or project report |
 | `pyflic batch <dir>` | Run the designated Project Script in every Project |
 | `pyflic clear-cache <dir>` | Remove cached feeding summaries |
@@ -185,8 +188,10 @@ level flag.
 
 `pyflic --help` prints this list as text.
 
-`pyflic inspect`, `pyflic experiment-types` and `pyflic lint --json` are Lookups: each prints one
-JSON answer and writes nothing, so it works on a folder that cannot be written.
+`pyflic inspect`, `pyflic experiment-types`, `pyflic describe show` and `pyflic lint --json` are
+Lookups: each prints one JSON answer and writes nothing, so it works on a folder that cannot be
+written. `pyflic describe set` and `pyflic move-into-data` are Jobs: each is a dry run that writes
+nothing and says what it would do, in one JSON answer, until it is given `--commit`.
 `pyflic <command> --help` says what each answers.
 
 The Experiment Type Editor has an entry point of its own, `pyflic-types`, and opens from

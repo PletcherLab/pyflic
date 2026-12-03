@@ -29,6 +29,16 @@ Or dispatch to a subcommand::
     pyflic experiment-types [folder]
                                   -- the Experiment Types and Chamber Layouts
                                      a config can name, as JSON (a Lookup)
+    pyflic describe show <folder> -- a recording's description, as the
+                                     Experiment Editor shows it, as JSON (a
+                                     Lookup)
+    pyflic describe set <folder> [--from FILE | -] [--commit]
+                                  -- write a description into flic_config.yaml
+                                     as the Experiment Editor saves it (a Job:
+                                     a dry run unless --commit)
+    pyflic move-into-data <folder> [--new-folder NAME] [--commit]
+                                  -- move a recording's loose files into
+                                     data/ (a Job: a dry run unless --commit)
     pyflic clear-cache <dir>      -- remove <dir>/.pyflic_cache
     pyflic report <dir>           -- write a PDF report
     pyflic batch <dir> [script]   -- run the designated Project Script in
@@ -40,8 +50,9 @@ Commands taking a directory decide what to do from its marker file: a
 ``project.yaml`` means Project, a ``flic_config.yaml`` means Experiment
 Directory. No command needs a level flag.
 
-A Lookup prints one JSON answer and changes nothing on disk; ``pyflic
-<command> --help`` says what each one answers.
+A Lookup prints one JSON answer and changes nothing on disk; a Job prints
+one JSON answer saying what it would change, and changes it only with
+``--commit``.  ``pyflic <command> --help`` says what each one does.
 
 Use ``pyflic --help`` (or ``-h``) for this list; ``pyflic help`` opens the
 graphical help.
@@ -67,7 +78,8 @@ from pathlib import Path
 
 
 _COMMANDS = ("config", "experiment", "qc", "hub", "plots", "lint", "inspect",
-             "experiment-types", "clear-cache", "report", "batch", "version", "help")
+             "experiment-types", "describe", "move-into-data", "clear-cache", "report",
+             "batch", "version", "help")
 
 #: The Lookups that are commands of their own (``pyflic.base.lookups``).
 #: ``lint --json`` is the third, reached through ``lint``.
@@ -148,6 +160,25 @@ def _launch_help(topic: str | None) -> None:
     app.exec()
 
 
+def _describe(rest: list[str]) -> int:
+    """``pyflic describe show`` (a Lookup) and ``pyflic describe set`` (a Job)."""
+    from pyflic.base.jobs import HELP
+
+    if rest and rest[0] == "show":
+        from pyflic.base.lookups import main as lookup_main
+        return lookup_main("describe show", rest[1:])
+    if rest and rest[0] == "set":
+        from pyflic.base.jobs import main as job_main
+        return job_main("describe set", rest[1:])
+    if rest and rest[0] in ("-h", "--help"):
+        sys.stdout.write(HELP["describe"])
+        return 0
+    print(HELP["describe"].split("\n\n")[0], file=sys.stderr)
+    print("pyflic describe is followed by show or set.  Run `pyflic describe --help` to "
+          "see what each does.", file=sys.stderr)
+    return 2
+
+
 def main() -> None:
     argv = sys.argv[1:]
     if argv and argv[0] in ("-h", "--help"):
@@ -181,6 +212,13 @@ def main() -> None:
     if cmd in _LOOKUPS:
         from pyflic.base.lookups import main as lookup_main
         raise SystemExit(lookup_main(cmd, rest))
+
+    if cmd == "describe":
+        raise SystemExit(_describe(rest))
+
+    if cmd == "move-into-data":
+        from pyflic.base.jobs import main as job_main
+        raise SystemExit(job_main(cmd, rest))
 
     if cmd == "config":
         from pyflic.base.config_editor import launch

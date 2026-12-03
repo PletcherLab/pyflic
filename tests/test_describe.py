@@ -1,0 +1,606 @@
+"""``pyflic describe set`` and ``describe show`` against the Experiment Editor.
+
+The request's F2 acceptance, held here with the real Editor (headless):
+
+* a config written by ``describe set`` opens in the Editor with no problem
+  shown, and *File → Save* there leaves the file byte for byte the same;
+* a config saved by the Editor, read with ``describe show`` and written with
+  ``describe set`` to a fresh copy of the recording, is byte for byte the
+  same;
+* each refusal and each warning the Editor gives, the Job gives the same;
+* sex is female, male or mixed.
+
+The Job's own rules (dry runs, read-only folders, the command line, no Qt)
+are in ``tests/test_jobs.py``; the form itself is pinned to the Editor in
+``tests/test_description_editor.py``.
+"""
+
+from __future__ import annotations
+
+import json
+import os
+import shutil
+from pathlib import Path
+
+import pandas as pd
+import pytest
+import yaml
+
+pytest.importorskip("PyQt6")
+os.environ.setdefault("QT_QPA_PLATFORM", "offscreen")
+
+from PyQt6.QtWidgets import QApplication, QMessageBox  # noqa: E402
+
+from pyflic.base import describe  # noqa: E402
+from pyflic.base.experiment_editor import WINDOW_TITLE, ExperimentEditor  # noqa: E402
+
+PERSON = "ada"
+
+
+@pytest.fixture(scope="module")
+def app():
+    return QApplication.instance() or QApplication([])
+
+
+@pytest.fixture
+def said(monkeypatch) -> list[str]:
+    """What the Editor says or asks, every question answered Yes."""
+    out: list[str] = []
+
+    def record(*args, **_kwargs):
+        out.append(" ".join(str(a) for a in args if isinstance(a, str) and a != WINDOW_TITLE))
+        return QMessageBox.StandardButton.Yes
+
+    for name in ("question", "warning", "information", "critical"):
+        monkeypatch.setattr(QMessageBox, name, staticmethod(record))
+    return out
+
+
+def _write(path: Path, payload) -> Path:
+    path.parent.mkdir(parents=True, exist_ok=True)
+    text = payload if isinstance(payload, str) else yaml.safe_dump(payload, sort_keys=False)
+    path.write_text(text, encoding="utf-8")
+    return path
+
+
+def _dfm_csv(folder: Path, dfm_id: int, n: int = 20) -> None:
+    folder.mkdir(parents=True, exist_ok=True)
+    cols = {"Sample": list(range(1, n + 1)), "Seconds": [i / 5.0 for i in range(n)]}
+    for w in range(1, 13):
+        cols[f"W{w}"] = [0] * n
+    pd.DataFrame(cols).to_csv(folder / f"DFM{dfm_id}_0.csv", index=False)
+
+
+def _recording(folder: Path, ids=(1, 2), config=None) -> Path:
+    for dfm_id in ids:
+        _dfm_csv(folder / "data", dfm_id)
+    if config is not None:
+        _write(folder / "flic_config.yaml", config)
+    return folder
+
+
+def _set(folder: Path, description, *, commit: bool = False, json_text: bool = False,
+         **kwargs) -> dict:
+    text = json.dumps(description) if json_text else yaml.safe_dump(description,
+                                                                      sort_keys=False)
+    return describe.set_description(folder, text, person=PERSON, commit=commit, **kwargs)
+
+
+def _messages(answer: dict, level: str | None = None) -> list[str]:
+    return [p["message"] for p in answer["problems"] if level in (None, p["level"])]
+
+
+def _editor_keeps_it(path: Path, person: str = PERSON) -> None:
+    """The Experiment Editor opens *path* with no problem shown, and saving
+    there leaves it byte for byte as it is."""
+    before = path.read_bytes()
+    editor = ExperimentEditor(initial_path=path, person=person)
+    try:
+        assert editor.problems() == []
+        assert editor.write(path, confirm=False)
+    finally:
+        editor.close()
+    assert path.read_bytes() == before
+
+
+# ---------------------------------------------------------------------------
+# What describe set writes, the Editor keeps
+# ---------------------------------------------------------------------------
+
+ABOUT = {
+    "run": "R-20261121-scott-01",
+    "title": "Hedonic, replicate 1",
+    "purpose": "Whether silencing MBON10 changes hedonic feeding.",
+    "experimenter": "scott",
+    "series": "hedonic-2026",
+    "organism": "Drosophila melanogaster",
+    "sex": ["female"],
+    "age_at_start": "5-7 days",
+    "protocol": {"name": "FLIC hedonic", "version": "2", "link": "https://example.org/h",
+                 "x_doi": "kept"},
+    "notes": "Lid 3 was replaced.",
+    "factors": {"Genotype": {"kind": "genotype", "levels": {
+        "Exp": "R12C11-GAL4 > UAS-GtACR1",
+        "Ctrl": {"definition": "w1118 > UAS-GtACR1", "term": "GEN-0012",
+                 "label": "w1118 x UAS-GtACR1", "role": "reference", "x_other": "kept"}},
+        "x_factor": "kept"}},
+    "x_lab": {"a": 1},
+}
+
+FULL = {
+    "data_folder": "data",
+    "about": ABOUT,
+    "global": {
+        "experiment_type": "Hedonic",
+        "params": {"feeding_threshold": 22, "chamber_size": 2},
+        "transform_licks": False,
+        "well_names": {"A": "S5", "B": "S5Y5"},
+        "constants": {"min_untransformed_licks_cutoff": 15},
+        "slices": {"early": {"start": 0, "end": 60}},
+        "experimental_design_factors": {"Genotype": ["Ctrl", "Exp"]},
+    },
+    "dfms": [{"id": 1, "optogenetics": False, "params": {"pi_direction": "right",
+                                                         "feeding_minimum": 9},
+              "note": "lid cracked", "chambers": {1: "Ctrl", 2: "Exp"}},
+             {"id": 2, "chambers": {1: "Exp", 2: "Ctrl"}}],
+    "scripts": [{"name": "mine", "steps": [{"action": "load"}]}],
+}
+
+SIX = {1: "Ctrl", 2: "Ctrl", 3: "Exp", 4: "Exp", 5: "Exp", 6: "Exp"}
+
+DESCRIPTIONS = {
+    "factors and meanings": (None, {
+        "about": {"title": "Hedonic replicate 1", "sex": "female", "purpose": "Why.",
+                  "protocol": {"name": "FLIC hedonic", "version": 2},
+                  "factors": {"Genotype": {"kind": "genotype",
+                                           "levels": {"Ctrl": "w1118", "Exp": "GtACR1"}}}},
+        "global": {"experiment_type": "Hedonic", "well_names": {"A": "sucrose", "B": "yeast"},
+                   "experimental_design_factors": {"Genotype": ["Ctrl", "Exp"]}},
+        "dfms": [{"id": 1, "chambers": {1: "Ctrl", 2: "Exp", 3: "Ctrl"}},
+                 {"id": 2, "params": {"pi_direction": "right"}, "chambers": {"1": "Exp"}}]}),
+    "two factors, chambers as lists": (None, {
+        "global": {"experimental_design_factors": {"G": ["a", "b"], "D": "x, y"}},
+        "dfms": {1: {"chambers": {1: ["a", "x"], 2: "b, y"}}}}),
+    "treatments named directly": (None, {
+        "about": {"sex": "mixed"},
+        "dfms": [{"id": 2, "chambers": {1: "Ctrl food", 4: "high-salt"}}]}),
+    "progressive ratio": (None, {
+        "global": {"experiment_type": "ProgressiveRatio",
+                   "well_names": {"A": "Sucrose", "B": "Yeast"}},
+        "dfms": [{"id": 1, "paired_chambers": [1, 4, 5], "chambers": SIX},
+                 {"id": 2, "chamber_groups": "single", "chambers": SIX}]}),
+    "single well": (None, {
+        "global": {"chamber_layout": "single_well"},
+        "dfms": [{"id": 1, "chambers": {12: "T", 7: "U"}}, {"id": 3, "chambers": {1: "T"}}]}),
+    "a filed config, a few fields changed": (FULL, {
+        "about": {"title": "Hedonic, replicate 1 (redone)", "notes": None,
+                  "factors": {"Genotype": {"levels": {"Ctrl": "w1118 again"}}}},
+        "dfms": [{"id": 2, "chambers": {1: "Ctrl", 2: "Exp", 3: "Exp"}}]}),
+    "a filed config, nothing stated": (FULL, {}),
+    "a filed config, the whole of show's description": (FULL, "show"),
+}
+
+
+@pytest.mark.parametrize("name", list(DESCRIPTIONS))
+def test_what_describe_set_writes_the_editor_opens_clean_and_saves_unchanged(
+        app, tmp_path, said, name):
+    config, description = DESCRIPTIONS[name]
+    folder = _recording(tmp_path / "rec", config=config)
+    if description == "show":
+        description = describe.show(folder, PERSON)["description"]
+    answer = _set(folder, description, commit=True)
+    assert answer["ok"], answer["problems"]
+    assert not _messages(answer, "error")
+    path = folder / "flic_config.yaml"
+    assert path.is_file()
+    _editor_keeps_it(path)
+    ## Nothing beside it but what the Editor writes.
+    assert sorted(p.name for p in folder.iterdir()) == ["data", "flic_config.yaml"]
+
+
+def test_what_a_filed_config_keeps(app, tmp_path):
+    folder = _recording(tmp_path / "rec", config=FULL)
+    answer = _set(folder, DESCRIPTIONS["a filed config, a few fields changed"][1], commit=True)
+    assert answer["ok"]
+    saved = yaml.safe_load((folder / "flic_config.yaml").read_text(encoding="utf-8"))
+    about = saved["about"]
+    assert list(about)[0] == "run" and about["run"] == ABOUT["run"]
+    assert about["title"] == "Hedonic, replicate 1 (redone)" and "notes" not in about
+    assert about["x_lab"] == {"a": 1} and about["protocol"]["x_doi"] == "kept"
+    ctrl = about["factors"]["Genotype"]["levels"]["Ctrl"]
+    assert ctrl == {"definition": "w1118 again", "term": "GEN-0012",
+                    "label": "w1118 x UAS-GtACR1", "role": "reference", "x_other": "kept"}
+    assert saved["scripts"] == FULL["scripts"] and saved["data_folder"] == "data"
+    assert saved["global"]["constants"] == FULL["global"]["constants"]
+    assert "chamber_size" not in saved["global"]["params"]
+    assert saved["dfms"][0] == {"id": 1, "optogenetics": False,
+                                "params": {"feeding_minimum": 9, "pi_direction": "right"},
+                                "chambers": {1: "Ctrl", 2: "Exp"}, "note": "lid cracked"}
+    assert saved["dfms"][1]["chambers"] == {1: "Ctrl", 2: "Exp", 3: "Exp"}
+    assert "about.run" in answer["result"]["kept"]
+
+
+def test_a_member_is_described_and_keeps_its_projects_design(app, tmp_path, said):
+    root = tmp_path / "Proj"
+    design = {"experiment_type": "Hedonic", "params": {"feeding_threshold": 20},
+              "well_names": {"A": "S5", "B": "S5Y5"},
+              "experimental_design_factors": {"Genotype": ["Ctrl", "Exp"]}}
+    _write(root / "project.yaml", {"name": "Proj", "design": {"global": design}})
+    folder = _recording(root / "rep1")
+    description = {"about": {"title": "rep1", "factors": {"Genotype": {"kind": "genotype"}}},
+                   "global": {"experiment_type": "Hedonic"},
+                   "dfms": [{"id": 1, "chambers": {1: "Ctrl", 2: "Exp"}}]}
+    answer = _set(folder, description, commit=True)
+    assert answer["ok"], answer["problems"]
+    _editor_keeps_it(folder / "flic_config.yaml")
+    ## Its design is the Project's: another one is refused, in the Editor's words.
+    answer = _set(folder, {"global": {"well_names": {"A": "x", "B": "y"}}})
+    assert not answer["ok"]
+    assert _messages(answer, "error") == [
+        f"This recording is a member of the Project at {root / 'project.yaml'}.  Its design "
+        "is the Project's, shown here and edited there."]
+
+
+def test_a_lab_type_is_copied_beside_the_recording_as_the_editor_copies_it(
+        app, tmp_path, said, monkeypatch):
+    from pyflic.base.experiment_types import library
+    from pyflic.base.experiment_types.definition import parse_definition
+
+    monkeypatch.setenv(library.ENV_LIBRARY, str(tmp_path / "library"))
+    definition, problems = parse_definition(
+        {"name": "GenoPanel", "chamber_layout": "two_well", "required_wells": ["A", "B"],
+         "factors": ["Genotype"], "control": {"treatment": "Genotype"}})
+    assert problems == []
+    library.save_to_library(definition)
+    description = {"global": {"experiment_type": "GenoPanel",
+                              "well_names": {"A": "Sucrose", "B": "Yeast"},
+                              "experimental_design_factors": {"Genotype": ["w1118", "Gr5a"]},
+                              "control_level": "w1118"},
+                   "dfms": [{"id": 1, "chambers": {1: "w1118", 2: "Gr5a"}}]}
+    ## The Editor, given the same, writes the same two files.
+    mine = _recording(tmp_path / "by-editor", ids=(1,))
+    editor = ExperimentEditor(initial_path=mine, person=PERSON)
+    try:
+        editor.type_combo.setCurrentIndex(editor.type_combo.findData("GenoPanel"))
+        editor.well_a_edit.setText("Sucrose")
+        editor.well_b_edit.setText("Yeast")
+        editor.factor_table.add_row("Genotype", "", ["w1118", "Gr5a"])
+        editor.control_edit.setText("w1118")
+        table = editor._dfm_widgets[0]._chamber_table
+        table.item(0, 1).setText("w1118")
+        table.item(1, 1).setText("Gr5a")
+        assert editor.write(mine / "flic_config.yaml", confirm=False)
+    finally:
+        editor.close()
+
+    folder = _recording(tmp_path / "rec", ids=(1,))
+    dry = _set(folder, description)
+    copy = folder / "experiment_type.yaml"
+    assert dry["would_write"] == [str(folder / "flic_config.yaml"), str(copy)]
+    answer = _set(folder, description, commit=True)
+    assert answer["ok"] and answer["wrote"] == dry["would_write"]
+    for name in ("flic_config.yaml", "experiment_type.yaml"):
+        assert (folder / name).read_bytes() == (mine / name).read_bytes(), name
+    _editor_keeps_it(folder / "flic_config.yaml")
+
+    ## A shipped type takes the copy away, as the Editor's Save does.
+    answer = _set(folder, {"global": {"experiment_type": "Hedonic"}})
+    assert answer["would_remove"] == [str(copy)]
+    assert _set(folder, {"global": {"experiment_type": "Hedonic"}}, commit=True)["removed"] \
+        == [str(copy)]
+    assert not copy.exists()
+
+
+# ---------------------------------------------------------------------------
+# What the Editor saved, show reads and set writes again
+# ---------------------------------------------------------------------------
+
+SAVED = {
+    "described": {"about": {"title": "Replicate 2", "experimenter": "bo",
+                            "organism": "Drosophila simulans", "sex": ["male"],
+                            "protocol": {"name": "FLIC", "link": "https://x.org"},
+                            "factors": {"G": {"kind": "genotype",
+                                              "levels": {"a": "the a", "b": "the b"}}}},
+                  "global": {"chamber_layout": "two_well",
+                             "well_names": {"A": "sucrose"},
+                             "experimental_design_factors": {"G": ["a", "b"],
+                                                             "D": ["x", "y"]}},
+                  "dfms": [{"id": 1, "params": {"pi_direction": "right"},
+                            "chambers": {1: "a, x", 2: "b, y"}},
+                           {"id": 2, "chambers": {6: "a, y"}}]},
+    "progressive ratio": {"about": {"experimenter": "bo", "sex": "mixed"},
+                          "global": {"experiment_type": "ProgressiveRatio",
+                                     "well_names": {"A": "Sucrose", "B": "Yeast"}},
+                          "dfms": {1: {"paired_chambers": [2, 3, 6], "chambers": SIX},
+                                   2: {"chamber_groups": "single", "chambers": SIX},
+                                   3: {"chambers": {1: "Ctrl"}}}},
+    "single well": {"about": {"experimenter": "bo", "title": "One well"},
+                    "global": {"chamber_layout": "single_well",
+                               "params": {"chamber_size": 1}},
+                    "dfms": [{"id": 2, "chambers": {11: "T", 12: "U"}}]},
+}
+
+
+@pytest.mark.parametrize("name", list(SAVED))
+def test_a_config_the_editor_saved_is_written_again_by_show_and_set(app, tmp_path, said, name):
+    """To a fresh copy of the recording, with no config: every key of these
+    configs is one the Editor edits."""
+    config = SAVED[name]
+    ids = sorted(n["id"] if isinstance(n, dict) and "id" in n else n
+                 for n in (config["dfms"] if isinstance(config["dfms"], list)
+                           else config["dfms"]))
+    original = _recording(tmp_path / "original", ids=ids, config=config)
+    editor = ExperimentEditor(initial_path=original, person=PERSON)
+    try:
+        assert editor.write(original / "flic_config.yaml", confirm=False)
+    finally:
+        editor.close()
+    saved = (original / "flic_config.yaml").read_bytes()
+    shown = describe.show(original, PERSON)
+    assert shown["kept"] == [] and shown["saved_as_is"]
+
+    fresh = tmp_path / "fresh"
+    shutil.copytree(original / "data", fresh / "data")
+    answer = _set(fresh, shown["description"], commit=True, json_text=True)
+    assert answer["ok"], answer["problems"]
+    assert (fresh / "flic_config.yaml").read_bytes() == saved
+    assert not _messages(answer, "warning")
+
+
+def test_a_filed_config_the_editor_saved_is_written_again_over_its_old_self(
+        app, tmp_path, said):
+    """With what only the Editor keeps (run:, a level's term:, scripts, a DFM's
+    overrides), the fresh copy is the recording as it was before that save."""
+    original = _recording(tmp_path / "original", config=FULL)
+    fresh = tmp_path / "fresh"
+    shutil.copytree(original, fresh)
+    editor = ExperimentEditor(initial_path=original, person=PERSON)
+    try:
+        editor.title_edit.setText("A new title")
+        table = editor._dfm_widgets[1]._chamber_table
+        table.item(2, 1).setText("Exp")
+        assert editor.write(original / "flic_config.yaml", confirm=False)
+    finally:
+        editor.close()
+    description = describe.show(original, PERSON)["description"]
+    answer = _set(fresh, description, commit=True, json_text=True)
+    assert answer["ok"], answer["problems"]
+    assert (fresh / "flic_config.yaml").read_bytes() == \
+        (original / "flic_config.yaml").read_bytes()
+
+
+# ---------------------------------------------------------------------------
+# The Editor's refusals and warnings, word for word
+# ---------------------------------------------------------------------------
+
+TWO = {"global": {"experimental_design_factors": {"G": ["a", "b"], "D": ["x", "y"]}},
+       "dfms": [{"id": 1}]}
+
+#: Configs in a state the Editor's Save warns about: (config, levels of its problems).
+STATES = {
+    "a level that is not declared": ({**TWO, "dfms": [{"id": 1, "chambers": {1: "a, q"}}]},
+                                     ["error"]),
+    "a chamber short of a level": ({"global": TWO["global"],
+                                    "dfms": [{"id": 1, "chambers": {1: ", y", 2: "a, x"}}]},
+                                   ["error"]),
+    "a chamber group split": ({"global": {"experiment_type": "ProgressiveRatio",
+                                          "well_names": {"A": "S", "B": "Y"}},
+                               "dfms": [{"id": 1, "paired_chambers": [1, 3, 5],
+                                         "chambers": {1: "Ctrl", 2: "Exp"}}]}, ["error"]),
+    "a DFM twice": ({"dfms": [{"id": 1, "chambers": {1: "a"}}, {"id": 1}]}, ["error"]),
+    "the wells Hedonic requires": ({"global": {"experiment_type": "Hedonic",
+                                               "well_names": {"A": "S"}},
+                                    "dfms": [{"id": 1}]}, ["error"]),
+    "one sex beside a Sex factor": ({"about": {"sex": "female"},
+                                     "global": {"experimental_design_factors":
+                                                {"Sex": ["F", "M"]}}}, ["warning"]),
+    "a long title on two lines": ({"about": {"title": "x" * 70 + "\nmore"}},
+                                  ["warning", "warning"]),
+    "about.factors beyond the design": ({"about": {"factors": {
+        "G": {"kind": "strain", "levels": {"a": "the a", "q": "not declared"}},
+        "Gone": {"kind": "diet"}}},
+        "global": {"experimental_design_factors": {"G": ["a", "b"]}}},
+        ["warning", "warning", "warning"]),
+}
+
+
+@pytest.mark.parametrize("name", list(STATES))
+def test_the_job_gives_the_editors_problems_in_its_words(app, tmp_path, said, name):
+    config, levels = STATES[name]
+    folder = _recording(tmp_path / "rec", ids=(1,), config=config)
+    editor = ExperimentEditor(initial_path=folder, person=PERSON)
+    try:
+        expected = editor.problems()
+    finally:
+        editor.close()
+    answer = _set(folder, {})
+    assert _messages(answer) == expected
+    assert [p["level"] for p in answer["problems"]] == levels
+    assert answer["ok"] is ("error" not in levels)
+    shown = describe.show(folder, PERSON)
+    assert [p["message"] for p in shown["problems"]] == expected
+    ## Refused, nothing is written; warned, the commit writes.
+    before = (folder / "flic_config.yaml").read_bytes()
+    committed = _set(folder, {}, commit=True)
+    assert committed["ok"] is answer["ok"]
+    if not answer["ok"]:
+        assert committed["wrote"] == [] and (folder / "flic_config.yaml").read_bytes() == before
+
+
+def _typed_in_editor(folder: Path, typing) -> list[str]:
+    editor = ExperimentEditor(initial_path=folder, person=PERSON)
+    try:
+        typing(editor)
+        return editor.problems()
+    finally:
+        editor.close()
+
+
+def _cell(editor, dfm: int, chamber: int, column: int, text: str) -> None:
+    editor._dfm_widgets[dfm]._chamber_table.item(chamber - 1, column).setText(text)
+
+
+def _hedonic(editor):
+    editor.type_combo.setCurrentIndex(editor.type_combo.findData("Hedonic"))
+
+
+def _sex(editor, word):
+    editor.sex_buttons[word].setChecked(True)
+
+
+TYPED = {
+    "a level that is not declared": (
+        TWO, {"dfms": [{"id": 1, "chambers": {1: "a, q"}}]},
+        lambda e: (_cell(e, 0, 1, 1, "a"), _cell(e, 0, 1, 2, "q"))),
+    "a chamber short of a level": (
+        TWO, {"dfms": [{"id": 1, "chambers": {2: "b"}}]},
+        lambda e: _cell(e, 0, 2, 1, "b")),
+    "a chamber group split": (
+        {"global": {"experiment_type": "ProgressiveRatio", "well_names": {"A": "S", "B": "Y"}},
+         "dfms": [{"id": 1, "paired_chambers": [1, 3, 5]}]},
+        {"dfms": [{"id": 1, "chambers": {5: "Exp", 6: "Ctrl"}}]},
+        lambda e: (_cell(e, 0, 5, 1, "Exp"), _cell(e, 0, 6, 1, "Ctrl"))),
+    "the wells Hedonic requires": (
+        {}, {"global": {"experiment_type": "Hedonic"}}, _hedonic),
+    "one sex beside a Sex factor": (
+        {"global": {"experimental_design_factors": {"Sex": ["F", "M"]}}},
+        {"about": {"sex": "male"}}, lambda e: _sex(e, "male")),
+    "a long title": ({}, {"about": {"title": "y" * 61}},
+                     lambda e: e.title_edit.setText("y" * 61)),
+}
+
+
+@pytest.mark.parametrize("name", list(TYPED))
+def test_what_the_description_types_is_judged_as_the_editor_judges_it(
+        app, tmp_path, said, name):
+    config, description, typing = TYPED[name]
+    folder = _recording(tmp_path / "rec", ids=(1,), config=config)
+    expected = _typed_in_editor(folder, typing)
+    assert expected
+    answer = _set(folder, description)
+    assert _messages(answer) == expected
+
+
+@pytest.mark.parametrize("text, editor_says", [
+    ("- a\n- b\n", "{config} is not a YAML mapping."),
+    ("a: [\n", "Could not read {config}:"),
+])
+def test_a_config_the_editor_cannot_open_is_refused_in_its_words(
+        app, tmp_path, said, text, editor_says):
+    folder = _recording(tmp_path / "rec", ids=(1,), config=text)
+    ExperimentEditor(initial_path=folder, person=PERSON).close()
+    config = folder / "flic_config.yaml"
+    assert said[0].startswith(editor_says.format(config=config))
+    answer = _set(folder, {})
+    assert not answer["ok"]
+    assert " ".join(_messages(answer, "error")[0].split()) == " ".join(said[0].split())
+    assert config.read_text(encoding="utf-8") == text
+
+
+def test_a_member_file_naming_nothing_is_refused_in_the_editors_words(app, tmp_path, said):
+    folder = tmp_path / "member"
+    _write(folder / "flic_member.yaml", {"config": "../nowhere/flic_config.yaml"})
+    ExperimentEditor(initial_path=folder, person=PERSON).close()
+    answer = _set(folder, {})
+    assert " ".join(_messages(answer, "error")[0].split()) == " ".join(said[0].split())
+
+
+def test_a_member_whose_config_is_in_another_folder_is_refused(app, tmp_path):
+    recording = _recording(tmp_path / "runs" / "run1", ids=(1,), config={"dfms": [{"id": 1}]})
+    member = tmp_path / "Proj" / "m1"
+    _write(member / "flic_member.yaml", {"config": str(recording / "flic_config.yaml")})
+    before = (recording / "flic_config.yaml").read_bytes()
+    for commit in (False, True):
+        answer = _set(member, {"about": {"title": "x"}}, commit=commit)
+        assert not answer["ok"]
+        (message,) = _messages(answer, "error")
+        assert "flic_member.yaml" in message and str(recording) in message
+        assert "The Experiment Editor would save into that other folder's config" in message
+    assert (recording / "flic_config.yaml").read_bytes() == before
+    ## describe show reads it, as the Editor shows it.
+    assert describe.show(member, PERSON)["config"] == str(recording / "flic_config.yaml")
+
+
+# ---------------------------------------------------------------------------
+# Start from another recording
+# ---------------------------------------------------------------------------
+
+EARLIER = {"about": ABOUT, "global": FULL["global"],
+           "dfms": [{"id": 1, "params": {"pi_direction": "right"},
+                     "chambers": {1: "Ctrl", 2: "Exp"}},
+                    {"id": 2, "chambers": {1: "Exp"}}]}
+
+
+def test_starting_from_another_recording_writes_what_the_editor_writes(app, tmp_path, said):
+    earlier = _recording(tmp_path / "rep1", config=EARLIER)
+    by_editor = _recording(tmp_path / "rep2-editor", config={"about": {"title": "Mine"}})
+    by_job = _recording(tmp_path / "rep2-job", config={"about": {"title": "Mine"}})
+    editor = ExperimentEditor(initial_path=by_editor, person=PERSON)
+    try:
+        assert editor.start_from(earlier)
+        assert editor.write(by_editor / "flic_config.yaml", confirm=False)
+    finally:
+        editor.close()
+    (asked,) = [line for line in said if line.startswith("Replace what")]
+    dry = _set(by_job, {}, start_from=earlier)
+    assert dry["ok"], dry["problems"]
+    assert dry["result"]["replaced"] == ["Title: Mine → Hedonic, replicate 1",
+                                         "Experimenter: ada → scott"]
+    assert all(f"  • {line}\n" in asked for line in dry["result"]["replaced"])
+    answer = _set(by_job, {}, start_from=earlier, commit=True)
+    assert (by_job / "flic_config.yaml").read_bytes() == \
+        (by_editor / "flic_config.yaml").read_bytes()
+    ## The description is typed after it.
+    answer = _set(by_job, {"about": {"title": "Replicate 2"}},
+                  start_from=earlier / "flic_config.yaml", commit=True)
+    assert answer["ok"]
+    assert yaml.safe_load((by_job / "flic_config.yaml").read_text())["about"]["title"] \
+        == "Replicate 2"
+
+
+@pytest.mark.parametrize("case", ["missing", "own", "not a config", "a type unknown here"])
+def test_starting_from_is_refused_or_warned_in_the_editors_words(app, tmp_path, said, case):
+    folder = _recording(tmp_path / "rec", ids=(1,), config={"about": {"title": "x"}})
+    source = {
+        "missing": tmp_path / "nowhere" / "flic_config.yaml",
+        "own": folder,
+        "not a config": _write(tmp_path / "bad" / "flic_config.yaml", "- 1\n"),
+        "a type unknown here": _write(tmp_path / "other" / "flic_config.yaml",
+                                      {"global": {"experiment_type": "NoSuchType"},
+                                       "about": {"series": "s"}}),
+    }[case]
+    editor = ExperimentEditor(initial_path=folder, person=PERSON)
+    try:
+        said.clear()
+        editor.start_from(source)
+    finally:
+        editor.close()
+    answer = _set(folder, {}, start_from=source)
+    level = "warning" if case == "a type unknown here" else "error"
+    assert _messages(answer, level) == [said[0]]
+    assert answer["ok"] is (level == "warning")
+
+
+# ---------------------------------------------------------------------------
+# Sex is female, male or mixed
+# ---------------------------------------------------------------------------
+
+@pytest.mark.parametrize("stated, written", [
+    ("female", ["female"]), ("male", ["male"]), ("mixed", ["mixed"]), (["Male"], ["male"]),
+    (["female", "male"], ["mixed"]), (None, None), ([], None),
+])
+def test_sex_is_one_word(app, tmp_path, said, stated, written):
+    folder = _recording(tmp_path / "rec", ids=(1,), config={"about": {"sex": ["female"]}})
+    answer = _set(folder, {"about": {"sex": stated}}, commit=True)
+    assert answer["ok"] and not _messages(answer, "warning"), answer["problems"]
+    saved = yaml.safe_load((folder / "flic_config.yaml").read_text())
+    assert saved["about"].get("sex") == written
+    _editor_keeps_it(folder / "flic_config.yaml")
+
+
+@pytest.mark.parametrize("stated", ["hermaphrodite", ["female", "virgin"], {"f": 1}])
+def test_a_sex_that_is_not_female_male_or_mixed_is_refused(app, tmp_path, stated):
+    folder = _recording(tmp_path / "rec", ids=(1,), config={"about": {"sex": ["female"]}})
+    answer = _set(folder, {"about": {"sex": stated}})
+    assert not answer["ok"]
+    assert [p["where"] for p in answer["problems"]] == ["about.sex"]

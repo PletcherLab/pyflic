@@ -67,15 +67,21 @@ Both working means the package and its GUI dependencies are installed correctly.
 | `pyflic lint <folder>` | Validate every `flic_config.yaml` under the folder, and report old layouts; with `--json`, the same findings as JSON |
 | `pyflic inspect <folder>` | Say what a folder is, as JSON: a recording, an Experiment Directory, a member, a Project; its DFMs, its config and its files |
 | `pyflic experiment-types [folder]` | List the Experiment Types and Chamber Layouts a config can name, as JSON |
+| `pyflic describe show <folder>` | Say a recording's description as JSON: its About, design and chambers, what the Experiment Editor's Save would warn about, and what is still missing |
+| `pyflic describe set <folder> --from FILE` | Write a description into the recording's `flic_config.yaml`, as the Experiment Editor's **Save** would; a dry run unless `--commit` |
+| `pyflic move-into-data <folder>` | Move a recording's loose files into `data/`, as **Move them into data** does (with `--new-folder NAME`, **Into a new folder…**); a dry run unless `--commit` |
 | `pyflic report <folder>` | Write the PDF report of a Project or an Experiment Directory |
 | `pyflic batch <folder> [script]` | Run the designated Project Script in every Project under the folder |
 | `pyflic clear-cache <experiment>` | Remove an Experiment Directory's cached feeding summaries |
 | `pyflic version` | Print the installed version |
 | `pyflic-types [type]` | Experiment Type Editor, on the shipped types and your lab's library (optionally opened on one type) |
 
-`pyflic inspect`, `pyflic experiment-types` and `pyflic lint --json` print one JSON answer
-for a script or an assistant to read, and write nothing, so they work on a folder that
-cannot be written. `pyflic <command> --help` says what each answers.
+`pyflic inspect`, `pyflic experiment-types`, `pyflic describe show` and `pyflic lint --json`
+print one JSON answer for a script or an assistant to read, and write nothing, so they work
+on a folder that cannot be written. `pyflic describe set` and `pyflic move-into-data` do what
+the Experiment Editor does, without a window: each first says, in one JSON answer, what it
+would write or move, and writes nothing until it is given `--commit`.
+`pyflic <command> --help` says what each answers.
 
 `pyflic --help` prints the command list as text. The Experiment Type Editor has no
 `pyflic` subcommand: run `pyflic-types`, or open it from the Hub's Tools panel

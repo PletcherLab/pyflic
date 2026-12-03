@@ -12,7 +12,11 @@ show, without opening a window:
     ``pyflic lint`` prints its text exactly as before;
 ``pyflic experiment-types [folder]``
     the Experiment Types and Chamber Layouts on offer
-    (:func:`experiment_types_answer`).
+    (:func:`experiment_types_answer`);
+``pyflic describe show <folder>``
+    a recording's description as the Experiment Editor shows it, what its
+    Save would warn about, and what is still missing
+    (:func:`describe_answer`, :func:`pyflic.base.describe.show`).
 
 Every one keeps these rules, and ``tests/test_lookups.py`` holds them:
 
@@ -548,6 +552,16 @@ def experiment_types_answer(folder=None) -> dict:
     }
 
 
+def describe_answer(folder, person: str | None = None) -> dict:
+    """``pyflic describe show``: :func:`pyflic.base.describe.show`."""
+    from .describe import DescribeFailure, show
+
+    try:
+        return show(folder, person)
+    except DescribeFailure as err:
+        raise LookupFailure(str(err)) from None
+
+
 # ---------------------------------------------------------------------------
 # The command line
 # ---------------------------------------------------------------------------
@@ -648,6 +662,47 @@ The answer:
 
 {_RULES}
 """,
+    "describe show": f"""\
+usage: pyflic describe show <folder> [--person HANDLE]
+
+Say what a recording's description is, as the Experiment Editor shows it,
+in JSON: its About, its design and its chambers.
+
+What it is for: reading a recording's description, and learning what is
+wrong or missing in it, before changing it with `pyflic describe set`.
+
+What it needs: the recording's folder (or its flic_config.yaml).  A folder
+with no config yet is described as the Editor would start it: one DFM for
+each DFM in its data.  A Project member's design is its Project's.
+
+The answer:
+  folder, config        the recording's folder and the config it reads
+                        (for a member, the one its flic_member.yaml names)
+  exists                whether that config exists yet
+  member_file, project  the member's flic_member.yaml and project.yaml
+  design_from_project   true when the design is the Project's
+  filed_as              about.run: the lab catalogue's name for it, if filed
+  experiment_type       its name, label, Chamber Layout, required wells,
+                        factors, Treatment control, and whether its DFMs
+                        have Chamber Groups
+  description           about:, global: (the design) and dfms: (each DFM's
+                        id, chambers, Chamber Groups and PI Direction), in
+                        flic_config.yaml's keys, as the Editor's Save
+                        writes them; `pyflic describe set` takes it back
+  defaults              values the Editor fills in that no one stated: the
+                        organism's default, and the person as Experimenter
+  problems              what the Editor's Save warns about, each with level
+                        (error: it would make the analysis wrong; warning),
+                        where (a key path), message (its words) and fix
+  missing               what it does not say yet, each as a question
+  dfms_in_data, dfms_described   the DFMs in the data, and those described
+  program               what Program.txt says was run, and when
+  kept                  key paths the Editor keeps as the file has them
+  saved_as_is           whether the Editor's Save would leave the file
+                        byte for byte as it is
+
+{_RULES}
+""",
 }
 
 #: What each command takes: (fewest folders, most folders, its flags).
@@ -655,12 +710,14 @@ _SHAPE = {
     "inspect": (1, 1, ()),
     "lint": (1, 1, ("--json",)),
     "experiment-types": (0, 1, ()),
+    "describe show": (1, 1, ()),
 }
 
 _BUILD = {
-    "inspect": lambda args: inspect_folder(args[0]),
-    "lint": lambda args: lint_answer(args[0]),
-    "experiment-types": lambda args: experiment_types_answer(args[0] if args else None),
+    "inspect": lambda args, _person: inspect_folder(args[0]),
+    "lint": lambda args, _person: lint_answer(args[0]),
+    "experiment-types": lambda args, _person: experiment_types_answer(args[0] if args else None),
+    "describe show": lambda args, person: describe_answer(args[0], person),
 }
 
 
@@ -720,7 +777,7 @@ def main(command: str, argv) -> int:
         ## Anything pyFLIC's own code prints while answering goes to stderr,
         ## so that stdout is the answer and nothing else.
         with redirect_stdout(sys.stderr):
-            built = _BUILD[command](folders)
+            built = _BUILD[command](folders, person)
     except UsageError as err:
         print(_usage(command), file=sys.stderr)
         print(_one_line(err), file=sys.stderr)

@@ -211,3 +211,22 @@ happened, **Save** tells you first and offers three answers:
 - **Cancel** does neither.
 
 The editor never overwrites a changed file without asking.
+
+## Without a window
+
+Three commands do what this editor does, for a script or an assistant, and answer in JSON:
+
+- `pyflic describe show <folder>` says what this editor would show: the About, the design
+  and the chambers, what **Save** would warn about, and what the recording does not say yet.
+  It writes nothing.
+- `pyflic describe set <folder> --from FILE` types a description into the form and saves it
+  as **Save** would, refusing what **Save** refuses, in the same words. **Start from another
+  recording…** is `--start-from RECORDING`.
+- `pyflic move-into-data <folder>` is **Move them into data**, and with `--new-folder NAME`,
+  **Into a new folder…**.
+
+`describe set` and `move-into-data` write nothing until they are given `--commit`: first
+they say what they would write or move. `pyflic describe set --help` lists the keys a
+description may hold. Where **Save** asks *Save anyway?* about a problem that would make
+the analysis wrong, `describe set` saves nothing: to save over such a problem, use this
+editor.

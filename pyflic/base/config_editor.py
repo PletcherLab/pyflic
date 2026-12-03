@@ -16,7 +16,6 @@ from __future__ import annotations
 
 import math
 import os
-import re
 import sys
 from pathlib import Path
 from typing import Any, Mapping
@@ -57,6 +56,21 @@ from PyQt6.QtWidgets import (
 )
 
 from . import slices as slices_mod
+from .description import (  # noqa: F401 - each still importable from here
+    _LAYOUT_LABELS,
+    _MANAGED_DFM_KEYS,
+    _PARAM_DEFAULTS,
+    _PARAM_ORDER,
+    PR_GROUPS_PAIRED,
+    PR_GROUPS_PROGRAM,
+    PR_GROUPS_SINGLE,
+    _form_params,
+    _layout_chamber_size,
+    _normalise_layout,
+    _opto_index,
+    _same_path,
+    _sanitize_treatment,
+)
 from .gui_env import sanitize_input_method_environment
 from .ui import (
     ActionButton, Card, Category, TopBar, apply_app_identity, apply_theme, icon,
@@ -70,34 +84,6 @@ from .ui.widgets import NoWheelComboBox, NoWheelSpinBox
 # Parameter metadata
 # ---------------------------------------------------------------------------
 
-_PARAM_DEFAULTS: dict[int, dict[str, Any]] = {
-    1: {  # single_well — mirrors Parameters.single_well()
-        "baseline_window_minutes": 3,
-        "feeding_threshold": 20,
-        "feeding_minimum": 10,
-        "tasting_minimum": 5,
-        "tasting_maximum": 20,
-        "feeding_minevents": 1,
-        "tasting_minevents": 1,
-        "samples_per_second": 5,
-        "feeding_event_link_gap": 5,
-        "pi_direction": "left",
-        "correct_for_dual_feeding": False,
-    },
-    2: {  # two_well — mirrors Parameters.two_well()
-        "baseline_window_minutes": 3,
-        "feeding_threshold": 20,
-        "feeding_minimum": 10,
-        "tasting_minimum": 5,
-        "tasting_maximum": 20,
-        "feeding_minevents": 1,
-        "tasting_minevents": 1,
-        "samples_per_second": 5,
-        "feeding_event_link_gap": 5,
-        "pi_direction": "left",
-        "correct_for_dual_feeding": True,
-    },
-}
 
 _PARAM_LABELS: dict[str, str] = {
     "baseline_window_minutes": "Baseline Window (min)",
@@ -113,19 +99,6 @@ _PARAM_LABELS: dict[str, str] = {
     "correct_for_dual_feeding": "Correct for Dual Feeding",
 }
 
-_PARAM_ORDER: list[str] = [
-    "baseline_window_minutes",
-    "feeding_threshold",
-    "feeding_minimum",
-    "tasting_minimum",
-    "tasting_maximum",
-    "feeding_minevents",
-    "tasting_minevents",
-    "samples_per_second",
-    "feeding_event_link_gap",
-    "pi_direction",
-    "correct_for_dual_feeding",
-]
 
 # ---------------------------------------------------------------------------
 # Widget helpers
@@ -169,36 +142,6 @@ def _get_param_value(widget: QWidget) -> Any:
     if isinstance(widget, QSpinBox):
         return widget.value()
     return None
-
-
-def _form_params(raw: Any) -> dict[str, Any]:
-    """A ``params:`` block as the form reads it: each key under the name the
-    loader gives it, and the side as the loader reads it.
-
-    The loader takes other spellings (``link_gap``, ``Feeding Threshold``,
-    the legacy ``pi_multiplier``) and a side in any case (``Right``); the
-    form knows only its own, and showed the default for anything else, which
-    a save then wrote over the file's value: ``pi_direction: Right`` came
-    back ``left``.  The loader's own spelling wins over another for one key.
-    A value the loader would refuse is passed on as written.
-    """
-    from .yaml_config import _PARAM_ALIASES, _norm_key
-
-    out: dict[str, Any] = {}
-    if not isinstance(raw, Mapping):
-        return out
-    for key, value in raw.items():
-        spelt = _norm_key(key)
-        name = _PARAM_ALIASES.get(spelt, spelt)
-        if name in out and spelt != name:
-            continue                      # the loader's own spelling is already here
-        out[name] = value
-    side = out.get("pi_direction")
-    if isinstance(side, (int, float)) and not isinstance(side, bool):
-        out["pi_direction"] = "left" if int(side) == 1 else "right"
-    elif isinstance(side, str) and side.strip().lower() in ("left", "right"):
-        out["pi_direction"] = side.strip().lower()
-    return out
 
 
 def _set_param_value(widget: QWidget, value: Any) -> None:
@@ -993,44 +936,6 @@ class SlicesWidget(QWidget):
 # DFMWidget
 # ---------------------------------------------------------------------------
 
-#: The ``dfms:`` entry keys a DFM tab writes (or, cleared, leaves out); any
-#: other key it loaded is kept as the file says.
-_MANAGED_DFM_KEYS = frozenset({"id", "optogenetics", "params", "parameters",
-                               "chambers", "Chambers", "paired_chambers",
-                               "chamber_groups"})
-
-
-def _same_path(a, b) -> bool:
-    """Whether two paths name one file or folder, on a share that ignores
-    case as on one that does not."""
-    return os.path.normcase(os.path.abspath(str(a))) == \
-        os.path.normcase(os.path.abspath(str(b)))
-
-
-def _sanitize_treatment(text: str) -> str:
-    """Spaces → underscores; strip everything that isn't alphanumeric or underscore."""
-    return re.sub(r"[^A-Za-z0-9_]", "", text.replace(" ", "_"))
-
-
-#: Display labels for the two Chamber Layouts.  The layout is the domain term
-#: (ADR-0007); ``chamber_size`` is the number it implies, and is derived.
-_LAYOUT_LABELS: dict[str, str] = {
-    "single_well": "Single-well  (12 chambers)",
-    "two_well": "Two-well  (6 chambers)",
-}
-
-
-def _layout_chamber_size(layout: str) -> int:
-    """The ``chamber_size`` a Chamber Layout implies, from the one table."""
-    from .experiment_types import LAYOUT_CHAMBER_SIZE
-
-    return LAYOUT_CHAMBER_SIZE.get(layout, 2)
-
-
-def _normalise_layout(raw: Any) -> str | None:
-    key = str(raw or "").strip().lower().replace("-", "_").replace(" ", "_")
-    return key if key in _LAYOUT_LABELS else None
-
 
 def _fmt_number(value: Any) -> str:
     """``13.0`` -> ``13``; anything else unchanged.  For placeholder text."""
@@ -1059,23 +964,6 @@ _OPTO_CHOICES: tuple[tuple[str, Any], ...] = (
     ("yes — every DFM", True),
     ("no — none", False),
 )
-
-
-def _opto_index(value: Any, *, inherit: bool = False) -> int:
-    """The combo index for an ``optogenetics:`` value; with *inherit* the first
-    entry is "inherit" and an unset value selects it."""
-    from .opto_program import SETTING_AUTO, SETTING_YES, normalize_setting
-
-    offset = 1 if inherit else 0
-    if value is None:
-        return 0
-    try:
-        setting = normalize_setting(value)
-    except ValueError:
-        return 0
-    if setting == SETTING_AUTO:
-        return offset
-    return offset + (1 if setting == SETTING_YES else 2)
 
 
 def _switch_value(value: Any) -> bool | None:
@@ -1121,11 +1009,6 @@ class _WestTabBar(QTabBar):
 #: mnemonic marker and swallows it — "DFMs & Chambers" renders "DFMs_Chambers".
 _TAB_EXPERIMENT = "Experiment"
 _TAB_DFMS = "DFMs && Chambers"
-
-#: A Progressive Ratio DFM's Chamber Groups, as its tab picks them: pairs
-#: (``paired_chambers``), single chambers (``chamber_groups: single``), or
-#: Program.txt's Linkage (neither key written).
-PR_GROUPS_PAIRED, PR_GROUPS_SINGLE, PR_GROUPS_PROGRAM = "paired", "single", "program"
 
 
 def _fit_chamber_table(table: QTableWidget) -> None:
