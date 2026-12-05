@@ -64,7 +64,9 @@ Made in the work, within the request:
   Skill's Lookup.
 - **`basis` and `--if-unchanged`:** a fingerprint of every file a dry run read, given back on
   commit. Since the review of 2026-12-05, `project init`'s and `create`'s also binds what the
-  command states (the design and the options), so a commit with other values is refused.
+  command states (the design and the options), and `describe set`'s binds the description,
+  the person and the recording to start from, so a commit with other values is refused. Each
+  is `v1:<files>+<stated>`.
 - **`writable`** in `inspect` and `cannot_write` in a dry run, so that a read-only folder
   changes one field and nothing else.
 - **Jobs with no dry run:** `run-qc`, `run-analysis` and `report --json` write only their

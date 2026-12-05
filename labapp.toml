@@ -82,7 +82,7 @@ help   = "Another recording's folder (or its flic_config.yaml) to start from, as
 
 [jobs.describe-set.values.if_unchanged]
 kind = "text"
-help = "With commit: the basis of the dry run the commit follows. Nothing is written if a file the dry run read has changed since (the lab library's type and another recording's Project among them), or if the commit would write anything but what the dry run said, as with another description or person."
+help = "With commit: the basis of the dry run the commit follows. Nothing is written if a file the dry run read has changed since (the lab library's type and another recording's Project among them), or the description, person or start_from is not the dry run's."
 
 [jobs.move-into-data]
 run    = ["pyflic", "move-into-data", "{folder}", "--new-folder={new_folder}",

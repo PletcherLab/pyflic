@@ -1093,6 +1093,27 @@ def test_another_description_or_person_than_the_dry_runs_writes_nothing(app, tmp
     assert answer["ok"] and answer["wrote"] == [str(folder / "flic_config.yaml")]
 
 
+def test_the_basis_binds_what_is_stated_even_where_it_would_write_the_same(app, tmp_path):
+    folder = _recording(tmp_path / "rec", ids=(1,), config={
+        "about": {"title": "Kept", "experimenter": "ann"}, "dfms": [{"id": 1}]})
+    dry = _set(folder, {})
+    assert dry["ok"], dry["problems"]
+    files, stated = dry["basis"].split("+")
+    assert files.startswith("v1:") and len(stated) == 32
+    before = (folder / "flic_config.yaml").read_bytes()
+    ## Each writes what the dry run would, but is not what it was given.
+    again = _set(folder, {"about": {"title": "Kept"}})
+    assert again["result"]["diff"] == dry["result"]["diff"]
+    assert again["basis"] != dry["basis"]
+    assert _stale(_commit_with(folder, {"about": {"title": "Kept"}}, dry["basis"]))
+    assert _stale(describe.set_description(folder, "", person="someone-else", commit=True,
+                                           if_unchanged=dry["basis"]))
+    assert (folder / "flic_config.yaml").read_bytes() == before
+    answer = describe.set_description(folder, "", person=PERSON, commit=True,
+                                      if_unchanged=dry["basis"])
+    assert answer["ok"], answer["problems"]
+
+
 # ---------------------------------------------------------------------------
 # A config that is a link is written through, as the Editor writes it
 # ---------------------------------------------------------------------------

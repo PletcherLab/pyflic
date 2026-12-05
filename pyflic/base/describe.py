@@ -1207,16 +1207,11 @@ def _type_copy(form: Form) -> tuple[str, Path | None, str | None]:
     return "write", path, text
 
 
-def basis_of(form: Form, extra: list[Path] = (), writes: tuple = ()) -> str:
-    """A fingerprint of every file the answer was worked out from, and of
-    what it would write.
-
-    The files: the config, the type copy, the lab library's definition of
-    the type, the Project and Member files, the other recording's config with
-    its own, and the DFMs found in the data.  *writes* is what the commit
-    would write, so that it writes nothing its dry run did not show, after a
-    change pyFLIC does not see coming or with another description or person
-    than the dry run's."""
+def basis_of(form: Form, extra: list[Path] = ()) -> str:
+    """A fingerprint of every file the answer was worked out from: the
+    config, the type copy, the lab library's definition of the type, the
+    Project and Member files, the other recording's config with its own, and
+    the DFMs found in the data."""
     from .experiment_types import library
 
     folder = form.where()
@@ -1238,11 +1233,33 @@ def basis_of(form: Form, extra: list[Path] = (), writes: tuple = ()) -> str:
         except OSError as err:
             digest.update(b"2" + str(err.errno).encode())
     digest.update(repr(form.found_dfms()).encode())
-    for part in writes:
-        data = part if isinstance(part, bytes) else str(part if part is not None else "")
-        digest.update(b"w" + hashlib.sha256(
-            data if isinstance(data, bytes) else data.encode("utf-8")).digest())
     return f"{BASIS_VERSION}:{digest.hexdigest()[:32]}"
+
+
+def _one_form(value: Any) -> Any:
+    """*value* in one form whatever its order or notation: YAML and JSON of
+    the same values give the same."""
+    if isinstance(value, Mapping):
+        return ("{}", sorted((repr(k), _one_form(v)) for k, v in value.items()))
+    if isinstance(value, (list, tuple)):
+        return [_one_form(v) for v in value]
+    return repr(value)
+
+
+def stated_digest(description: Mapping, person: str | None, start_from: Any,
+                  writes: tuple = ()) -> str:
+    """What the command states, and what the dry run would write with it, for
+    the basis: a commit given another description, ``--person`` or
+    ``--start-from`` than its dry run's is not that dry run, even where it
+    would write the same.  Joined to the files' basis with ``+``, as
+    ``project init`` and ``create`` join theirs."""
+    digest = hashlib.sha256()
+    given = _real(Path(start_from).expanduser()) if start_from is not None else ""
+    for part in (repr(_one_form(description)), repr(person or ""), given, *writes):
+        data = part if isinstance(part, bytes) else str(part if part is not None else "")
+        digest.update(hashlib.sha256(
+            data if isinstance(data, bytes) else data.encode("utf-8")).digest())
+    return "+" + digest.hexdigest()[:32]
 
 
 def _cannot_write(config: Path, copy_action: str, copy_path: Path | None) -> str | None:
@@ -1472,8 +1489,9 @@ def set_description(target, text: str, *, start_from=None, person: str | None = 
     writes = [_real(path) for path in written]
     removes = [os.path.join(_real(copy_path.parent), copy_path.name)] \
         if copy_action == "remove" else []          # a shortcut removed is the shortcut
-    basis = basis_of(form, extra, (new_bytes, copy_action,
-                                   _abs(copy_path) if copy_path is not None else "", copy_text))
+    basis = basis_of(form, extra) + stated_digest(
+        description, person, start_from,
+        (new_bytes, copy_action, _abs(copy_path) if copy_path is not None else "", copy_text))
     try:
         still = config_path.read_bytes() if config_path.exists() else None
     except OSError:
@@ -1495,9 +1513,11 @@ def set_description(target, text: str, *, start_from=None, person: str | None = 
     if if_unchanged is not None and if_unchanged != basis:
         answer["ok"] = False
         problems.append(_problem(
-            "error", None, f"{config_path.name}, or a file it depends on, changed since the "
-            "dry run that gave this basis.  Nothing was written.",
-            "Run the dry run again, read what it would change, and commit with its basis."))
+            "error", None, f"{config_path.name} or a file it depends on, or the description, "
+            "person or recording to start from given, has changed since the dry run that gave "
+            "this basis.  Nothing was written.",
+            "Run the dry run again with what this commit gives, read what it would change, "
+            "and commit with its basis."))
         return answer
     if cannot:
         answer["ok"] = False
