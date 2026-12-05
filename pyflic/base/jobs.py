@@ -59,7 +59,8 @@ What it keeps to:
     answer on a folder pyFLIC cannot change, but for cannot_write, which says
     why the commit could not write.
   - With --commit --if-unchanged BASIS (the dry run's basis) it writes
-    nothing if a file it read has changed since that dry run.
+    nothing if a file it read has changed since that dry run, or if what it
+    is given is not that dry run's.
   - It writes only inside the folder it is given: a file it would write
     through a shortcut (symlink) to somewhere else is refused, and
     would_write and wrote name each file where it really is.
@@ -158,15 +159,20 @@ from stdin (--from -).  `pyflic describe show` gives one to start from.
                      definition: what Ctrl means
   global:  experiment_type, chamber_layout, well_names,
            experimental_design_factors, control_level
-  dfms:    each DFM's id, chambers, paired_chambers or chamber_groups
-           (Progressive Ratio), and params: pi_direction (two wells)
+  dfms:    each DFM's id (1 to 98: 99 is the Environmental Monitor),
+           chambers, paired_chambers or chamber_groups (Progressive
+           Ratio), and params: pi_direction (two wells)
 What it states replaces what the recording says; what it leaves out stays.
 null or "" clears a field.  A DFM it lists is changed, or added as Add DFM
-adds one; a DFM it leaves out stays as it is.  A Progressive Ratio DFM the
-file does not describe yet, listed without paired_chambers or
-chamber_groups, takes Program.txt's groups, as the file would be read.
-Without --from it types nothing, and writes what the Editor's Save would
-write as the file is.
+adds one; a DFM it leaves out stays as it is.  When the design it states
+changes the factors, each chamber keeps its levels by factor name; a
+chamber the description does not state that would be written otherwise is
+warned of, chamber by chamber.  A Progressive Ratio DFM the file does not
+describe yet, listed without paired_chambers or chamber_groups, takes
+Program.txt's groups, as the file would be read.  One whose groups are left
+to Program.txt is refused when Program.txt gives none, as the analysis
+refuses it.  Without --from it types nothing, and writes what the Editor's
+Save would write as the file is.
 
 What it writes: flic_config.yaml, whole or not at all, keeping every key it
 does not edit; never about.run, nor a level's term, label or role.  Like
@@ -177,11 +183,11 @@ person.  Beside a recording of a lab Experiment Type it writes that type's
 copy (experiment_type.yaml), and removes one for a shipped type.
 
 What it refuses, with the Editor's message: a chamber whose levels are not
-the design's, a DFM listed twice, what the Experiment Type requires, a key
-the Editor has no field for, and a Project member whose flic_member.yaml
-names a config in another folder.  It passes on the Editor's warnings, such
-as one sex beside a Sex factor, or a DFM described that the data does not
-hold, which QC and the analysis skip.
+the design's, a DFM listed twice or numbered outside 1 to 98, what the
+Experiment Type requires, a key the Editor has no field for, and a Project
+member whose flic_member.yaml names a config in another folder.  It passes
+on the Editor's warnings, such as one sex beside a Sex factor, or a DFM
+described that the data does not hold, which QC and the analysis skip.
 
   --from FILE | -           the description; - reads it from stdin
   --start-from RECORDING    first do what Start from another recording...
@@ -189,7 +195,9 @@ hold, which QC and the analysis skip.
                             the description is typed after it
   --commit                  write; without it nothing is written
   --if-unchanged BASIS      with --commit: write nothing if a file read has
-                            changed since the dry run that gave BASIS
+                            changed since the dry run that gave BASIS, or
+                            if the description, the person or --start-from
+                            is not that dry run's
 
 {_ANSWER}
 result holds: config, created, description (as written), defaults (the

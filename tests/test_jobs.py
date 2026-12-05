@@ -665,6 +665,29 @@ def test_each_job_help_stands_on_its_own(capsys, command):
         assert part in text, part
 
 
+def test_describe_set_help_says_what_the_review_of_2026_12_05_changed(capsys):
+    assert jobs.main("describe set", ["--help"]) == 0
+    text = " ".join(capsys.readouterr().out.split())
+    for part in (
+            ## --if-unchanged binds what the command states, not only the files.
+            "or if the description, the person or --start-from is not that dry run's",
+            ## The Environmental Monitor is no DFM.
+            "id (1 to 98: 99 is the Environmental Monitor)",
+            ## A PR DFM left to a Program.txt that gives no groups.
+            "One whose groups are left to Program.txt is refused when Program.txt gives none",
+            ## A chamber the description does not state, written otherwise.
+            "a chamber the description does not state that would be written otherwise is "
+            "warned of"):
+        assert part in text, part
+
+
+def test_every_job_with_a_dry_run_says_the_basis_binds_what_it_is_given(capsys):
+    for command in ("describe set", "move-into-data", "project init", "project create"):
+        assert jobs.main(command, ["--help"]) == 0
+        text = " ".join(capsys.readouterr().out.split())
+        assert "or if what it is given is not that dry run's" in text, command
+
+
 def test_describe_show_help_and_describe_help(capsys):
     assert lookups.main("describe show", ["--help"]) == 0
     text = capsys.readouterr().out

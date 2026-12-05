@@ -31,7 +31,9 @@ Every command the pilot added, with `lint --json` and `report --json`:
 Lookups and dry runs write nothing and give the same answer on a folder that cannot be written,
 but for `writable` (`inspect`) and `cannot_write` (a Job's dry run). A Job with a dry run writes
 only with `--commit`, and with `--if-unchanged BASIS` writes nothing if a file the dry run read
-has changed since. No answer holds a recording's signal.
+has changed since, or if what it is given is not the dry run's: `describe set`'s description,
+person and `--start-from`, `project init`'s and `create`'s design and options, `move-into-data`'s
+new folder. No answer holds a recording's signal.
 
 ## What was not built
 
