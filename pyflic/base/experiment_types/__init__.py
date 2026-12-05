@@ -8,6 +8,7 @@ from .registry import (
     RETIRED_AS_LAYOUT,
     available_experiment_types,
     get_experiment_type,
+    type_home,
 )
 
 __all__ = [
@@ -17,6 +18,7 @@ __all__ = [
     "definition_problems",
     "get_experiment_type",
     "available_experiment_types",
+    "type_home",
     "RETIRED_AS_LAYOUT",
     "CONTROL_LEVEL_KEY",
     "COPY_NAME",

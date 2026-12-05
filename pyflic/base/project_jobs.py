@@ -140,18 +140,6 @@ def _listing(folder) -> list[str]:
         return [f"<unreadable {err.errno}>"]
 
 
-def _member_folders(folder: Path) -> tuple[list[str], list[str]]:
-    """The folders inside *folder* that are Members (they hold a config or a
-    Member File) and those that are not, as the Project lists them."""
-    members, others = [], []
-    for entry in _listing(folder):
-        sub = folder / entry
-        if entry.startswith(".") or not sub.is_dir():
-            continue
-        (members if project_mod.is_experiment_dir(sub) else others).append(entry)
-    return members, others
-
-
 def _member_rows(folder: Path, design_global: dict, names: list[str],
                  where: str | None = None) -> list[dict]:
     states = {s.name: s for s in project_mod.member_design_states(folder, design_global,
@@ -269,32 +257,6 @@ def _said_otherwise(said: Mapping, design_global: Mapping, form) -> list[dict]:
     return out
 
 
-def _type_home(name: Any, where: str | None, places: list) -> tuple[str | None, str]:
-    """Where the Experiment Type *name* is read from: *where* when it is
-    known there (shipped, the copy beside *where*, the lab library), else the
-    first of *places* (the members or the recordings) whose
-    ``experiment_type.yaml`` copy holds it.  ``(where, "")``, or ``(None,
-    why)`` when it is known nowhere."""
-    from . import experiment_types
-    from .experiment_types import library
-
-    if name is None or str(name).strip() == "":
-        return where, ""
-    try:
-        experiment_types.get_experiment_type(name, where)
-        return where, ""
-    except (TypeError, ValueError) as err:
-        why = str(err)
-    for place in places:
-        try:
-            copy = library.read_copy(place)
-        except ValueError:
-            continue
-        if copy is not None and library.name_key(copy.name) == library.name_key(name):
-            return str(place), ""
-    return None, why
-
-
 def _plan(folder: Path, stated: dict, found_design: dict, where: str | None, *,
           name: str | None, problems: list[dict], places: list = ()) -> dict | None:
     """The design, ``project.yaml``'s text, and what the dialog's Save writes
@@ -309,7 +271,7 @@ def _plan(folder: Path, stated: dict, found_design: dict, where: str | None, *,
     said = _stated_global(stated)
     merged = _merged(found_design, said)
     wanted = merged.get("experiment_type")
-    where, why = _type_home(wanted, where, list(places))
+    where, why = experiment_types.type_home(wanted, where, list(places))
     if why:
         problems.append(_problem(
             "error", "design.global.experiment_type",
@@ -363,7 +325,6 @@ def _write_beside(folder: Path, plan: dict, problems: list[dict], wrote: list, r
                   ) -> None:
     """The dialog's ``_write_type_copy``: the lab type's copy, or none for a
     shipped type, and a new Project's Plot Specs."""
-    from . import experiment_types
     from .experiment_types import library
 
     if "item" not in plan:
@@ -489,7 +450,7 @@ def project_init(target, text: str = "", *, write_design_copy: bool = False,
     except ProjectFailure as err:
         problems.append(_problem("error", None, str(err)))
         return answer
-    members, others = _member_folders(folder)
+    members, others = project_mod.member_folders(folder)
     result: dict[str, Any] = {"folder": _abs(folder),
                               "project_file": _abs(folder / project_mod.PROJECT_FILENAME),
                               "name": folder.name, "design_read_from": members[0] if members

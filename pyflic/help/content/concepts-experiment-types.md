@@ -169,6 +169,9 @@ A type with neither leads with the general results, as before.
   `flic_config.yaml`). A Project therefore analyses the same on any machine, with or
   without the library. When the copy and the library's version differ, the Design editor
   and the Hub say so and offer to update the copy; until you do, the copy decides.
+- A new Project takes the copy its members keep (**Initialize existing directory…** and
+  `pyflic project init`), or the recordings it reads keep (`pyflic project create`), when
+  the library lacks the type, and writes its own beside `project.yaml`.
 
 `pyflic lint` warns about a lab type the data carries no copy of, and about a copy that
 differs from the library's.

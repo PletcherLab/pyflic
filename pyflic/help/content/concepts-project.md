@@ -101,6 +101,13 @@ Opening the editor on a folder that is not a Project yet reads the design off th
 member it finds, which is the migration path — a folder of standalone experiments becomes a
 Project without retyping what they already agree on.
 
+It finds the design's Experiment Type where `pyflic project init` finds it: shipped, in the
+lab library, or, when this computer's library lacks it, in the copy a member keeps beside
+its config, which the Project then carries as its own. A type that the design names and
+pyFLIC finds nowhere is said under **Experiment type**, with Custom shown in its place, and
+**Save** writes nothing until the type is found (add it with **New type…**) or you choose
+one.
+
 Saving writes `project.yaml`. When the design's type is one of your lab's, saving also
 writes its copy, `experiment_type.yaml`, beside it, and a new Project starts its
 `plot_specs.yaml` with the type's own Plot Specs; choosing a shipped type removes the copy

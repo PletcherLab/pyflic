@@ -439,6 +439,95 @@ def test_init_carries_a_lab_type_kept_beside_its_members(tmp_path):
     assert project_mod.Project(folder).member_names == ["rep1", "rep2"]
 
 
+def test_the_dialog_carries_a_lab_type_kept_beside_its_members_as_the_job_does(
+        tmp_path, told):
+    """**Initialize existing directory…** finds the type where `project
+    init` finds it, beside the members, and writes what the Job writes."""
+    from pyflic.base.experiment_types import library
+
+    told["yes"] = True
+    by_dialog, by_job = (tmp_path / side / "study" for side in ("a", "b"))
+    for folder in (by_dialog, by_job):
+        for name in ("rep1", "rep2"):
+            _recording(folder / name, TYPED)
+            library.write_copy(_geno_panel(), folder / name)
+    _saved_by_the_dialog(by_dialog)
+    answer = project_init(by_job, write_design_copy=True, commit=True)
+    assert answer["ok"], answer["problems"]
+    written = yaml.safe_load((by_dialog / "project.yaml").read_text())
+    assert written["design"]["global"]["experiment_type"] == "GenoPanel"
+    assert library.read_copy(by_dialog).name == "GenoPanel"
+    assert not told["said"], told["said"]
+    assert _tree(by_dialog) == _tree(by_job)
+
+
+def test_the_dialog_says_when_the_members_type_is_found_nowhere(tmp_path, told):
+    """No copy and no library type: the dialog says so, and Save writes
+    nothing until the type is found or a person chooses one."""
+    from pyflic.base.design_editor import ProjectDesignDialog
+    from pyflic.base.experiment_types import library
+
+    folder = tmp_path / "study"
+    _recording(folder / "rep1", TYPED)
+    dialog = ProjectDesignDialog(None, start_dir=str(folder), initialize_existing=True)
+    try:
+        note = dialog.type_missing_label
+        assert not note.isHidden() and "GenoPanel" in note.text()
+        dialog._save()
+        assert dialog.saved_dir is None and not (folder / "project.yaml").exists()
+        assert told["said"] and "GenoPanel" in told["said"][-1]
+        assert "Custom" in told["said"][-1]
+        ## The Experiment Type Editor saves it to the library: it is found.
+        library.save_to_library(_geno_panel())
+        dialog._reload_types("GenoPanel")
+        assert note.isHidden() and dialog.type_combo.currentData() == "GenoPanel"
+        dialog._save()
+        assert dialog.saved_dir == str(folder)
+    finally:
+        dialog.deleteLater()
+    written = yaml.safe_load((folder / "project.yaml").read_text())
+    assert written["design"]["global"]["experiment_type"] == "GenoPanel"
+
+
+def test_project_design_says_when_a_projects_type_is_found_nowhere(tmp_path, told):
+    """**Project design…** on a Project whose type is lost: not Custom,
+    silently."""
+    from pyflic.base.design_editor import ProjectDesignDialog
+
+    folder = tmp_path / "study"
+    _recording(folder / "rep1", TYPED)
+    (folder / "project.yaml").write_text(yaml.safe_dump(
+        {"name": "study", "design": {"global": TYPED}}, sort_keys=False))
+    before = _tree(folder)
+    dialog = ProjectDesignDialog(None, start_dir=str(folder))
+    try:
+        assert "GenoPanel" in dialog.type_missing_label.text()
+        dialog._save()
+        assert dialog.saved_dir is None
+    finally:
+        dialog.deleteLater()
+    assert _tree(folder) == before
+
+
+def test_the_dialog_saves_a_type_a_person_chooses_over_one_found_nowhere(tmp_path, told):
+    from pyflic.base.design_editor import ProjectDesignDialog
+
+    folder = tmp_path / "study"
+    _recording(folder / "rep1", TYPED)
+    dialog = ProjectDesignDialog(None, start_dir=str(folder), initialize_existing=True)
+    try:
+        combo = dialog.type_combo
+        combo.setCurrentIndex(combo.findData("Custom"))
+        combo.activated.emit(combo.currentIndex())     # a person's choice
+        assert dialog.type_missing_label.isHidden()
+        dialog._save()
+        assert dialog.saved_dir == str(folder)
+    finally:
+        dialog.deleteLater()
+    written = yaml.safe_load((folder / "project.yaml").read_text())
+    assert written["design"]["global"].get("experiment_type") in (None, "Custom")
+
+
 def test_a_type_pyflic_cannot_find_is_refused(tmp_path):
     filed = tmp_path / "filed"
     _recording(filed / "runA", TYPED)
