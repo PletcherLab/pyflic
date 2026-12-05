@@ -329,3 +329,29 @@ def test_the_skill_head_is_what_claude_code_reads():
 def test_the_skill_names_no_other_lab_app(word):
     """The lab's own Skills, added on top of this one, speak of the others."""
     assert word.lower() not in _skill_text().lower()
+
+
+def _paragraph(text: str, holding: str) -> str:
+    """The paragraph (or list item) of *text* that holds *holding*, on one line."""
+    for part in re.split(r"\n\s*\n|\n(?=\s*- )", text):
+        if holding in part:
+            return " ".join(part.split())
+    raise AssertionError(f"the Skill does not say {holding!r}")
+
+
+def test_what_the_skill_says_the_jobs_do_is_what_they_do():
+    """Each a claim the Jobs' own help makes, which the Skill once said
+    otherwise."""
+    text = _skill_text()
+    ## Only project create takes a name: project init refuses name:.
+    design = _paragraph(text, "--design -")
+    assert "states the name" not in design
+    assert "only `project create`" in design and "name" in design
+    ## Into a new folder, the old folder is removed when nothing is left in it.
+    moves = _paragraph(text, "--new-folder NAME")
+    assert "nothing is copied or deleted" not in moves
+    assert "removed" in moves and "empty" in moves
+    ## A member's report is written with its Project's design, as run-analysis
+    ## writes it; the report is worked out again, not read off the analysis.
+    report = _paragraph(text, "pyflic report <folder> --json")
+    assert "Project" in report and "run-analysis" in report

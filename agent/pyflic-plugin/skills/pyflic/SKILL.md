@@ -107,7 +107,8 @@ Ask which folders the work is about, then ask pyFLIC what each one is:
 To file loose DFM files, run `pyflic move-into-data <folder>` and show what
 would move; with the person's agreement, commit it. Give
 `--new-folder NAME` if they want the recording in a new folder beside this
-one. Moves are renames: nothing is copied or deleted.
+one. Moves are renames: nothing is copied or overwritten. With
+`--new-folder`, the old folder is removed once it is left empty.
 
 ## 2. Ask
 
@@ -202,8 +203,11 @@ What `describe set` will not do, and where it is done instead:
 
   Both are dry runs first. The answer shows the design read off the
   recordings and, for `init`, each member's `state` against it (`in_step`,
-  `write` or `conflict`). `--design -` states the name, notes or design on
-  stdin. `project init --write-design-copy` also writes the design into
+  `write` or `conflict`). `--design -` states the notes or the design on
+  stdin, and the name too, but only `project create` takes a name:
+  `project init` names the Project after its folder. A value the design
+  states that pyFLIC would write otherwise is an error: ask the person.
+  `project init --write-design-copy` also writes the design into
   each member that lacks it: ask first. Then
   `pyflic run-analysis <project folder>` does what the Analysis Hub's
   **Analyze all members** and then **Build combined analysis** do.
