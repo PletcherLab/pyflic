@@ -56,6 +56,7 @@ from .description import (
     PR_GROUPS_PROGRAM,
     PR_GROUPS_SINGLE,
     SEX_OPTIONS,
+    ChamberMap,
     DescriptionError,
     Form,
     _declared,
@@ -466,8 +467,11 @@ class _Typing:
     def __init__(self, form: Form) -> None:
         self.form = form
         self.problems: list[dict] = []
-        #: (where, what was stated, kind of value) to check against what is written.
-        self.stated: list[tuple[str, Any, str]] = []
+        #: (where, what was stated, kind of value) to check against what is
+        #: written.  *where* is a tuple of keys, a DFM by its tab, so that a key
+        #: holding a dot, or a DFM added in front of one, is found where it is
+        #: written (:func:`_where`).
+        self.stated: list[tuple[tuple, Any, str]] = []
         #: DFM ids whose chambers the description states.
         self.mapped: set[int] = set()
         #: DFM ids whose Chamber Groups the description states.
@@ -531,7 +535,7 @@ class _Typing:
                     self.error(where, f"about.{key} should be text")
                     continue
                 setattr(form, fields[key], about_mod._text(value))
-                self.stated.append((where, value, "text"))
+                self.stated.append((("about", key), value, "text"))
             elif key == about_mod.SEX_KEY:
                 self.sex(value)
             elif key == about_mod.PROTOCOL_KEY:
@@ -557,7 +561,7 @@ class _Typing:
                        f"Use {MIXED_SEX} for a recording that holds more than one sex.")
             return
         self.form.sex = read_sex(words)[0]
-        self.stated.append((where, value, "sex"))
+        self.stated.append((("about", about_mod.SEX_KEY), value, "sex"))
 
     def protocol(self, value: Any) -> None:
         where = "about.protocol"
@@ -576,7 +580,7 @@ class _Typing:
                     self.error(f"{where}.{key}", f"about.protocol.{key} should be text")
                     continue
                 self.form.protocol[key] = about_mod._text(item)
-                self.stated.append((f"{where}.{key}", item, "text"))
+                self.stated.append((("about", about_mod.PROTOCOL_KEY, key), item, "text"))
             elif item != file_protocol.get(key):
                 self.not_ours(f"{where}.{key}", "a field the Experiment Editor has none for")
 
@@ -631,7 +635,7 @@ class _Typing:
         for row in self.form._factor_rows:
             if row[0].strip() == name:
                 row[1] = kind
-        self.stated.append((where, kind, "text"))
+        self.stated.append((("about", about_mod.FACTORS_KEY, name, "kind"), kind, "text"))
 
     def meanings(self, name: str, declared: list[str], value: Any, file_levels: Any) -> None:
         where = f"about.factors.{name}.levels"
@@ -675,7 +679,8 @@ class _Typing:
                 self.error(here, f"{here} should be text: what the level means")
                 continue
             rows[(name, level)][2] = about_mod._text(meaning)
-            self.stated.append((here, meaning, "text"))
+            self.stated.append((("about", about_mod.FACTORS_KEY, name, "levels", level),
+                                meaning, "text"))
 
     # ---- the design ------------------------------------------------------------
 
@@ -716,7 +721,7 @@ class _Typing:
                 self.error("global.control_level", "global.control_level is one level")
             else:
                 form.control = about_mod._text(item)
-                self.stated.append(("global.control_level", item, "text"))
+                self.stated.append((("global", "control_level"), item, "text"))
 
     def experiment_type(self, value: Any) -> None:
         from . import experiment_types
@@ -737,7 +742,7 @@ class _Typing:
             return
         form.type_name = item.name
         self.losing += form._on_type_changed()
-        self.stated.append((where, item.name, "type"))
+        self.stated.append((("global", "experiment_type"), item.name, "type"))
 
     def layout(self, value: Any) -> None:
         form = self.form
@@ -755,7 +760,7 @@ class _Typing:
                            "Leave chamber_layout out, or choose another Experiment Type.")
             return
         self.losing += form._set_layout(layout)
-        self.stated.append((where, layout, "layout"))
+        self.stated.append((("global", "chamber_layout"), layout, "layout"))
 
     def wells(self, value: Any) -> None:
         form = self.form
@@ -773,7 +778,7 @@ class _Typing:
                 self.error(f"{where}.{well}", f"{where}.{well} should be text")
                 continue
             setattr(form, "well_a" if str(well) == "A" else "well_b", about_mod._text(item))
-            self.stated.append((f"{where}.{well}", item, "text"))
+            self.stated.append((("global", "well_names", str(well)), item, "text"))
 
     def design_factors(self, value: Any) -> None:
         form = self.form
@@ -796,7 +801,7 @@ class _Typing:
             rows.append([str(name), kind, ", ".join(values)])
         form._factor_rows = rows
         form._on_factors_changed()
-        self.stated.append((where, value, "factors"))
+        self.stated.append((("global", "experimental_design_factors"), value, "factors"))
 
     # ---- dfms: -----------------------------------------------------------------
 
@@ -811,6 +816,7 @@ class _Typing:
             self.error("dfms", "dfms: lists the DFMs, each with its id")
             return
         seen: set[int] = set()
+        listed: list[tuple[int, Mapping[str, Any]]] = []
         for where, node in entries:
             if not isinstance(node, Mapping) or "" in node:
                 self.error(where, "Each DFM is a mapping with its id, such as {id: 1, "
@@ -837,16 +843,22 @@ class _Typing:
                 self.error(where, f"The description lists DFM {dfm_id} twice.")
                 continue
             seen.add(dfm_id)
+            listed.append((dfm_id, node))
+        ## Each DFM the description adds is added first, as Add DFM adds it, in
+        ## number order: then a DFM's place in the list, which its problems
+        ## name, no longer moves while the description is typed.
+        for dfm_id, _node in listed:
+            if not any(m.id == dfm_id for m in self.form.dfms):
+                self.form.add_dfm(dfm_id)
+                self.added.append(dfm_id)
+        for dfm_id, node in listed:
             self.dfm(dfm_id, node)
 
     def dfm(self, dfm_id: int, node: Mapping[str, Any]) -> None:
         form = self.form
-        tab = next((m for m in form.dfms if m.id == dfm_id), None)
-        before = tab.get_dict() if tab is not None else {"id": dfm_id}
+        tab = next(m for m in form.dfms if m.id == dfm_id)
+        before = {"id": dfm_id} if dfm_id in self.added else tab.get_dict()
         name = f"DFM {dfm_id}"
-        if tab is None:
-            tab = form.add_dfm(dfm_id)
-            self.added.append(dfm_id)
         index = form.dfms.index(tab)
         where = f"dfms[{index}]"
         for key, item in node.items():
@@ -898,7 +910,7 @@ class _Typing:
                              f"cannot be {value!r}.")
             return
         tab.set_pi_direction(side)
-        self.stated.append((here, side, "text"))
+        self.stated.append((("dfms", tab, "params", "pi_direction"), side, "text"))
 
     def groups(self, tab, where: str, paired: Any, groups: Any, paired_stated: bool) -> None:
         from .experiment_types.progressive_ratio import CHAMBER_GROUPS
@@ -925,7 +937,7 @@ class _Typing:
                                        in sorted(CHAMBER_GROUPS.items())) + ".")
                 return
             tab.set_groups(PR_GROUPS_PAIRED, chambers)
-            self.stated.append((f"{where}.paired_chambers", sorted(chambers), "list"))
+            self.stated.append((("dfms", tab, "paired_chambers"), sorted(chambers), "list"))
         elif groups is not None:
             if str(groups).strip().lower() != PR_GROUPS_SINGLE:
                 self.error(f"{where}.chamber_groups",
@@ -933,7 +945,7 @@ class _Typing:
                            "for pairs or Program.txt's groups.")
                 return
             tab.set_groups(PR_GROUPS_SINGLE)
-            self.stated.append((f"{where}.chamber_groups", PR_GROUPS_SINGLE, "text"))
+            self.stated.append((("dfms", tab, "chamber_groups"), PR_GROUPS_SINGLE, "text"))
         else:
             tab.set_groups(PR_GROUPS_PROGRAM)
 
@@ -982,7 +994,7 @@ class _Typing:
                            f"the design has {n_cols} factors: one level of each.")
                 continue
             assignments[chamber] = text
-            self.stated.append((f"{here}.{chamber}", text, "chamber"))
+            self.stated.append((("dfms", tab, "chambers", chamber), text, "chamber"))
         for chamber in range(1, tab.rows + 1):
             tab.set_chamber(chamber, assignments.get(chamber, ""))
         self.mapped.add(tab.id)
@@ -1016,49 +1028,61 @@ def _canonical(kind: str, value: Any) -> Any:
     return about_mod._text(value)
 
 
-def _written_value(where: str, kind: str, form: Form, config: dict) -> Any:
-    """What *config* (the form's save) says at *where*, for comparing with
+def _where(keys: tuple, form: Form) -> str:
+    """*keys*, a stated value's place, as a key path: ``dfms[2].chambers.4``,
+    a DFM's index its place in the list as written."""
+    out = ""
+    for key in keys:
+        if isinstance(key, ChamberMap):
+            out += f"[{form.dfms.index(key)}]"
+        else:
+            out += f".{key}" if out else str(key)
+    return out
+
+
+def _written_value(keys: tuple, kind: str, form: Form, config: dict) -> Any:
+    """What *config* (the form's save) says at *keys*, for comparing with
     what the description stated there."""
     about = config.get(about_mod.ABOUT_KEY)
     about = about if isinstance(about, dict) else {}
-    parts = where.split(".")
-    if parts[0] == "about":
+    if keys[0] == "about":
         node: Any = about
-        for part in parts[1:]:
-            if isinstance(node, dict) and part == "protocol" and isinstance(node.get(part), str):
+        for part in keys[1:]:
+            if isinstance(node, dict) and part == about_mod.PROTOCOL_KEY \
+                    and isinstance(node.get(part), str):
                 node = {"name": node[part]}
                 continue
             node = node.get(part) if isinstance(node, dict) else None
-        if len(parts) == 5 and parts[1] == about_mod.FACTORS_KEY:
+        if len(keys) == 5 and keys[1] == about_mod.FACTORS_KEY:
             node = about_mod.level_meaning(node) if node is not None else ""
         return node
-    if parts[0] == "global":
+    if keys[0] == "global":
         design = form.design_section()
-        if parts[1] == "experiment_type":
+        if keys[1] == "experiment_type":
             return form.current_type().name
-        if parts[1] == "chamber_layout":
+        if keys[1] == "chamber_layout":
             return form.chamber_layout()
-        value = design.get(parts[1])
-        if parts[1] == "well_names" and len(parts) > 2:
-            return (value or {}).get(parts[2])
+        value = design.get(keys[1])
+        if keys[1] == "well_names" and len(keys) > 2:
+            return (value or {}).get(keys[2])
         return value
-    head, _, rest = where.partition(".")
-    index = int(head[len("dfms["):-1])
+    index = form.dfms.index(keys[1])
     node = config["dfms"][index] if index < len(config.get("dfms") or []) else {}
-    if rest.startswith("chambers."):
-        chambers = node.get("chambers") or {}
-        return chambers.get(int(rest.split(".")[1]), "")
-    if rest == "params.pi_direction":
+    rest = keys[2:]
+    if rest[0] == "chambers":
+        return (node.get("chambers") or {}).get(rest[1], "")
+    if rest == ("params", "pi_direction"):
         return (node.get("params") or {}).get("pi_direction")
-    return node.get(rest)
+    return node.get(rest[0])
 
 
 def _said_differently(typing: _Typing, form: Form, config: dict) -> list[dict]:
     """A warning for each value the description stated that is written
     otherwise, as the Experiment Editor writes it."""
     out = []
-    for where, stated, kind in typing.stated:
-        written = _written_value(where, kind, form, config)
+    for keys, stated, kind in typing.stated:
+        where = _where(keys, form)
+        written = _written_value(keys, kind, form, config)
         if _canonical(kind, stated) == _canonical(kind, written):
             continue
         if written in (None, "", [], {}):

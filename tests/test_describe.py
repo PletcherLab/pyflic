@@ -905,3 +905,39 @@ def test_a_dfm_kept_by_start_from_loses_its_side_on_one_well(app, tmp_path, said
     shown = json.loads(json.dumps(describe.show(folder, PERSON)["description"]))
     again = _set(folder, shown, json_text=True)
     assert again["ok"] and again["result"]["diff"] == "", again["problems"]
+
+
+# ---------------------------------------------------------------------------
+# What the description stated is checked where it is written
+# ---------------------------------------------------------------------------
+
+def test_a_dfm_added_below_one_typed_before_it_is_checked_in_its_own_place(
+        app, tmp_path, said):
+    config = {"dfms": [{"id": 1, "chambers": {1: "Ctrl"}}, {"id": 5, "chambers": {1: "Ctrl"}}]}
+    folder = _recording(tmp_path / "rec", ids=(1, 3, 5), config=config)
+    answer = _set(folder, {"dfms": [{"id": 5, "chambers": {1: "Exp", 2: "Exp", 3: "Ctrl"}},
+                                    {"id": 3, "chambers": {1: "Ctrl"}}]})
+    assert answer["ok"] and answer["problems"] == [], answer["problems"]
+    written = answer["result"]["description"]["dfms"]
+    assert [d["id"] for d in written] == [1, 3, 5]
+    assert written[2]["chambers"] == {1: "Exp", 2: "Exp", 3: "Ctrl"}
+    ## A problem with DFM 5 names the place DFM 5 is written in.
+    answer = _set(folder, {"dfms": [{"id": 5, "chambers": {9: "Exp"}},
+                                    {"id": 3, "chambers": {1: "Ctrl"}}]})
+    assert [p["where"] for p in answer["problems"]] == ["dfms[2].chambers.9"]
+
+
+@pytest.mark.parametrize("factor, levels, meaning", [
+    ("Dose", ["0", "0.5"], "0.5"),
+    ("Dose.mM", ["0", "1"], "1"),
+])
+def test_a_level_or_factor_with_a_dot_is_checked_where_it_is_written(
+        app, tmp_path, factor, levels, meaning):
+    folder = _recording(tmp_path / "rec", ids=(1,))
+    answer = _set(folder, {
+        "about": {"factors": {factor: {"kind": "treatment",
+                                       "levels": {meaning: "half a millimolar"}}}},
+        "global": {"experimental_design_factors": {factor: levels}}})
+    assert answer["ok"] and answer["problems"] == [], answer["problems"]
+    about = answer["result"]["description"]["about"]["factors"][factor]
+    assert about == {"kind": "treatment", "levels": {meaning: "half a millimolar"}}
