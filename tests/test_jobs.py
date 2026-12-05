@@ -550,6 +550,42 @@ def test_move_into_data_on_a_read_only_folder(tmp_path, capsys):
         _set_read_only(folder, False)
 
 
+@root_only
+@pytest.mark.parametrize("locked", ["extra_files", "data"])
+def test_move_into_data_says_first_when_a_folder_it_moves_into_cannot_change(
+        tmp_path, capsys, locked):
+    folder = _recording(tmp_path / "rec", filed=False)
+    _write(folder / "notes.txt", "n\n")
+    (folder / locked).mkdir()
+    (folder / locked).chmod(0o555)
+    try:
+        before = _snapshot(tmp_path)
+        code, dry = _job(capsys, "move-into-data", str(folder))
+        assert code == 0 and dry["ok"]
+        assert dry["cannot_write"] == \
+            f"pyFLIC cannot change {folder / locked}, so nothing can be moved."
+        code, done = _job(capsys, "move-into-data", str(folder), "--commit",
+                          "--if-unchanged", dry["basis"])
+        assert code == 1 and not done["ok"] and done["moved"] == []
+        assert _snapshot(tmp_path) == before
+        ## The window's own plan says the same, and moves nothing.
+        assert "cannot change" in recording_folder.plan(str(folder)).refused
+    finally:
+        (folder / locked).chmod(0o755)
+
+
+@root_only
+def test_a_locked_extra_files_nothing_goes_into_is_no_obstacle(tmp_path, capsys):
+    folder = _recording(tmp_path / "rec", filed=False)
+    (folder / "extra_files").mkdir()
+    (folder / "extra_files").chmod(0o555)
+    try:
+        code, dry = _job(capsys, "move-into-data", str(folder))
+        assert code == 0 and dry["ok"] and dry["cannot_write"] is None
+    finally:
+        (folder / "extra_files").chmod(0o755)
+
+
 # --------------------------------------------------------------------------- as a client runs them
 
 

@@ -411,19 +411,29 @@ def plan(folder, new_name: str | None = None, *, check_access: bool = True) -> P
             result.moves.append(Move(source, os.path.join(extra, name), INTO_EXTRA))
     ## The DFM files first, then what PyMCU writes beside them, as it lists them.
     result.moves.sort(key=lambda move: (_ORDER.index(move.kind), _companion_rank(move.name)))
+    if check_access:
+        problem = access_problem(folder, new_name, result.moves)
+        if problem:
+            result.refused = problem
+            result.moves.clear()
     return result
 
 
-def access_problem(folder, new_name: str | None = None) -> str:
+def access_problem(folder, new_name: str | None = None, moves=()) -> str:
     """Why pyFLIC may not make the moves filing *folder* takes, or ``""``:
     it must be able to change *folder* (and, with *new_name*, to make a
-    folder in its parent)."""
+    folder in its parent), and each folder already there that one of
+    *moves* goes into, such as an ``extra_files/`` or an empty ``data/``,
+    so that it never stops half-way."""
     folder = os.path.abspath(str(folder))
     parent = os.path.dirname(folder)
     if new_name is not None and not os.access(parent, os.W_OK):
         return f"pyFLIC cannot make a folder in {parent}"
-    if new_name is None and not os.access(folder, os.W_OK):
+    if not os.access(folder, os.W_OK):
         return f"pyFLIC cannot change {folder}"
+    for into in dict.fromkeys(os.path.dirname(move.destination) for move in moves):
+        if os.path.isdir(into) and not os.access(into, os.W_OK):
+            return f"pyFLIC cannot change {into}"
     return ""
 
 

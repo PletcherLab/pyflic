@@ -119,7 +119,7 @@ help   = "Make a Project of a folder that holds recordings, as the Project panel
 
 [jobs.project-init.values.design]
 kind = "text"
-help = "The design to state, in project.yaml's own keys, as YAML or JSON: notes:, and design: with global: under it. What it states replaces what was read off the members; what it leaves out stays; null or an empty text clears a key, and the dialog's default stands. Without it, the design read off the members."
+help = "The design to state, in project.yaml's own keys, as YAML or JSON: notes:, and design: with global: under it. What it states replaces what was read off the members; what it leaves out stays; null or an empty text clears a key, and the dialog's default stands. A value the dialog would write otherwise, or not at all, is refused. Without it, the design read off the members."
 
 [jobs.project-init.values.write_design_copy]
 kind   = "flag"
@@ -128,7 +128,7 @@ help   = "Also write the design's copy into each member that lacks it, as the di
 
 [jobs.project-init.values.if_unchanged]
 kind = "text"
-help = "With commit: the basis of the dry run the commit follows. Nothing is written if a file the dry run read has changed since."
+help = "With commit: the basis of the dry run the commit follows. Nothing is written if a file the dry run read has changed since, or the design or write_design_copy is not the dry run's."
 
 [jobs.project-create]
 run    = ["pyflic", "project", "create", "{folder}", "--recording={recording}", "--design=-",
@@ -146,12 +146,12 @@ help     = "A recording's folder (or its flic_config.yaml), described and filed:
 
 [jobs.project-create.values.design]
 kind = "text"
-help = "The design to state, in project.yaml's own keys, as YAML or JSON: name:, notes:, and design: with global: under it. What it states replaces what was read off the recordings; what it leaves out stays; null or an empty text clears a key, and the dialog's default stands. Without it, the design read off the recordings, and the folder's name."
+help = "The design to state, in project.yaml's own keys, as YAML or JSON: name:, notes:, and design: with global: under it. What it states replaces what was read off the recordings; what it leaves out stays; null or an empty text clears a key, and the dialog's default stands. A value the dialog would write otherwise, or not at all, is refused. Without it, the design read off the recordings, and the folder's name."
 
 [jobs.project-create.values.if_unchanged]
 kind = "text"
-help = "With commit: the basis of the dry run the commit follows. Nothing is written if a recording or the folder has changed since."
+help = "With commit: the basis of the dry run the commit follows. Nothing is written if a recording or the folder has changed since, or the design is not the dry run's."
 
 [jobs.report]
 run  = ["pyflic", "report", "{folder}", "--json"]
-help = "Write the report of a recording (analysis/experiment_report.pdf, from the analysis already written) or of a Project (<name>_report.pdf, building the Combined Analysis first when it is missing), as pyflic report does: the PDF, the same document as Markdown beside it, and the Markdown's figures. Names each. No dry run: it writes each time."
+help = "Write the report of a recording or a member (analysis/experiment_report.pdf, worked out again from the recording as run-analysis writes it last; a member's with its Project's design) or of a Project (<name>_report.pdf, building the Combined Analysis first when it is missing), as pyflic report does: the PDF, the same document as Markdown beside it, and the Markdown's figures. Names each. No dry run: it writes each time."

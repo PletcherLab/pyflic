@@ -264,6 +264,37 @@ def test_report_names_the_pdf_the_markdown_and_the_figures(tmp_path):
     assert result["pdf"] in answer["wrote"] and result["markdown"] in answer["wrote"]
 
 
+def test_a_members_report_is_written_with_its_projects_design(tmp_path):
+    """As run-analysis runs a member: through its Project, whose design is
+    the authority, so the report agrees with the analysis already written."""
+    filed = tmp_path / "filed"
+    write_csv(filed / "runA" / "data")
+    (filed / "runA" / "flic_config.yaml").write_text(yaml.safe_dump(
+        {"global": design(), "dfms": [{"id": 1, "chambers": dict(CHAMBERS)}]},
+        sort_keys=False))
+    mine = tmp_path / "mine"
+    made = project_create(mine, [str(filed / "runA")], yaml.safe_dump(
+        {"design": {"global": {"constants": {"max_events_cutoff": 98765}}}}), commit=True)
+    assert made["ok"], made["problems"]
+    member = mine / "runA"
+    assert quiet(run_analysis_job, member)["ok"]
+    removed = (member / "analysis" / "removed_chambers.csv").read_bytes()
+    report = member / "analysis" / "experiment_report.md"
+    assert "98765" in report.read_text(encoding="utf-8")
+    answer = quiet(report_job, member)
+    assert answer["ok"], errors(answer)
+    assert answer["result"]["kind"] == "member"
+    assert answer["result"]["markdown"] == str(report)
+    ## The Project's cutoff, as run-analysis's report has it.
+    assert "98765" in report.read_text(encoding="utf-8")
+    assert (member / "analysis" / "removed_chambers.csv").read_bytes() == removed
+    ## pyflic report without --json writes the same.
+    report.unlink()
+    done = _run("report", str(member))
+    assert done.returncode == 0, done.stderr[-2000:]
+    assert "98765" in report.read_text(encoding="utf-8")
+
+
 # --------------------------------------------------------------------------- refusals
 
 
@@ -327,6 +358,71 @@ def test_on_a_project_of_recordings_elsewhere_every_job_works_and_they_stay(tmp_
     assert (mine / "runA" / "qc" / "integrity").is_dir()
     assert (mine / "runA" / "analysis" / "feeding_summary.csv").is_file()
     assert snapshot(filed) == before
+
+
+# --------------------------------------------------------------------------- shortcuts (symlinks)
+
+
+def _linked_project(root: Path) -> tuple[Path, Path]:
+    """A Project whose members are shortcuts to recordings in another folder."""
+    store = root / "store"
+    for n, name in enumerate(("runA", "runB")):
+        write_csv(store / name / "data", seed=n + 1)
+        (store / name / "flic_config.yaml").write_text(yaml.safe_dump(
+            {"dfms": [{"id": 1, "chambers": dict(CHAMBERS)}]}, sort_keys=False))
+    proj = root / "PS"
+    proj.mkdir()
+    (proj / "project.yaml").write_text(yaml.safe_dump(
+        {"name": "PS", "design": {"global": design()}}, sort_keys=False))
+    (proj / "rep1").symlink_to(store / "runA", target_is_directory=True)
+    (proj / "rep2").symlink_to(store / "runB", target_is_directory=True)
+    return proj, store
+
+
+def test_a_member_linked_from_outside_the_project_is_refused_and_nothing_written(tmp_path):
+    proj, store = _linked_project(tmp_path)
+    before = snapshot(store)
+    for job in (run_qc_job, run_analysis_job, report_job):
+        for target in (proj, proj / "rep1"):
+            answer = quiet(job, target)
+            assert not answer["ok"], (job.__name__, target)
+            said = " ".join(errors(answer))
+            assert "shortcut (symlink)" in said and str(store / "runA") in said, said
+            assert answer["wrote"] == []
+    assert snapshot(store) == before
+
+
+def test_wrote_names_each_file_where_it_is_and_flags_one_written_outside(tmp_path):
+    rec = standalone(tmp_path / "real" / "rec")
+    link = tmp_path / "link"
+    link.symlink_to(tmp_path / "real", target_is_directory=True)
+    answer = quiet(run_qc_job, link / "rec")
+    assert answer["ok"], errors(answer)
+    assert answer["wrote"] and all(p.startswith(str(rec) + os.sep) for p in answer["wrote"])
+    ## A folder deep in qc/ that leads elsewhere: what is written there is
+    ## named where it is, and the run is not ok.
+    elsewhere = tmp_path / "elsewhere"
+    elsewhere.mkdir()
+    integrity = rec / "qc" / "integrity"
+    for path in sorted(integrity.rglob("*"), reverse=True):
+        path.unlink() if path.is_file() else path.rmdir()
+    integrity.rmdir()
+    integrity.symlink_to(elsewhere, target_is_directory=True)
+    answer = quiet(run_qc_job, rec)
+    assert not answer["ok"]
+    outside = [p for p in answer["wrote"] if p.startswith(str(elsewhere) + os.sep)]
+    assert outside and any("outside" in e and str(rec) in e for e in errors(answer))
+
+
+def test_an_output_folder_linked_outside_is_refused_before_anything_is_written(tmp_path):
+    rec = standalone(tmp_path / "rec")
+    elsewhere = tmp_path / "elsewhere"
+    elsewhere.mkdir()
+    (rec / "analysis").symlink_to(elsewhere, target_is_directory=True)
+    answer = quiet(run_analysis_job, rec)
+    assert not answer["ok"] and answer["wrote"] == []
+    assert "analysis is a shortcut (symlink)" in " ".join(errors(answer))
+    assert not any(elsewhere.iterdir()) and not (rec / "qc").exists()
 
 
 # --------------------------------------------------------------------------- the command line

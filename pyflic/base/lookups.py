@@ -200,9 +200,19 @@ def _recording(path: str) -> dict:
 
     files: list[dict] = []
     dfms: list[int] = []
+    problem = location.problem or None
     if folder is not None and os.path.isdir(folder):
         dfms = layout.dfm_ids(folder)
-        files = [_entry(os.path.join(folder, name)) for name in _names(folder)
+        try:
+            names = sorted(os.listdir(folder))
+        except OSError as err:
+            ## The recording's data, named by a member, may lie where this
+            ## computer cannot list it: said here, as the rest is answered.
+            names = []
+            problem = problem or (f"pyFLIC cannot list the folder {folder} "
+                                  f"({err.strerror or err}), so it cannot say which "
+                                  "recording files are there.  Check that you may read it.")
+        files = [_entry(os.path.join(folder, name)) for name in names
                  if is_recording_file(name)]
     loose = [name for name in _names(path) if is_recording_file(name)
              and not os.path.isdir(os.path.join(path, name))]
@@ -210,7 +220,7 @@ def _recording(path: str) -> dict:
         "where": where,
         "folder": folder,
         "named_by": location.describe() if location.referenced else None,
-        "problem": location.problem or None,
+        "problem": problem,
         "dfms": dfms,
         "files": files,
         "loose_files": loose,
@@ -653,7 +663,9 @@ The answer:
                   duplicate), with status_detail saying why
   config          the config it reads, and any problem with it
   recording       where its recording is (loose | data | named | none),
-                  the DFMs there and their files with sizes and dates
+                  the DFMs there and their files with sizes and dates,
+                  and any problem reading it, such as a data folder a
+                  member names that cannot be listed
   move_into_data  whether pyFLIC's windows offer to move the loose files
                   into data/ ("offered"), and why not ("reason")
   writable        whether pyFLIC could change the folder; the windows need

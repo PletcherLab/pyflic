@@ -506,6 +506,26 @@ def test_a_folder_that_cannot_be_listed_is_a_failure(tmp_path):
     assert _last_line(done).startswith(f"pyFLIC cannot list the folder {folder}")
 
 
+@root_only
+def test_a_member_whose_recordings_data_cannot_be_listed_is_still_answered(tmp_path, capsys):
+    """The member's own folder can be read; the recording's data it names
+    cannot.  That is said in recording.problem, as inspect says it of the
+    recording's own folder, and the answer stands."""
+    folder, _ = _kinds(tmp_path)["member named from elsewhere"]
+    data = tmp_path / "run-elsewhere" / "data"
+    data.chmod(0)
+    try:
+        answer = _ask(capsys, "inspect", str(folder))
+        done = _run("inspect", str(folder))
+    finally:
+        data.chmod(0o755)
+    assert answer["kind"] == "member" and done.returncode == 0
+    recording = answer["recording"]
+    assert recording["where"] == "named" and recording["folder"] == str(data)
+    assert recording["files"] == [] and recording["dfms"] == []
+    assert recording["problem"].startswith(f"pyFLIC cannot list the folder {data}")
+
+
 def test_no_lookup_loads_qt_or_needs_a_display(tmp_path):
     folder = _recording(tmp_path / "filed", filed=True, config=True)
     env = {k: v for k, v in os.environ.items()
