@@ -516,6 +516,17 @@ def _levels_for(rows: dict[int, list[str]], before: list[str],
     return out
 
 
+def _without_side(entry: dict) -> dict:
+    """A DFM's entry with no ``params.pi_direction``: what a tab keeps once
+    its layout has one well, whose chambers have no side (``_fit_side``)."""
+    params = entry.get("params")
+    if not isinstance(params, dict) or "pi_direction" not in params:
+        return entry
+    params = {k: v for k, v in params.items() if k != "pi_direction"}
+    return {**{k: v for k, v in entry.items() if k != "params"},
+            **({"params": params} if params else {})}
+
+
 def _chamber_text(chambers: Any) -> dict[int, str]:
     """A ``chambers:`` value as ``{chamber: "level, level"}``, for comparing
     two maps however each was written."""
@@ -1502,6 +1513,8 @@ class Form:
         tabs = {m.id: m for m in self.dfms}
         for dfm_id, (entry, rows) in kept.items():
             chambers = _levels_for(rows, factors_before, after)
+            if tabs[dfm_id].pi_direction() is None:
+                entry = _without_side(entry)    # the layout shown took its side away
             tabs[dfm_id].load_dict({**entry, "chambers": chambers}, size)
 
     def _take_map(self, load: dict[int, dict], clear: list[int]) -> list[int]:

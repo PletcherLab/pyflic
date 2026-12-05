@@ -823,3 +823,85 @@ def test_a_member_stating_its_projects_levels_as_text_is_not_refused(app, tmp_pa
     answer = _set(folder, {"global": {"experimental_design_factors": {
         "Genotype": "Ctrl, Exp"}}})
     assert answer["ok"], answer["problems"]
+
+
+# ---------------------------------------------------------------------------
+# What describe show gives, describe set takes back as it is
+# ---------------------------------------------------------------------------
+
+def _corpus():
+    from test_description_editor import CONFIGS
+
+    return CONFIGS
+
+
+@pytest.mark.parametrize("name", list(_corpus()))
+def test_shows_description_is_taken_back_as_an_empty_one_is(app, tmp_path, said, name):
+    """Fed back to describe set, the description show gives changes nothing
+    and is refused for nothing: the answer is the one an empty description
+    gets.  (Before 2026-12-05 a single-well DFM's side, a sex such as
+    [female, virgin] and a factor's kind such as strain were refused.)"""
+    folder = tmp_path / "rec"
+    _write(folder / "flic_config.yaml", _corpus()[name])
+    shown = json.loads(json.dumps(describe.show(folder, PERSON)["description"]))
+    plain = _set(folder, {})
+    again = _set(folder, shown, json_text=True)
+    if not plain["ok"]:
+        assert not again["ok"]
+        return
+    assert again["ok"], again["problems"]
+    assert _messages(again) == _messages(plain)
+    assert again["result"]["diff"] == plain["result"]["diff"]
+
+
+@pytest.mark.parametrize("description, where", [
+    ({"dfms": [{"id": 1, "params": {"pi_direction": "left"}}]}, "dfms[0].params.pi_direction"),
+    ({"about": {"sex": ["female", "virgin"]}}, "about.sex"),
+    ({"about": {"factors": {"G": {"kind": "breed"}}}}, "about.factors.G.kind"),
+])
+def test_a_value_the_editor_cannot_take_is_still_refused_when_it_changes(
+        app, tmp_path, description, where):
+    config = {"about": {"sex": ["female", "unmated"], "factors": {"G": {"kind": "strain"}}},
+              "global": {"chamber_layout": "single_well",
+                         "experimental_design_factors": {"G": ["a"]}},
+              "dfms": [{"id": 1, "params": {"pi_direction": "right"}, "chambers": {1: "a"}}]}
+    folder = _recording(tmp_path / "rec", ids=(1,), config=config)
+    answer = _set(folder, description)
+    assert not answer["ok"]
+    assert [p["where"] for p in answer["problems"] if p["level"] == "error"] == [where]
+
+
+def test_a_dfm_kept_by_start_from_loses_its_side_on_one_well(app, tmp_path, said):
+    """Started from a single-well recording with the same factors, a DFM the
+    other does not map keeps its chambers, and has no side: single-well
+    chambers have none.  describe show's description of the result is taken
+    back by describe set."""
+    from test_description_editor import _same
+
+    mine = {"global": {"experimental_design_factors": {"G": ["Ctrl", "Exp"], "S": ["M", "F"]},
+                       "well_names": {"A": "x", "B": "y"}},
+            "dfms": [{"id": 1, "params": {"pi_direction": "right"},
+                      "chambers": {1: "Ctrl, M", 2: "Exp, F"}},
+                     {"id": 2, "chambers": {1: "Exp, M", 2: "Ctrl, F", 3: "Exp, F"}}]}
+    theirs = {"global": {"chamber_layout": "single_well",
+                         "experimental_design_factors": {"S": ["M", "F"], "G": ["Ctrl", "Exp"]}},
+              "dfms": [{"id": 1, "chambers": {1: "M, Exp", 9: "F, Ctrl"}}]}
+    other = _write(tmp_path / "there" / "flic_config.yaml", theirs)
+    folder = _recording(tmp_path / "here", ids=(1, 2), config=mine)
+    editor = ExperimentEditor(initial_path=folder, person=PERSON)
+    try:
+        assert editor.start_from(other)
+        form = describe.Form(person=PERSON).open(folder)
+        form.start_from(other)
+        _same(editor, form)
+        for config in (editor.collect(), form.collect()):
+            [dfm2] = [d for d in config["dfms"] if d["id"] == 2]
+            assert "params" not in dfm2
+            assert dfm2["chambers"] == {1: "M, Exp", 2: "F, Ctrl", 3: "F, Exp"}
+    finally:
+        editor.close()
+    answer = _set(folder, {}, start_from=other, commit=True)
+    assert answer["ok"], answer["problems"]
+    shown = json.loads(json.dumps(describe.show(folder, PERSON)["description"]))
+    again = _set(folder, shown, json_text=True)
+    assert again["ok"] and again["result"]["diff"] == "", again["problems"]

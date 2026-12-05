@@ -126,6 +126,7 @@ from .description import (  # noqa: F401 - each still importable from here
     _stated_side,
     _states,
     _states_design,
+    _without_side,
     dfm_id_problems,
     dfm_nodes,
     dfms_without_data,
@@ -1767,12 +1768,15 @@ class ExperimentEditor(QMainWindow):
 
     def _keep_maps(self, kept: dict[int, tuple], factors_before: list[str]) -> None:
         """Show again the chamber maps *kept*, each chamber's levels matched to
-        the factors shown now by name."""
+        the factors shown now by name.  A tab the design shown has moved to
+        one well keeps no side: single-well chambers have none."""
         size = _layout_chamber_size(self.chamber_layout())
         after = list(self.factor_table.factors())
         tabs = {w._id_spin.value(): w for w in self._dfm_widgets}
         for dfm_id, (entry, rows) in kept.items():
             chambers = _levels_for(rows, factors_before, after)
+            if tabs[dfm_id].pi_direction() is None:
+                entry = _without_side(entry)    # the layout shown took its side away
             tabs[dfm_id].load_dict({**entry, "chambers": chambers}, size)
 
     def _take_map(self, load: dict[int, dict], clear: list[int]) -> list[int]:

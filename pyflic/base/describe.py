@@ -548,6 +548,9 @@ class _Typing:
             return
         words = about_mod.sex_values(value)
         unknown = [w for w in words if w.lower() not in SEX_OPTIONS]
+        if unknown and words == about_mod.sex_values(
+                self.form.about_section().get(about_mod.SEX_KEY)):
+            return                              # as the form holds it: nothing to type
         if unknown:
             self.error(where, f"about.sex is {', '.join(map(repr, unknown))}: a recording's "
                               f"sex is one word, {', '.join(SEX_OPTIONS)}.",
@@ -618,6 +621,9 @@ class _Typing:
     def kind(self, name: str, value: Any) -> None:
         where = f"about.factors.{name}.kind"
         kind = about_mod._text(value).lower()
+        held = next((row[1] for row in self.form._factor_rows if row[0].strip() == name), "")
+        if kind and kind not in about_mod.FACTOR_KINDS and kind == str(held or "").lower():
+            return                              # as the form holds it: nothing to type
         if kind and kind not in about_mod.FACTOR_KINDS:
             self.error(where, f"about.factors.{name}.kind is {kind!r}; expected one of "
                               f"{', '.join(about_mod.FACTOR_KINDS)}")
@@ -877,6 +883,10 @@ class _Typing:
     def side(self, tab, where: str, value: Any) -> None:
         here = f"{where}.params.pi_direction"
         side = str(value).strip().lower() if isinstance(value, str) else value
+        if tab._chamber_size != 2 and tab.pi_direction() is not None \
+                and _form_params({"pi_direction": value}).get("pi_direction") \
+                == tab.pi_direction():
+            return                              # as the form holds it: nothing to type
         if tab._chamber_size != 2:
             self.error(here, f"DFM {tab.id} is on a single-well layout, whose chambers have "
                              "no side: pi_direction is for two wells.",
