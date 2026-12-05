@@ -50,6 +50,7 @@ from .description import (
     _LAYOUT_LABELS,
     CONFIG_NAME,
     DEFAULT_ORGANISM,
+    ENVIRONMENTAL_MONITOR_PROBLEM,
     MIXED_SEX,
     PR_GROUPS_PAIRED,
     PR_GROUPS_PROGRAM,
@@ -64,6 +65,7 @@ from .description import (
     dfm_nodes,
     read_sex,
 )
+from .utils import ENVIRONMENTAL_MONITOR_ID
 
 #: The keys of a description, at its top.
 DESCRIPTION_KEYS = (about_mod.ABOUT_KEY, "global", "dfms")
@@ -265,7 +267,8 @@ def _fix_for(where: str | None, message: str) -> str | None:
 
 def findings(form: Form) -> list[dict]:
     """The Editor's problems, as the Standard's problems."""
-    fixes = {message: fix for _index, message, fix in form.without_data()}
+    fixes = {message: fix for _index, message, fix
+             in [*form.id_problems(), *form.without_data()]}
     return [_problem(level, where, message, fixes.get(message) or _fix_for(where, message))
             for level, where, message in form.findings()]
 
@@ -785,10 +788,16 @@ class _Typing:
                 if dfm_id != raw_id and str(dfm_id) != str(raw_id).strip():
                     raise ValueError
             except (TypeError, ValueError):
-                self.error(where, f"A DFM's id is a number from 1 to 99, not {raw_id!r}.")
+                self.error(where, f"A DFM's id is a number from 1 to 98, not {raw_id!r}.")
                 continue
-            if not 1 <= dfm_id <= 99:
-                self.error(where, f"A DFM's id is a number from 1 to 99, not {dfm_id}.")
+            if dfm_id == ENVIRONMENTAL_MONITOR_ID:
+                self.error(where, ENVIRONMENTAL_MONITOR_PROBLEM,
+                           "Leave DFM 99 out of the description: its files are the "
+                           "Environmental Monitor's records, which pyFLIC never reads as a "
+                           "DFM's.")
+                continue
+            if not 1 <= dfm_id < ENVIRONMENTAL_MONITOR_ID:
+                self.error(where, f"A DFM's id is a number from 1 to 98, not {dfm_id}.")
                 continue
             if dfm_id in seen:
                 self.error(where, f"The description lists DFM {dfm_id} twice.")

@@ -126,6 +126,7 @@ from .description import (  # noqa: F401 - each still importable from here
     _stated_side,
     _states,
     _states_design,
+    dfm_id_problems,
     dfm_nodes,
     dfms_without_data,
 )
@@ -135,6 +136,7 @@ from .gui_env import sanitize_input_method_environment
 from .ui import ActionButton, Card, Category, TopBar, apply_app_identity, apply_theme
 from .ui import settings as ui_settings
 from .ui.widgets import NoWheelComboBox
+from .utils import ENVIRONMENTAL_MONITOR_ID
 
 WINDOW_TITLE = "FLIC Experiment Editor"
 
@@ -960,6 +962,9 @@ class ExperimentEditor(QMainWindow):
         widget.set_side_default(self._experiment_side())
         widget.update_factors(self.factor_table.factors())
         widget.set_progressive_ratio(self.current_type().has_module("ratio"))
+        ## The number the tab was made for, which its box may not hold
+        ## (dfm_id_problems): Save says so rather than renumber it quietly.
+        widget._given_id = int(dfm_id)
         widget._id_spin.valueChanged.connect(
             lambda value, w=widget: self._on_dfm_id_changed(w, value))
         self._dfm_widgets.insert(index, widget)
@@ -979,15 +984,16 @@ class ExperimentEditor(QMainWindow):
     def _next_dfm(self) -> int | None:
         """The DFM *Add DFM* adds: the first the data holds that has no tab
         yet, else the one after the highest listed (the lowest free number
-        past 99, a DFM's highest).  ``None`` when every number is taken."""
+        past 98, a DFM's highest: 99 is the Environmental Monitor).  ``None``
+        when every number is taken."""
         used = {w._id_spin.value() for w in self._dfm_widgets}
         missing = [i for i in self._found_dfms() if i not in used]
         if missing:
             return missing[0]
         after = max(used, default=0) + 1
-        if after <= 99:
+        if after < ENVIRONMENTAL_MONITOR_ID:
             return after
-        return next((k for k in range(1, 100) if k not in used), None)
+        return next((k for k in range(1, ENVIRONMENTAL_MONITOR_ID) if k not in used), None)
 
     def _add_dfm(self, dfm_id: int | None = None) -> DFMWidget | None:
         """Add DFM *dfm_id*, or the next one (:meth:`_next_dfm`), in number
@@ -1971,6 +1977,12 @@ class ExperimentEditor(QMainWindow):
         return dfms_without_data([w._id_spin.value() for w in self._dfm_widgets],
                                  self._found_dfms())
 
+    def _id_problems(self) -> list[tuple[int, str, str]]:
+        """The DFMs whose number cannot be saved as read, with their fix, in
+        ``describe``'s words (:func:`dfm_id_problems`)."""
+        return dfm_id_problems([(w._id_spin.value(), getattr(w, "_given_id", w._id_spin.value()))
+                                for w in self._dfm_widgets])
+
     def problems(self) -> list[str]:
         """What would make the saved config wrong or refused: unassigned or
         half-assigned chambers, and what the Experiment Type requires; and
@@ -1982,6 +1994,7 @@ class ExperimentEditor(QMainWindow):
         ids = [w._id_spin.value() for w in self._dfm_widgets]
         if len(ids) != len(set(ids)):
             found.append("two DFM tabs have the same id")
+        found += [message for _index, message, _fix in self._id_problems()]
         if not self._design:
             found += self.current_type().validate(self.design_section())
         if self.sex() in about_mod.SEX_CHOICES and self.has_sex_factor():
@@ -2061,8 +2074,10 @@ class ExperimentEditor(QMainWindow):
                     return False
         problems = self.problems()
         if problems and confirm:
-            ## A DFM with no data is said with its fix, as describe says it.
-            fixes = {message: fix for _index, message, fix in self._without_data()}
+            ## A DFM with no data, or a number Save cannot keep, is said with
+            ## its fix, as describe says it.
+            fixes = {message: fix for _index, message, fix
+                     in [*self._id_problems(), *self._without_data()]}
             answer = QMessageBox.question(
                 self, "Save with problems?",
                 "This config has problems:\n\n"

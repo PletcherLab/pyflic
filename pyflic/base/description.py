@@ -37,6 +37,7 @@ from typing import Any, Mapping
 import yaml
 
 from . import about as about_mod
+from .utils import ENVIRONMENTAL_MONITOR_ID, ENVIRONMENTAL_MONITOR_MESSAGE
 
 CONFIG_NAME = "flic_config.yaml"
 
@@ -388,8 +389,10 @@ def dfms_without_data(ids: list[int], found: list[int]) -> list[tuple[int, str, 
     analysis skip such a DFM, and the loader warns of it then.  *found* is
     the DFMs the data holds; while it is empty, no DFM files found yet,
     nothing is said, as the line above the Experiment Editor's DFM list says
-    only that.  These are the words of the Editor's Save and of ``describe
-    show`` and ``describe set``."""
+    only that.  DFM 99 is never said here: its files are the Environmental
+    Monitor's, which no DFM search finds, and :func:`dfm_id_problems` says
+    what is wrong with it.  These are the words of the Editor's Save and of
+    ``describe show`` and ``describe set``."""
     if not found:
         return []
     holds = ", ".join(map(str, found))
@@ -398,7 +401,39 @@ def dfms_without_data(ids: list[int], found: list[int]) -> list[tuple[int, str, 
              f"(it holds DFM {holds}): QC and the analysis skip it.",
              f"Put DFM {dfm_id}'s files in the data or, if it was not run, remove it "
              "in the Experiment Editor.")
-            for index, dfm_id in enumerate(ids) if dfm_id not in found]
+            for index, dfm_id in enumerate(ids)
+            if dfm_id not in found and dfm_id != ENVIRONMENTAL_MONITOR_ID]
+
+
+#: What is wrong with a DFM numbered 99, in the Editor's Save and ``describe``.
+ENVIRONMENTAL_MONITOR_PROBLEM = (f"{ENVIRONMENTAL_MONITOR_MESSAGE}: the analysis refuses a "
+                                 "config that describes it")
+ENVIRONMENTAL_MONITOR_FIX = ("Remove DFM 99 in the Experiment Editor: its files are the "
+                             "Environmental Monitor's records, which pyFLIC never reads as a "
+                             "DFM's.")
+
+
+def dfm_id_problems(tabs: list[tuple[int, int]]) -> list[tuple[int, str, str]]:
+    """Each DFM tab whose number cannot be saved as the analysis would read
+    it, as ``(index, message, fix)``, *index* its place in *tabs*.
+
+    *tabs* gives each tab's ``(number, number given)``: the number its box
+    holds, 1 to 99, and the one its file or data gave it.  A number the box
+    could not hold was changed to its nearest, which Save would write: that
+    is said, never done quietly.  DFM 99 is the Environmental Monitor, which
+    the loader refuses.  These are the words of the Editor's Save and of
+    ``describe show`` and ``describe set``."""
+    out: list[tuple[int, str, str]] = []
+    for index, (dfm_id, given) in enumerate(tabs):
+        if given != dfm_id:
+            out.append((index,
+                        f"DFM {given} cannot be kept: the Experiment Editor numbers DFMs "
+                        f"1 to 98, so Save would write it as DFM {dfm_id}",
+                        f"Describe DFM {given} in {CONFIG_NAME} by hand: pyFLIC's editors "
+                        "number DFMs 1 to 98."))
+        elif dfm_id == ENVIRONMENTAL_MONITOR_ID:
+            out.append((index, ENVIRONMENTAL_MONITOR_PROBLEM, ENVIRONMENTAL_MONITOR_FIX))
+    return out
 
 
 def _levels_for(rows: dict[int, list[str]], before: list[str],
@@ -477,6 +512,9 @@ class ChamberMap:
         from .experiment_types.progressive_ratio import CHAMBER_GROUPS
 
         self.id = _id_box(dfm_id)
+        #: The number the tab was made for, which its box may not hold
+        #: (:func:`dfm_id_problems`).
+        self._given_id = int(dfm_id)
         self._chamber_size = chamber_size
         self._factor_levels: dict[str, list[str]] = {}
         self._unmanaged: dict[str, Any] = {}
@@ -1562,6 +1600,11 @@ class Form:
         (:func:`dfms_without_data`)."""
         return dfms_without_data([m.id for m in self.dfms], self.found_dfms())
 
+    def id_problems(self) -> list[tuple[int, str, str]]:
+        """The DFMs whose number cannot be saved as read, with their fix
+        (:func:`dfm_id_problems`)."""
+        return dfm_id_problems([(m.id, m._given_id) for m in self.dfms])
+
     def findings(self) -> list[tuple[str, str | None, str]]:
         """:meth:`problems` as ``(level, where, message)``: ``error`` for what
         makes the analysis wrong (the chambers, a DFM twice, what the
@@ -1577,6 +1620,8 @@ class Form:
         ids = [m.id for m in self.dfms]
         if len(ids) != len(set(ids)):
             found.append(("error", "dfms", "two DFM tabs have the same id"))
+        found += [("error", f"dfms[{index}].id", message)
+                  for index, message, _fix in self.id_problems()]
         if not self.design:
             found += [("error", "global", message)
                       for message in self.current_type().validate(self.design_section())]

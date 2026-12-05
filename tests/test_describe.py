@@ -607,3 +607,79 @@ def test_a_sex_that_is_not_female_male_or_mixed_is_refused(app, tmp_path, stated
     answer = _set(folder, {"about": {"sex": stated}})
     assert not answer["ok"]
     assert [p["where"] for p in answer["problems"]] == ["about.sex"]
+
+
+# ---------------------------------------------------------------------------
+# DFM numbers: 99 is the Environmental Monitor, and a number the Editor
+# cannot hold is said, never changed quietly
+# ---------------------------------------------------------------------------
+
+def test_dfm_99_is_refused_as_the_environmental_monitor(app, tmp_path, said):
+    from pyflic.base.utils import ENVIRONMENTAL_MONITOR_MESSAGE
+
+    folder = _recording(tmp_path / "rec", ids=(1, 2, 99))
+    before = sorted(p.name for p in folder.iterdir())
+    answer = _set(folder, {"dfms": [{"id": 99, "chambers": {1: "Ctrl", 2: "Exp"}}]},
+                  commit=True)
+    assert not answer["ok"] and answer["wrote"] == []
+    assert [(p["where"], p["level"]) for p in answer["problems"]] == [("dfms[0]", "error")]
+    assert answer["problems"][0]["message"].startswith(ENVIRONMENTAL_MONITOR_MESSAGE)
+    assert sorted(p.name for p in folder.iterdir()) == before
+
+
+def test_a_config_describing_dfm_99_is_refused_as_the_editor_warns(app, tmp_path, said):
+    from pyflic.base.utils import ENVIRONMENTAL_MONITOR_MESSAGE
+
+    config = {"dfms": [{"id": 1, "chambers": {1: "a"}}, {"id": 99, "chambers": {1: "a"}}]}
+    folder = _recording(tmp_path / "rec", ids=(1, 99), config=config)
+    editor = ExperimentEditor(initial_path=folder, person=PERSON)
+    try:
+        expected = editor.problems()
+    finally:
+        editor.close()
+    assert len(expected) == 1 and expected[0].startswith(ENVIRONMENTAL_MONITOR_MESSAGE)
+    ## Not "the data holds no DFM 99": its files are there, and the loader refuses it.
+    shown = describe.show(folder, PERSON)
+    assert [(p["where"], p["level"], p["message"]) for p in shown["problems"]] == [
+        ("dfms[1].id", "error", expected[0])]
+    assert shown["problems"][0]["fix"]
+    answer = _set(folder, {}, commit=True)
+    assert not answer["ok"] and _messages(answer) == expected
+
+
+@pytest.mark.parametrize("given, kept", [(0, 1), (150, 99)])
+def test_a_dfm_the_editor_cannot_number_is_refused_not_renumbered(
+        app, tmp_path, said, given, kept):
+    config = {"dfms": [{"id": given, "chambers": {1: "a"}}, {"id": 2, "chambers": {1: "a"}}]}
+    folder = _recording(tmp_path / "rec", ids=(given, 2), config=config)
+    path = folder / "flic_config.yaml"
+    before = path.read_bytes()
+    editor = ExperimentEditor(initial_path=folder, person=PERSON)
+    try:
+        expected = editor.problems()
+    finally:
+        editor.close()
+    said_of_it = [p for p in expected if p.startswith(f"DFM {given} ")]
+    assert said_of_it and f"DFM {kept}" in said_of_it[0]
+    answer = _set(folder, {"about": {"title": "T"}}, commit=True)
+    assert not answer["ok"] and answer["wrote"] == []
+    assert _messages(answer) == expected
+    assert ("dfms[0].id", "error") in [(p["where"], p["level"]) for p in answer["problems"]]
+    assert path.read_bytes() == before
+
+
+@pytest.mark.parametrize("dfm_id", [0, 100, -1])
+def test_a_description_naming_a_dfm_outside_1_to_98_is_refused(app, tmp_path, dfm_id):
+    folder = _recording(tmp_path / "rec", ids=(1,))
+    answer = _set(folder, {"dfms": [{"id": dfm_id, "chambers": {1: "a"}}]})
+    assert not answer["ok"]
+    assert _messages(answer, "error") == [f"A DFM's id is a number from 1 to 98, not {dfm_id}."]
+
+
+def test_add_dfm_never_adds_dfm_99(app, tmp_path, said):
+    folder = _recording(tmp_path / "rec", ids=(98,), config={"dfms": [{"id": 98}]})
+    editor = ExperimentEditor(initial_path=folder, person=PERSON)
+    try:
+        assert editor._next_dfm() == 1
+    finally:
+        editor.close()
