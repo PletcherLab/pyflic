@@ -484,6 +484,68 @@ def test_create_refuses_what_it_cannot_make(tmp_path):
     assert not (tmp_path / "mine").exists() and not (filed / "runA" / "analysis_here").exists()
 
 
+def test_create_refuses_a_member_name_the_project_keeps_for_its_own(tmp_path):
+    odd = tmp_path / "odd"
+    _recording(odd / "aaa")
+    for name in ("project.yaml", "Analysis", "PLOT_SPECS.yaml"):
+        _recording(odd / name)
+        answer = project_create(tmp_path / "mine", [str(odd / "aaa"), str(odd / name)],
+                                commit=True)
+        assert not answer["ok"] and name in " ".join(_errors(answer)), answer["problems"]
+        assert not (tmp_path / "mine").exists()
+    ## Two names one drive may take for one (Windows', or a Mac's).
+    _recording(tmp_path / "a" / "RunA")
+    _recording(tmp_path / "b" / "runa")
+    answer = project_create(tmp_path / "mine", [str(tmp_path / "a" / "RunA"),
+                                                str(tmp_path / "b" / "runa")], commit=True)
+    assert not answer["ok"] and "only in case" in " ".join(_errors(answer))
+    assert not (tmp_path / "mine").exists()
+
+
+def test_a_commit_that_fails_part_way_says_what_it_wrote(tmp_path, monkeypatch):
+    import errno
+
+    from pyflic.base import project_jobs
+
+    writes = project_jobs.write_atomically
+
+    def failing(path, text):
+        if Path(path).name == "project.yaml":
+            raise OSError(errno.EACCES, "Permission denied", str(path))
+        return writes(path, text)
+
+    monkeypatch.setattr(project_jobs, "write_atomically", failing)
+    _recording(tmp_path / "filed" / "runA")
+    mine = tmp_path / "mine"
+    answer = project_create(mine, [str(tmp_path / "filed" / "runA")], commit=True)
+    assert not answer["ok"]
+    assert answer["wrote"] == [str(mine / "runA" / "flic_member.yaml")]
+    assert str(mine / "project.yaml") in _errors(answer)[0]
+    assert "Permission denied" in _errors(answer)[0]
+    ## project init, stopped writing the design into its second member.
+    adopt = project_mod.adopt_design
+
+    def stops_at_rep2(folder, names=None):
+        if names == ["rep2"]:
+            raise OSError(errno.EACCES, "Permission denied", str(folder / "rep2"))
+        return adopt(folder, names)
+
+    monkeypatch.setattr(project_mod, "adopt_design", stops_at_rep2)
+    monkeypatch.setattr(project_jobs, "write_atomically", writes)
+    study = _study(tmp_path / "study")
+    answer = project_init(study, write_design_copy=True, commit=True)
+    assert not answer["ok"]
+    assert answer["wrote"] == [str(study / "project.yaml"), str(study / "rep1" / "flic_config.yaml")]
+    assert answer["result"]["design_copy"]["written_into"] == ["rep1"]
+    monkeypatch.setattr(project_jobs, "write_atomically", failing)
+    ## And through the command line, whose answer used to drop what was written.
+    from pyflic.base import jobs
+
+    answer = jobs._run("project create", None, str(tmp_path / "mine2"),
+                       {"--recording": [str(tmp_path / "filed" / "runA")], "--commit": True})
+    assert answer["wrote"] == [str(tmp_path / "mine2" / "runA" / "flic_member.yaml")]
+
+
 # --------------------------------------------------------------------------- the command line
 
 

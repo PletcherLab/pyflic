@@ -416,6 +416,17 @@ def _written_outside(folder: Path, paths: list) -> list[dict]:
     return out
 
 
+def _stopped(err: OSError, folder: Path) -> dict:
+    """What a commit that stopped part-way says: wrote still lists what it
+    wrote before."""
+    where = err.filename or folder
+    return _problem("error", None,
+                    f"pyFLIC could not write {where} ({err.strerror or err}), so it stopped "
+                    "there: wrote lists what it had written before.",
+                    "Check that you may change the folder, then correct or remove what it "
+                    "wrote and run the dry run again.")
+
+
 def _loads(folder: Path, problems: list[dict]) -> None:
     """What the Hub says when the saved Project does not load."""
     try:
@@ -552,13 +563,21 @@ def project_init(target, text: str = "", *, write_design_copy: bool = False,
     if cannot:
         problems.append(_problem("error", None, cannot))
         return _finish(answer)
-    write_atomically(folder / project_mod.PROJECT_FILENAME, plan["text"])
-    answer["wrote"].append(real(folder / project_mod.PROJECT_FILENAME))
-    _write_beside(folder, plan, problems, answer["wrote"], answer["removed"])
-    if adopt:
-        changed = project_mod.adopt_design(folder, adopt)
-        answer["wrote"] += [real(folder / name / project_mod.CONFIG_FILENAME) for name in changed]
-        result["design_copy"]["written_into"] = changed
+    try:
+        write_atomically(folder / project_mod.PROJECT_FILENAME, plan["text"])
+        answer["wrote"].append(real(folder / project_mod.PROJECT_FILENAME))
+        _write_beside(folder, plan, problems, answer["wrote"], answer["removed"])
+        if adopt:
+            ## One member at a time, so that wrote holds each as it is written.
+            changed: list[str] = []
+            result["design_copy"]["written_into"] = changed
+            for name in adopt:
+                if project_mod.adopt_design(folder, [name]):
+                    changed.append(name)
+                    answer["wrote"].append(real(folder / name / project_mod.CONFIG_FILENAME))
+    except OSError as err:
+        problems.append(_stopped(err, folder))
+        return _finish(answer)
     _loads(folder, problems)
     return _finish(answer)
 
@@ -693,6 +712,7 @@ def project_create(target, recordings: list[str], text: str = "", *, commit: boo
         problems.append(_problem("error", None, str(err)))
         return answer
     names: dict[str, dict] = {}
+    kept = _projects_own(str(stated.get("name") or "").strip() or folder.name)
     for item in found:
         name = item["folder"].name
         if name in names:
@@ -701,6 +721,22 @@ def project_create(target, recordings: list[str], text: str = "", *, commit: boo
                 f"Two recordings are both named {name}: {names[name]['folder']} and "
                 f"{item['folder']}.  Each becomes a member folder of that name.",
                 "Give one recording only once, or make the Project from each in turn."))
+            continue
+        same = next((other for other in names if other.casefold() == name.casefold()), None)
+        if same is not None:
+            problems.append(_problem(
+                "error", "recording",
+                f"Two recordings are named {same} and {name}, which differ only in case: "
+                f"{names[same]['folder']} and {item['folder']}.  Each becomes a member folder "
+                "of that name, and on Windows and a Mac they would be one folder.",
+                "Make the Project from each in turn, or rename one recording's folder."))
+            continue
+        if name.casefold() in kept or name.startswith("."):
+            problems.append(_problem(
+                "error", "recording",
+                f"The recording {item['folder']} is named {name}, which the Project keeps for "
+                "its own files and results, so it cannot be a member folder of that name.",
+                "Rename the recording's folder, or make the Project from the others."))
             continue
         if inside(folder, item["folder"]) or inside(item["folder"], folder):
             problems.append(_problem(
@@ -772,18 +808,34 @@ def project_create(target, recordings: list[str], text: str = "", *, commit: boo
     if cannot:
         problems.append(_problem("error", None, cannot))
         return _finish(answer)
-    folder.mkdir(parents=False, exist_ok=True)
-    for member in order:
-        item = names[member]
-        (folder / member).mkdir(exist_ok=False)
-        path = folder / member / layout.MEMBER_FILENAME
-        write_atomically(path, member_text(item["config"], item["data"]))
-        answer["wrote"].append(real(path))
-    write_atomically(folder / project_mod.PROJECT_FILENAME, plan["text"])
-    answer["wrote"].append(real(folder / project_mod.PROJECT_FILENAME))
+    try:
+        folder.mkdir(parents=False, exist_ok=True)
+        for member in order:
+            item = names[member]
+            (folder / member).mkdir(exist_ok=False)
+            path = folder / member / layout.MEMBER_FILENAME
+            write_atomically(path, member_text(item["config"], item["data"]))
+            answer["wrote"].append(real(path))
+        write_atomically(folder / project_mod.PROJECT_FILENAME, plan["text"])
+        answer["wrote"].append(real(folder / project_mod.PROJECT_FILENAME))
+    except OSError as err:
+        problems.append(_stopped(err, folder))
+        return _finish(answer)
     _write_beside(folder, plan, problems, answer["wrote"], answer["removed"])
     _loads(folder, problems)
     return _finish(answer)
+
+
+def _projects_own(name: str) -> set[str]:
+    """The names, folded for case, a Project keeps at its top for its own
+    files and results: no member folder may take one."""
+    from . import pubfigures, slices
+    from .experiment_types import library
+
+    return {n.casefold() for n in (
+        project_mod.PROJECT_FILENAME, library.COPY_NAME, pubfigures.SPECS_FILENAME,
+        "analysis", "figures", slices.DIRNAME, f"{name}_report.pdf", f"{name}_report.md",
+        f"{name}_report_figures")}
 
 
 def _refuse_create(folder: Path, recordings: list[str]) -> None:

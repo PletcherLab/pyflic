@@ -397,6 +397,9 @@ from the copy a member keeps beside its config.  With
 lacks it, as the dialog's Write the design into the members does: only
 global:, and only for a member whose description agrees with the design.
 
+If a write fails part-way, it stops there, and wrote lists what it had
+written.
+
 What it refuses, with the dialog's message: a design the dialog's Save
 refuses, such as cutoffs that are not numbers or a level the design does
 not declare.  It refuses an Experiment Type it cannot find, shipped, in the
@@ -452,8 +455,12 @@ here lacks is read from the copy kept beside a recording
 (experiment_type.yaml), and the Project gets a copy of its own.
 
 What it refuses: a folder that already holds files, two recordings with one
-name, a recording that is not described or has no DFM data, a recording and
-the Project inside one another, and an Experiment Type it cannot find.
+name or with names that differ only in case, a recording named as one of
+the Project's own files or folders (project.yaml, experiment_type.yaml,
+plot_specs.yaml, analysis, figures, slices, its report), a recording that
+is not described or has no DFM data, a recording and the Project inside one
+another, and an Experiment Type it cannot find.  If a write fails part-way,
+it stops there, and wrote lists what it had written.
 
   --recording RECORDING   a recording's folder; give it once for each
   --design FILE | -       the design to state; - reads it from stdin
