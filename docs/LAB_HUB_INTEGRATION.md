@@ -311,6 +311,20 @@ Lookups and Jobs above. They rely on this behaviour, on `claudecode`:
   recording is a filed run, so the Skills never give `project-create` a recording that is
   not one. `project-create` must write nothing beside a recording it reads, and each
   `flic_member.yaml` must keep naming the recording's own `flic_config.yaml` and `data/`.
+- **What the Jobs refuse, and the paths they answer:**
+  - `run-qc`, `run-analysis` and `report` refuse a member, or a results folder, that is a
+    link leading out of the Project; `project-init` and `project-create` refuse a write
+    through one. `would_write`, `would_remove` and `wrote` name real paths, links
+    followed, and a file written outside the folder anyway is an error in the answer.
+  - `report` on a member loads it through its Project, as `run-analysis` does, and answers
+    `result.kind` `member`.
+  - A value stated with `--design` that pyFLIC would write differently, or not at all, is an
+    error naming its key, and nothing is written; so is an Experiment Type found nowhere.
+  - `project-init`'s and `project-create`'s basis binds what the command states (the
+    design, notes, name and `--write-design-copy`) as well as the files: a commit whose
+    values differ from its dry run's writes nothing.
+  - `move-into-data`'s dry run gives `cannot_write` when `data/` or `extra_files/` cannot
+    change.
 - **A member opens in the Analysis Hub as an experiment,** `labhub window pyFLIC --folder
   <member>`, whether it holds `flic_config.yaml` or `flic_member.yaml`. The Skills send the
   person from there to the QC Viewer, by the labels **QC**, **Experiment**, **View** and
@@ -345,7 +359,8 @@ folder", "pyflic" and "The `about:` section").
   they are. A `flic_member.yaml` naming a recording that is not filed is refused: "File
   that recording first (labdata new-run --from), and name its run's own flic_config.yaml
   and data". In a Chat it says instead to submit that recording on its own first, and the
-  Project again once a registry owner has accepted it.
+  Project again once a registry owner has accepted it. Two members that name one run are
+  refused, naming both, and nothing is written in a run filed already.
 - **Read by people, for LabData's Code version:** the version at the head of `summary.txt`
   (`pyFLIC version: …`) and in each report's footer.
 
