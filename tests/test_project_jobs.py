@@ -249,6 +249,25 @@ def test_a_commit_after_a_change_writes_nothing(tmp_path):
     assert not (folder / "project.yaml").exists()
 
 
+def test_the_basis_binds_what_the_command_states_too(tmp_path):
+    folder = _study(tmp_path / "study")
+    dry = project_init(folder, "notes: First.\n")
+    for text, copy in (("notes: First.\n", True), ("notes: Second.\n", False), ("", False)):
+        answer = project_init(folder, text, write_design_copy=copy, commit=True,
+                              if_unchanged=dry["basis"])
+        assert not answer["ok"] and "has changed since the dry run" in _errors(answer)[0]
+        assert answer["wrote"] == [] and not (folder / "project.yaml").exists()
+    ## The same values, written as JSON, are the same statement.
+    answer = project_init(folder, '{"notes": "First."}', commit=True, if_unchanged=dry["basis"])
+    assert answer["ok"], answer["problems"]
+    _recording(tmp_path / "filed" / "runA")
+    runs = [str(tmp_path / "filed" / "runA")]
+    dry = project_create(tmp_path / "mine", runs, "name: One\n")
+    answer = project_create(tmp_path / "mine", runs, "name: Two\n", commit=True,
+                            if_unchanged=dry["basis"])
+    assert not answer["ok"] and not (tmp_path / "mine").exists()
+
+
 def test_on_a_folder_it_cannot_change_the_dry_run_answers_the_same(tmp_path, read_only):
     folder = _study(tmp_path / "study")
     writable = project_init(folder)

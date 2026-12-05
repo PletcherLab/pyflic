@@ -409,7 +409,9 @@ a folder that is not a member.
   --write-design-copy     also write the design's copy into the members
   --commit                write; without it nothing is written
   --if-unchanged BASIS    with --commit: write nothing if a file read has
-                          changed since the dry run that gave BASIS
+                          changed since the dry run that gave BASIS, or
+                          the design or --write-design-copy is not that
+                          dry run's
 
 {_ANSWER}
 result holds: folder, project_file, name, design_read_from (the first
@@ -458,7 +460,7 @@ the Project inside one another, and an Experiment Type it cannot find.
   --commit                write; without it nothing is written
   --if-unchanged BASIS    with --commit: write nothing if a recording or the
                           folder has changed since the dry run that gave
-                          BASIS
+                          BASIS, or the design is not that dry run's
 
 {_ANSWER}
 result holds: folder, project_file, name, design_read_from (the first

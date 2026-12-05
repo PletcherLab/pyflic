@@ -128,7 +128,7 @@ help   = "Also write the design's copy into each member that lacks it, as the di
 
 [jobs.project-init.values.if_unchanged]
 kind = "text"
-help = "With commit: the basis of the dry run the commit follows. Nothing is written if a file the dry run read has changed since."
+help = "With commit: the basis of the dry run the commit follows. Nothing is written if a file the dry run read has changed since, or the design or write_design_copy is not the dry run's."
 
 [jobs.project-create]
 run    = ["pyflic", "project", "create", "{folder}", "--recording={recording}", "--design=-",
@@ -150,7 +150,7 @@ help = "The design to state, in project.yaml's own keys, as YAML or JSON: name:,
 
 [jobs.project-create.values.if_unchanged]
 kind = "text"
-help = "With commit: the basis of the dry run the commit follows. Nothing is written if a recording or the folder has changed since."
+help = "With commit: the basis of the dry run the commit follows. Nothing is written if a recording or the folder has changed since, or the design is not the dry run's."
 
 [jobs.report]
 run  = ["pyflic", "report", "{folder}", "--json"]

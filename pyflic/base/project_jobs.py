@@ -21,7 +21,8 @@ Both are Jobs (the Lab App Standard's "A Job's answer"): a dry run unless
 given ``--commit``.  The dry run reads everything and says the design it
 would write, and writes nothing, so it answers the same on a folder pyFLIC
 cannot change but for ``cannot_write``.  ``--commit --if-unchanged BASIS``
-writes nothing if a file the dry run read has changed since.
+writes nothing if a file the dry run read has changed since, or if the
+design or options given are not the dry run's.
 
 A design given with ``--design`` (``project.yaml``'s own keys: ``notes:``,
 and ``design: {global: …}``; ``name:`` for ``project create``) is put in
@@ -528,7 +529,8 @@ def project_init(target, text: str = "", *, write_design_copy: bool = False,
         would.append(plan["specs"])
     would += [folder / name / project_mod.CONFIG_FILENAME for name in adopt]
     problems += _written_outside(folder, would + would_remove)
-    basis = _init_basis(folder, members, plan)
+    basis = _init_basis(folder, members, plan) + _stated_digest(stated, plan, would,
+                                                                 would_remove)
     if (folder / project_mod.PROJECT_FILENAME).exists():
         problems.append(_problem("error", None, f"{folder} became a Project while pyFLIC "
                                                 "was reading it."))
@@ -542,9 +544,10 @@ def project_init(target, text: str = "", *, write_design_copy: bool = False,
         return _finish(answer)
     if if_unchanged is not None and if_unchanged != basis:
         problems.append(_problem("error", None,
-                                 f"{folder} has changed since the dry run that gave that basis, "
-                                 "so nothing was written.",
-                                 "Run the dry run again, and read what it would write now."))
+                                 f"{folder}, or the design or options given, has changed since "
+                                 "the dry run that gave that basis, so nothing was written.",
+                                 "Run the dry run again with what this commit gives, and read "
+                                 "what it would write now."))
         return _finish(answer)
     if cannot:
         problems.append(_problem("error", None, cannot))
@@ -575,6 +578,27 @@ def _refuse_init(folder: Path) -> None:
             f"'{folder.name}' is an Experiment Directory, not a Project.  Initialize the "
             f"folder that holds it, '{folder.parent}', so that '{folder.name}' becomes one "
             "of its members.")
+
+
+def _canonical(value: Any) -> Any:
+    """*value* in one form whatever its order or notation: YAML and JSON of
+    the same values give the same."""
+    if isinstance(value, Mapping):
+        return ("{}", sorted((repr(k), _canonical(v)) for k, v in value.items()))
+    if isinstance(value, (list, tuple)):
+        return [_canonical(v) for v in value]
+    return repr(value)
+
+
+def _stated_digest(stated: Mapping, plan: dict, would: list, would_remove: list) -> str:
+    """What the command states and what the dry run would do with it, for the
+    basis: a commit given another design, or another option such as
+    ``--write-design-copy``, is not the dry run it names.  Joined to the
+    files' basis with ``+``."""
+    parts = [repr(_canonical(stated)).encode("utf-8"), plan["text"].encode("utf-8"),
+             *(os.fsencode(real(p)) for p in would), b"remove",
+             *(os.fsencode(real(p)) for p in would_remove)]
+    return "+" + _digest(parts)[len("v1:"):][:32]
 
 
 def _init_basis(folder: Path, members: list[str], plan: dict) -> str:
@@ -731,7 +755,8 @@ def project_create(target, recordings: list[str], text: str = "", *, commit: boo
         would.append(plan["copy_path"])
     if plan["specs"] is not None:
         would.append(plan["specs"])
-    basis = _create_basis(folder, [names[m] for m in order])
+    basis = _create_basis(folder, [names[m] for m in order]) + _stated_digest(
+        stated, plan, would, [])
     cannot = _cannot_create(folder)
     if not commit:
         answer.update({"cannot_write": cannot, "basis": basis,
@@ -739,9 +764,10 @@ def project_create(target, recordings: list[str], text: str = "", *, commit: boo
         return _finish(answer)
     if if_unchanged is not None and if_unchanged != basis:
         problems.append(_problem("error", None,
-                                 "A recording or the folder has changed since the dry run that "
-                                 "gave that basis, so nothing was written.",
-                                 "Run the dry run again, and read what it would write now."))
+                                 "A recording or the folder, or the design given, has changed "
+                                 "since the dry run that gave that basis, so nothing was written.",
+                                 "Run the dry run again with what this commit gives, and read "
+                                 "what it would write now."))
         return _finish(answer)
     if cannot:
         problems.append(_problem("error", None, cannot))
