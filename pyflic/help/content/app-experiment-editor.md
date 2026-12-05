@@ -180,7 +180,8 @@ each listed DFM the data does not hold, since QC and the analysis skip it, and s
 do: put its files in the data or, if it was not run, remove it. Nothing is said while no DFM
 files are found at all. **Save** also warns of a DFM 99, the Environmental Monitor, which
 the analysis refuses, and of a DFM whose number the editor cannot hold (it numbers DFMs 1
-to 98), which it would save under the nearest number. **Add DFM** never adds DFM 99.
+to 98), which it would save under the nearest number: that DFM's tab already shows that
+number, and the warning names the number the file gave. **Add DFM** never adds DFM 99.
 
 On a two-well layout each DFM also has **PI Direction**, **left** or **right**: the side
 well A is on in that DFM's chambers, whose preference index is 1. It is fixed when the

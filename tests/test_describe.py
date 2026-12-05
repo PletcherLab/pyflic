@@ -678,6 +678,22 @@ def test_a_dfm_the_editor_cannot_number_is_refused_not_renumbered(
     assert path.read_bytes() == before
 
 
+@pytest.mark.parametrize("given, kept", [(0, 1), (150, 99)])
+def test_the_editors_tab_names_the_number_its_box_holds(app, tmp_path, said, given, kept):
+    """The tab and its box agree on the number Save would write, and Save
+    still says that the number read cannot be kept."""
+    config = {"dfms": [{"id": given, "chambers": {1: "a"}}, {"id": 2, "chambers": {1: "a"}}]}
+    folder = _recording(tmp_path / "rec", ids=(given, 2), config=config)
+    editor = ExperimentEditor(initial_path=folder, person=PERSON)
+    try:
+        assert [editor.dfm_tabs.tabText(i) for i in range(editor.dfm_tabs.count())] \
+            == [f"DFM {w._id_spin.value()}" for w in editor._dfm_widgets] \
+            == [f"DFM {kept}", "DFM 2"]
+        assert [p for p in editor.problems() if p.startswith(f"DFM {given} cannot be kept")]
+    finally:
+        editor.close()
+
+
 @pytest.mark.parametrize("dfm_id", [0, 100, -1])
 def test_a_description_naming_a_dfm_outside_1_to_98_is_refused(app, tmp_path, dfm_id):
     folder = _recording(tmp_path / "rec", ids=(1,))

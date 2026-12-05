@@ -970,7 +970,10 @@ class ExperimentEditor(QMainWindow):
         widget._id_spin.valueChanged.connect(
             lambda value, w=widget: self._on_dfm_id_changed(w, value))
         self._dfm_widgets.insert(index, widget)
-        self.dfm_tabs.insertTab(index, self._scrolled(widget), f"DFM {dfm_id}")
+        ## Named for the number its box holds, which Save writes: a number
+        ## read that the box cannot hold is said by Save, not by the tab.
+        self.dfm_tabs.insertTab(index, self._scrolled(widget),
+                                f"DFM {widget._id_spin.value()}")
         return widget
 
     def _on_dfm_id_changed(self, widget: DFMWidget, value: int) -> None:
