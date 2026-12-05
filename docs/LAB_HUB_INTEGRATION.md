@@ -9,7 +9,7 @@ this one, so that a change here does not quietly break them.
 **Status:** written 2026-11-28 by the Lab Hub's session, from the contract it summarises:
 `../PletcherLabHub/docs/LAB_APP_STANDARD.md` (the Lab App Standard). Where this file and
 the Standard disagree, the Standard is right. The Lab Hub's words (Lab App, App Manifest,
-Window, Lookup, Handover, Current Person, Lab Data Store, Wizard) are defined in
+Window, Lookup, Job, Handover, Current Person, Lab Data Store, Wizard, Chat) are defined in
 `../PletcherLabHub/CONTEXT.md`. Vita (BioAI_Initiative) is not covered yet.
 
 ## How the pieces fit
@@ -27,6 +27,21 @@ Window, Lookup, Handover, Current Person, Lab Data Store, Wizard) are defined in
   - a **folder** to work in, as a bare path for the analysis apps;
   - the **Lab Data Store**, LabData's managed root, as `--managed=FOLDER` for LabData, and
     in `LABHUB_STORE` always.
+- **A Chat** is a person having Claude do the lab's work (the Lab Hub's ADR-0011). Claude
+  reaches pyFLIC only through the Lab Hub, with the Lookups and **Jobs** pyFLIC's manifest
+  publishes: `labhub lookup` and `labhub job` now, the Lab Connector (`labhub mcp`) later.
+  A Job is work done with no window. Their `help` in the manifest is all Claude is told
+  about them. Every command Claude runs in a Chat carries `LABHUB_CHAT=1`, set by the Lab
+  Plugin or the Chat Panel; a Lookup or a Job inherits it, and a Window never does, since a
+  Window is the person's (the Standard's "In a Chat: `LABHUB_CHAT`"). An analysis app need
+  not read it.
+- **The Lab Plugin** (`../PletcherLabHub/agent/lab-plugin/`) is what Claude Code loads for
+  a Chat. Its Skills follow the Wizards' steps with the apps' Lookups and Jobs. Its guard
+  refuses any call to pyFLIC's own commands, and names the Hub Command that does the same,
+  worked out from `labapp.toml` alone. Beside it, `../PletcherLabHub/agent/lab-settings.json`
+  denies each program `labapp.toml` starts, by its first word (by its module after
+  `python -m`): a new program there must join that list, which the Lab Hub's
+  `tests/test_lab_settings.py` checks against this repository.
 - **The Wizards** are the Lab Hub's step-by-step pages, one card per analysis app: **File a
   new recording** (pySurv's is **File a finished lifespan**), **Bring in a Project** and
   **Make an analysis**.
@@ -55,9 +70,22 @@ usually with no test failing in this repository.
      `[project.gui-scripts]` in `pyproject.toml`).
    - Never rename or remove a Window or a Lookup the Lab Hub uses: they are listed in the
      section for this app below. Add new ones freely.
-   - A placeholder (`{person}`, `{folder}`, `{store}`) must stand inside a single
-     argument with its option, as in `--person={person}`. The Lab Hub drops the whole
-     argument when it has nothing to hand over.
+   - A placeholder (`{person}`, `{folder}`, `{store}`, or in format 2 a value the
+     command declares) must stand inside a single argument with its option, as in
+     `--person={person}`. The Lab Hub drops the whole argument when it has nothing to
+     hand over.
+   - **Format 2** (2026-12-02) adds what a Chat needs; the Standard's "Format 2: values,
+     help and Jobs" gives it in full:
+     - `help` on every Window, Lookup, Job and value: plain text that stands on its own,
+       saying what it is for, what it needs and which rule it keeps. Claude reads only this;
+     - each command's own values, under `[lookups.<name>.values.<value>]` or
+       `[jobs.<name>.values.<value>]`, each with a `kind` (`folder`, `file`, `name`, `text`
+       or `flag`), and `required` and `many` when they apply;
+     - `stdin = "<value>"` for a value sent on standard input;
+     - Jobs, under `[jobs.<name>]`, with `run`, and `commit` naming the argument that makes
+       one write.
+   - Move to `format = 2` only once Scott says the Lab Hub that reads it is on every
+     computer. An older Lab Hub refuses the manifest, and pyFLIC's card disappears.
    - `needs_folder = true` marks a Window that must only ever be opened on a folder. Keep
      it on any Window that would do harm if started bare.
 2. **Take the Handover, option first and variable second, and behave exactly as before
@@ -104,20 +132,41 @@ usually with no test failing in this repository.
    app below and specified in `../labdata_project/specs/SOURCE_FORMATS.md`. Change their
    names, places, keys or meaning only together with LabData: say so to Scott before
    merging, and never "fix" LabData's side from here.
-8. **Treat the labels the Wizards quote as shared.** Each Wizard step names buttons, tabs,
-   fields and window titles in this app exactly as they appear on screen. Before you
+8. **Treat the labels the Wizards and the Lab Plugin's Skills quote as shared.** Each
+   Wizard step, and each Skill that tells Claude what to say of a window, names buttons,
+   tabs, fields and window titles in this app exactly as they appear on screen. Before you
    rename, move or remove one, search the Lab Hub for it:
 
    ```
-   grep -rn "Old label" ../PletcherLabHub/src/labhub/wizards ../PletcherLabHub/src/labhub/help/content
+   grep -rn "Old label" ../PletcherLabHub/src/labhub/wizards ../PletcherLabHub/src/labhub/help/content ../PletcherLabHub/agent/lab-plugin/skills
    ```
 
    If it is quoted, keep the old label, or make the change and tell Scott which Wizard
-   step and help topic now need new words. The labels quoted today are listed in the
-   section for this app below.
+   step, help topic or Skill now needs new words. The labels quoted today are listed in
+   the section for this app below.
 9. **Keep `uv sync` enough.** `uv sync` at the clone's root must build everything the app
    needs, with nothing typed. The Lab Hub's **Rebuild its environment…** runs
    `uv sync --inexact`, only after showing the person what it would change.
+10. **A Job does a window's work with no window, and writes only where that window would**
+    (clause 12, widened on 2026-12-02). This holds for any Job pyFLIC publishes.
+    - Name it in `labapp.toml`, in format 2. Nothing runs that is not named there.
+    - It writes only where pyFLIC's own window would write. For an analysis app that is an
+      analysis folder, or a recording not yet filed, in the person's own folder; never a
+      run's recording.
+    - The Lab Hub never gives a Job a place to write inside the Lab Data Store: it compares
+      the paths before it starts the Job. Mark a folder or file the Job only reads
+      `writes = false`. Only LabData's Jobs name `{store}`; its quarantine submission is
+      the one Job that writes there. A Job that names `{store}` is not run when no store
+      is set, so it never falls back to a store of the app's own setting.
+    - A Job that changes a description, moves a file or makes a Project is a dry run as
+      written, and writes only when given its `commit` argument. A dry run checks
+      everything, says exactly what it would write, and writes nothing, even on a folder it
+      cannot write.
+    - It prints one JSON object on stdout, as the Standard's "A Job's answer" says: `ok`,
+      `dry_run`, `problems`, what it would write or wrote as absolute paths, `result` and
+      `app`. Results, never raw data. Progress goes to stderr. It exits 0 when `ok`, 1 when
+      not, and 2 for a command typed wrongly, and on failure the last line of stderr is a
+      sentence a person can act on.
 
 ## Before you finish a change that touches any of this
 
@@ -129,7 +178,11 @@ usually with no test failing in this repository.
   uv run labhub apps                       # this app is listed, and no "unknown key" notes
   uv run labhub lookup pyFLIC version      # prints the JSON above
   uv run labhub window pyFLIC <window> --folder <a test folder> --person <your handle>
+  uv run labhub job pyFLIC <job> --help     # a Job's values and their help, as Claude reads them
   ```
+
+  A Job's dry run, with `--folder <a test folder> --person <your handle> --store
+  ../labdata_project/test-store/Managed` after the Job's name, writes nothing.
 
 - Never point a test at the lab's real data: use a test folder, or LabData's test store
   (`../labdata_project/test-store/Managed`).
@@ -146,11 +199,10 @@ Build none of these unasked, and avoid choices that would block them.
 - **Lab Releases** (clause 10): one commit of each app, tested together. An app will stamp
   the release's name, handed over as `LABHUB_RELEASE`, on its outputs beside its own
   version.
-- **The Hub Command and Jobs** (clauses 11 and 12): an app asks the Lab Hub, through the
-  `labhub` command named in `LABHUB_COMMAND`, to open another app's Window, put it a Lookup
-  or have it do a Job. A Job is work with no window and no person; it writes only where the
-  same app's Window would. `labhub window` and `labhub lookup` exist; `labhub job` does
-  not.
+- **The Hub Command** (clause 11): an app asks the Lab Hub, through the `labhub` command
+  named in `LABHUB_COMMAND`, to open another app's Window, put it a Lookup or have it do a
+  Job. `labhub window`, `labhub lookup` and `labhub job` exist; their names are proposed,
+  not agreed.
 - **API keys** handed over by the Lab Hub, under each provider's own variable name: an app
   reads the environment first, then its own settings.
 - **What LabData still owes the Lab Hub** (`../PletcherLabHub/docs/requests/labdata.md`):
@@ -166,7 +218,8 @@ Build none of these unasked, and avoid choices that would block them.
 | The words | `CONTEXT.md` |
 | Reading `labapp.toml` | `src/labhub/manifest.py` |
 | The Handover | `src/labhub/handover.py` |
-| Opening a Window, putting a Lookup | `src/labhub/runner.py` |
+| Opening a Window, putting a Lookup, running a Job | `src/labhub/runner.py` |
+| A command's values, and keeping a Job out of the Lab Data Store | `src/labhub/values.py` |
 | Reading LabData's people and analyses | `src/labhub/people.py`, `src/labhub/tasks.py` |
 | Reading a version | `src/labhub/versions.py` |
 | The Wizards' steps | `src/labhub/wizards/` (`flic_*`, `track_*`, `surv_*`, `egg_*`) |
@@ -183,6 +236,22 @@ Build none of these unasked, and avoid choices that would block them.
 | Window `main`, "pyFLIC" | `pyflic hub {folder} --person={person}` | The app's card; Wizard steps "Open pyFLIC" and "Open pyFLIC on it" (a recording, a Project, or an analysis folder that is a Project) |
 | Window `experiment`, "FLIC Experiment Editor", `needs_folder = true` | `pyflic experiment {folder} --person={person}` | Wizard step **Describe it in pyFLIC**. Started bare it would open on pyFLIC's own folder |
 | Lookup `version` | `pyflic version --json` | The card's version; **Copy pyFLIC's version** for LabData's **Code version** |
+| Lookup `inspect` | `pyflic inspect {folder}` | Claude in a Chat, through the Lab Plugin's Skills: what a folder is, its recording and its config |
+| Lookup `lint` | `pyflic lint {folder} --json` | Claude in a Chat: a description's problems. Exits 0 whenever it could check |
+| Lookup `experiment-types` | `pyflic experiment-types {in_folder}` (a folder value, not required) | Claude in a Chat: the Experiment Types and Chamber Layouts on offer |
+| Lookup `describe-show` | `pyflic describe show {folder}` | Claude in a Chat: a recording's description, every problem the Experiment Editor's Save would list, and what is missing, as questions |
+| Job `describe-set` | `pyflic describe set {folder} --from=- --start-from={start_from} --if-unchanged={if_unchanged} --person={person}`, the description on stdin, `commit = "--commit"` | Claude in a Chat: write a recording's description as the Experiment Editor's Save would |
+| Job `move-into-data` | `pyflic move-into-data {folder} --new-folder={new_folder} --if-unchanged={if_unchanged}`, `commit = "--commit"` | Claude in a Chat: what **Move them into data** and **Into a new folder…** do |
+| Job `run-qc` | `pyflic run-qc {folder}`, no dry run | Claude in a Chat: what **Run QC** runs; never writes exclusions |
+| Job `run-analysis` | `pyflic run-analysis {folder} --binsize={binsize}`, no dry run | Claude in a Chat: **Run analysis**; on a Project, **Analyze all** then the Combined Analysis |
+| Job `project-init` | `pyflic project init {folder} --design=- {write_design_copy} --if-unchanged={if_unchanged}`, `commit = "--commit"` | Claude in a Chat: **Initialize existing directory…**, a Project to submit to LabData |
+| Job `project-create` | `pyflic project create {folder} --recording={recording} --design=- --if-unchanged={if_unchanged}`, `commit = "--commit"` | Claude in a Chat: a Project of recordings left where they are (`writes = false`), each named by a `flic_member.yaml` pyFLIC writes with absolute paths; for an analysis of runs already filed |
+| Job `report` | `pyflic report {folder} --json`, no dry run | Claude in a Chat: today's report, naming the PDF, the Markdown and the figures |
+| Lookup `skill` | `pyflic skill` | The Lab Plugin: pyFLIC's own Skill, exactly `agent/pyflic-plugin/skills/pyflic/SKILL.md`, for a client that loads no Skill |
+
+`labapp.toml` is format 2 on `claudecode` (F3): help on every Window, Lookup, Job and value.
+pyFLIC's own plugin, `agent/pyflic-plugin/`, holds its Skill, which names neither LabData nor
+the Lab Hub; `docs/agent_pilot/HANDOFF.md` says how a Claude Code session uses it.
 
 The Handover is read by `pyflic/handover.py` (`take_person`, `titled`), the original of the
 copies in pyTrack and pySurv.
@@ -205,7 +274,8 @@ They rely on this behaviour:
 - **The main window.** Given a Project's folder, it opens that Project. **Initialize existing
   directory…** makes a Project of an analysis folder LabData made.
 
-Labels the Wizards quote from pyFLIC's windows: **About**, **Add factor**, **Browse…**,
+Labels the Wizards and the Lab Plugin's Skills quote from pyFLIC's
+windows: **About**, **Add factor**, **Browse…**,
 **Chamber Layout**, **Chambers**, **Design**, **Design factors**, **Directory**, **Edit…**,
 **Errors**, **Experiment**, **Experiment Type**, **Experimenter**, **FLIC Experiment
 Editor**, **File → Save**, **Initialize existing directory…**, **Into a new folder…**,
@@ -213,6 +283,39 @@ Editor**, **File → Save**, **Initialize existing directory…**, **Into a new 
 Viewer**, **PI Direction**, **Project**, **Project design…**, **Purpose**, **QC**, **Run
 QC**, **Save Exclusions…**, **Series**, **Start from another recording…**, **Title**,
 **View**, **Well A**, **Well B**, **What each level means**.
+
+### What the Lab Plugin relies on
+
+The Lab Plugin's Skills **File a new recording**, **Bring in a pyFLIC Project** and **Make
+an analysis from runs**, in `../PletcherLabHub/agent/lab-plugin/skills/` (`file-recording/`,
+`bring-project/` and `make-analysis/`), do the three Wizards' work in a Chat through the
+Lookups and Jobs above. They rely on this behaviour, on `claudecode`:
+
+- **`labhub lookup pyFLIC skill`** answers `text`, pyFLIC's own Skill, and
+  `interpretation_guide`, the path of the guide to reading pyFLIC's results. Claude reads
+  the Skill as know-how, and takes each `pyflic …` command it gives with the Hub Command
+  instead.
+- **Every command pyFLIC's Skill gives is published** in `labapp.toml`, or is one of the
+  windows the Lab Plugin reaches through the Analysis Hub: `pyflic qc`, `pyflic plots` and
+  `pyflic config`. The Lab Hub's `tests/test_skills.py` (test 9) checks it against this
+  repository. A new command in the Skill needs a Lookup, a Job or a Window, or a word to
+  Scott.
+- **The answers it reads:** `describe-show`'s `missing`, `defaults` and `program`; a dry
+  run's `basis`, given back as `--if-unchanged`; and in `describe-set`'s `result`,
+  `defaults` (each with `where`), `changed` and `took`, from which Claude writes where each
+  value came from in LabData's statement. For a Project: `project-init`'s `design` and each
+  member's `state` (`in_step`, `write`, `conflict`), and `project-create`'s `members`, each
+  with the `config` and `data` it reads. Keep their names and meaning.
+- **`project-init` makes a Project to submit, `project-create` an analysis of runs already
+  filed.** LabData refuses a Project whose member reads a recording outside it unless that
+  recording is a filed run, so the Skills never give `project-create` a recording that is
+  not one. `project-create` must write nothing beside a recording it reads, and each
+  `flic_member.yaml` must keep naming the recording's own `flic_config.yaml` and `data/`.
+- **A member opens in the Analysis Hub as an experiment,** `labhub window pyFLIC --folder
+  <member>`, whether it holds `flic_config.yaml` or `flic_member.yaml`. The Skills send the
+  person from there to the QC Viewer, by the labels **QC**, **Experiment**, **View** and
+  **Open QC Viewer**.
+- **Its labels** are in the list above, with the Wizards'.
 
 ### The data contract with LabData
 
@@ -228,10 +331,21 @@ folder", "pyflic" and "The `about:` section").
   - a Project's `project.yaml`, and its results (each member's `analysis/` and `qc/`, the
     Project's reports and figures), which LabData copies when it files a Project.
     `.pyflic_cache/` is never filed.
-- **Written by LabData, read by pyFLIC:** `flic_member.yaml` in each member folder of an
-  analysis, naming the run's own config and data (`config:`, `data_folder:`; pyFLIC's
-  ADR-0031). Everything pyFLIC writes for such a member stays in the analysis folder,
+- **Written by LabData and by pyFLIC, read by pyFLIC:** `flic_member.yaml` in each member
+  folder of an analysis, naming the run's own config and data (`config:`, `data_folder:`;
+  pyFLIC's ADR-0031). pyFLIC's `project create` writes it too, with the same keys and
+  meaning and absolute paths (agreed 2026-12-03). Everything pyFLIC writes for such a member stays in the analysis folder,
   never in the run's folder.
+- **Filed by LabData as an analysis of runs** (T26 step 8, on LabData's `claudecode`):
+  `labdata file-project`, and so **Add Package Project...** and an AI submission of kind
+  `analysis`, files a Project whose members' `flic_member.yaml` name runs already filed as
+  an analysis of those runs, and files no run again. `config:` and `data_folder:` must name
+  the run's own `flic_config.yaml` and `data/`: any other place in the Lab Data Store is
+  refused, naming the member. Absolute paths, as `project create` writes them, are read as
+  they are. A `flic_member.yaml` naming a recording that is not filed is refused: "File
+  that recording first (labdata new-run --from), and name its run's own flic_config.yaml
+  and data". In a Chat it says instead to submit that recording on its own first, and the
+  Project again once a registry owner has accepted it.
 - **Read by people, for LabData's Code version:** the version at the head of `summary.txt`
   (`pyFLIC version: …`) and in each report's footer.
 
