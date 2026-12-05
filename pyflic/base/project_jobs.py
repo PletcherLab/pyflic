@@ -21,13 +21,15 @@ Both are Jobs (the Lab App Standard's "A Job's answer"): a dry run unless
 given ``--commit``.  The dry run reads everything and says the design it
 would write, and writes nothing, so it answers the same on a folder pyFLIC
 cannot change but for ``cannot_write``.  ``--commit --if-unchanged BASIS``
-writes nothing if a file the dry run read has changed since.
+writes nothing if a file the dry run read has changed since, or if the
+design or options given are not the dry run's.
 
 A design given with ``--design`` (``project.yaml``'s own keys: ``notes:``,
 and ``design: {global: …}``; ``name:`` for ``project create``) is put in
 the dialog over the one read from the Members, as a person would type it:
 what it states replaces, what it leaves out stays, and ``null`` or ``""``
-clears a key, so that the dialog's default for it stands.
+clears a key, so that the dialog's default for it stands.  A stated value
+the dialog would write otherwise, or drop, is refused (:func:`_said_otherwise`).
 """
 
 from __future__ import annotations
@@ -45,6 +47,7 @@ from . import layout
 from . import project as project_mod
 from .describe import _abs, _empty_answer, _problem, write_atomically
 from .design_form import DesignError, design_form
+from .run_jobs import inside, real
 
 #: The comment at the head of a ``flic_member.yaml`` pyFLIC writes.
 MEMBER_FILE_HEAD = (
@@ -149,8 +152,10 @@ def _member_folders(folder: Path) -> tuple[list[str], list[str]]:
     return members, others
 
 
-def _member_rows(folder: Path, design_global: dict, names: list[str]) -> list[dict]:
-    states = {s.name: s for s in project_mod.member_design_states(folder, design_global)}
+def _member_rows(folder: Path, design_global: dict, names: list[str],
+                 where: str | None = None) -> list[dict]:
+    states = {s.name: s for s in project_mod.member_design_states(folder, design_global,
+                                                                   where=where)}
     rows = []
     for name in names:
         found = layout.config_location(folder / name)
@@ -163,23 +168,159 @@ def _member_rows(folder: Path, design_global: dict, names: list[str]) -> list[di
     return rows
 
 
-def _not_carried(said: Mapping, written: Mapping) -> list[dict]:
-    return [_problem("warning", f"design.global.{key}",
-                     f"design.global.{key} is not written: the Project design dialog has no "
-                     "place for it, or the Experiment Type decides it.")
-            for key in said if said[key] not in (None, "") and key not in written]
+#: A value the built design does not hold.
+_ABSENT = object()
+
+
+def _same(stated: Any, written: Any) -> bool:
+    """Whether *written* holds what *stated* says, as the dialog keeps it: a
+    number as any number of that value, text without the spaces around it,
+    and a level stated as a number written as its text."""
+    if isinstance(stated, bool) or isinstance(written, bool):
+        return stated == written
+    if isinstance(stated, (int, float)) and isinstance(written, (int, float)):
+        return float(stated) == float(written)
+    if isinstance(stated, (int, float)) and isinstance(written, str):
+        return str(stated) == written.strip()
+    if isinstance(stated, str) and isinstance(written, str):
+        return stated.strip() == written.strip()
+    if isinstance(stated, (list, tuple)) and isinstance(written, (list, tuple)):
+        return len(stated) == len(written) and all(map(_same, stated, written))
+    if isinstance(stated, Mapping) and isinstance(written, Mapping):
+        return not _differences("", stated, written, {})
+    return stated == written
+
+
+def _differences(where: str, stated: Any, written: Any, defaults: Mapping
+                 ) -> list[tuple[str, Any, Any]]:
+    """``(key path, stated, written)`` for each value under *stated* that
+    *written* holds otherwise, or not at all (``_ABSENT``).  An empty value,
+    or one the same as its default in *defaults*, is no difference when it
+    is not written: the dialog writes neither."""
+    if isinstance(stated, Mapping) and isinstance(written, Mapping):
+        out = []
+        for key, value in stated.items():
+            got = written.get(key, written.get(str(key), _ABSENT))
+            if got is _ABSENT and (value in (None, "", [], {})
+                                   or _same(value, defaults.get(key, _ABSENT))):
+                continue
+            out += _differences(f"{where}.{key}", value, got, {})
+        return out
+    if written is _ABSENT and stated in (None, "", [], {}):
+        return []
+    if written is not _ABSENT and _same(stated, written):
+        return []
+    return [(where, stated, written)]
+
+
+def _said_otherwise(said: Mapping, design_global: Mapping, form) -> list[dict]:
+    """An error for each value ``--design`` states that the Project design
+    dialog would write otherwise, or not at all: a box clamps a number, a
+    list falls back to its first entry, a key it has no field for is
+    dropped.  The person stated it, so pyFLIC writes nothing rather than
+    something else.  Another spelling the loader reads (``link_gap``, a side
+    in capitals) and a number written as the dialog keeps it are the same
+    value, as is a key the Experiment Type decides as stated."""
+    from .description import _form_params
+    from .experiment_types import library
+    from .opto_qc import DEFAULT_CONSTANTS as OPTO_DEFAULTS
+    from .program_facets import FACET_SOURCE_KEY, SOURCE_CUTOFFS
+
+    item = form.experiment_type()
+    ## What a key the built design leaves out means.
+    unwritten = {
+        "experiment_type": item.name, "chamber_layout": form.chamber_layout(),
+        "optogenetics": "auto", FACET_SOURCE_KEY: SOURCE_CUTOFFS,
+        "facet_cutoffs": list(item.facet_cutoffs or []) if item.facets_fixed else _ABSENT,
+        "facet_labels": list(item.phase_labels or [])
+        if getattr(item, "data_derived_facets", False) else _ABSENT,
+    }
+    out = []
+    for key, value in said.items():
+        if value is None or value == "":
+            continue                      # cleared: the dialog's default stands
+        where = f"design.global.{key}"
+        written = design_global.get(key, unwritten.get(key, _ABSENT))
+        if key == "experiment_type":
+            found = [] if library.name_key(value) == library.name_key(item.name) \
+                else [(where, value, item.name)]
+        elif key == "params" and isinstance(value, Mapping):
+            found = _differences(where, _form_params(value), written, {})
+        elif key == "constants":
+            defaults = {**OPTO_DEFAULTS, **(item.default_constants or {})}
+            found = _differences(where, value, written, defaults)
+        else:
+            found = _differences(where, value, written, {})
+        for path, stated, got in found:
+            if got is _ABSENT:
+                message = (f"{path} is stated as {stated!r}, which the Project design dialog "
+                           f"has no place for, or the Experiment Type {item.name} decides, so "
+                           "nothing is written.")
+                fix = "Correct its name, or leave it out."
+            elif isinstance(got, Mapping) and not isinstance(stated, Mapping):
+                message = (f"{path} is stated as {stated!r}; the Project design dialog takes "
+                           "a mapping of each key to its value there, so nothing is written.")
+                fix = "State it as a mapping, or leave it out."
+            else:
+                message = (f"{path} is stated as {stated!r}, which the Project design dialog "
+                           f"would write as {got!r}, so nothing is written.")
+                fix = "State a value the Project design dialog takes, or leave it out."
+            out.append(_problem("error", path, message, fix))
+    return out
+
+
+def _type_home(name: Any, where: str | None, places: list) -> tuple[str | None, str]:
+    """Where the Experiment Type *name* is read from: *where* when it is
+    known there (shipped, the copy beside *where*, the lab library), else the
+    first of *places* (the members or the recordings) whose
+    ``experiment_type.yaml`` copy holds it.  ``(where, "")``, or ``(None,
+    why)`` when it is known nowhere."""
+    from . import experiment_types
+    from .experiment_types import library
+
+    if name is None or str(name).strip() == "":
+        return where, ""
+    try:
+        experiment_types.get_experiment_type(name, where)
+        return where, ""
+    except (TypeError, ValueError) as err:
+        why = str(err)
+    for place in places:
+        try:
+            copy = library.read_copy(place)
+        except ValueError:
+            continue
+        if copy is not None and library.name_key(copy.name) == library.name_key(name):
+            return str(place), ""
+    return None, why
 
 
 def _plan(folder: Path, stated: dict, found_design: dict, where: str | None, *,
-          name: str | None, problems: list[dict]) -> dict | None:
+          name: str | None, problems: list[dict], places: list = ()) -> dict | None:
     """The design, ``project.yaml``'s text, and what the dialog's Save writes
-    beside it, for *folder*; ``None`` when the dialog's Save would refuse."""
+    beside it, for *folder*; ``None`` when the dialog's Save would refuse.
+
+    A lab Experiment Type is read where it is known: at *where* (shipped,
+    the copy beside it, the lab library), or else from the copy kept beside
+    one of *places*, which the Project then carries as its own."""
     from . import experiment_types
     from .experiment_types import library
 
     said = _stated_global(stated)
+    merged = _merged(found_design, said)
+    wanted = merged.get("experiment_type")
+    where, why = _type_home(wanted, where, list(places))
+    if why:
+        problems.append(_problem(
+            "error", "design.global.experiment_type",
+            f"design.global.experiment_type: {wanted!r} is not an Experiment Type pyFLIC can "
+            f"find: {why}",
+            "Add the type to the lab library with the Experiment Type Editor (pyflic-types), "
+            "keep its experiment_type.yaml beside a recording, or state another "
+            "experiment_type with --design."))
+        return None
     try:
-        form = design_form(_merged(found_design, said), where)
+        form = design_form(merged, where)
         design, refused = form.build_design()
     except DesignError as err:
         problems.append(_problem("error", "design.global", str(err)))
@@ -187,12 +328,16 @@ def _plan(folder: Path, stated: dict, found_design: dict, where: str | None, *,
     if design is None:
         problems += [_problem("error", "design.global", message) for message in refused]
         return None
-    problems += _not_carried(said, design["global"])
+    said_otherwise = _said_otherwise(said, design["global"], form)
+    if said_otherwise:
+        problems += said_otherwise
+        return None
     notes = str(stated.get("notes") or "").strip()
     payload = project_mod.project_file_payload(folder, name, notes, design)
     text = yaml.safe_dump(payload, sort_keys=False, allow_unicode=True)
     plan: dict[str, Any] = {"design": design, "payload": payload, "text": text,
-                            "type": form.type_name(), "copy": None, "specs": None}
+                            "type": form.type_name(), "copy": None, "specs": None,
+                            "where": where}
     try:
         item = experiment_types.get_experiment_type(form.type_name(), where)
     except ValueError as err:
@@ -223,13 +368,15 @@ def _write_beside(folder: Path, plan: dict, problems: list[dict], wrote: list, r
 
     if "item" not in plan:
         return  # the dry run's warning already says why
+    ## The type as the plan found it: a lab type may be known only from the
+    ## copy beside a member or a recording, which this Project now carries.
+    item = plan["item"]
     try:
-        item = experiment_types.get_experiment_type(plan["type"], str(folder))
         if item.is_shipped:
             if library.remove_copy(folder):
-                removed.append(_abs(library.copy_path(folder)))
+                removed.append(real(library.copy_path(folder)))
         else:
-            wrote.append(_abs(library.write_copy(item.definition, folder)))
+            wrote.append(real(library.write_copy(item.definition, folder)))
     except (OSError, ValueError) as err:
         problems.append(_problem("warning", "design.global.experiment_type",
                                  f"Could not write the experiment type's copy: {err}"))
@@ -245,7 +392,39 @@ def _write_beside(folder: Path, plan: dict, problems: list[dict], wrote: list, r
     seeded.plots = {plot_id: pubfigures.PlotSpec.from_dict(spec)
                     for plot_id, spec in specs.items() if plot_id in pubfigures.PLOT_TYPES}
     if seeded.plots:
-        wrote.append(_abs(pubfigures.save_project_specs(str(folder), seeded)))
+        wrote.append(real(pubfigures.save_project_specs(str(folder), seeded)))
+
+
+def _written_outside(folder: Path, paths: list) -> list[dict]:
+    """An error for each file a commit would write or remove outside
+    *folder*, through a shortcut (symlink) in it: the Lab Hub checks only the
+    folder it hands over."""
+    out = []
+    for path in paths:
+        if inside(path, folder):
+            continue
+        path = Path(_abs(path))
+        link = next((p for p in reversed([path, *path.parents])
+                     if p.is_relative_to(folder) and p != folder and p.is_symlink()), path)
+        where = str(link.relative_to(folder)) if link.is_relative_to(folder) else str(link)
+        out.append(_problem(
+            "error", where,
+            f"{where} is a shortcut (symlink) to {real(link)}, outside {real(folder)}: "
+            f"pyFLIC would write {real(path)} through it, so it writes nothing.",
+            "Put the recording's own folder or file there in place of the shortcut, or "
+            "leave it out."))
+    return out
+
+
+def _stopped(err: OSError, folder: Path) -> dict:
+    """What a commit that stopped part-way says: wrote still lists what it
+    wrote before."""
+    where = err.filename or folder
+    return _problem("error", None,
+                    f"pyFLIC could not write {where} ({err.strerror or err}), so it stopped "
+                    "there: wrote lists what it had written before.",
+                    "Check that you may change the folder, then correct or remove what it "
+                    "wrote and run the dry run again.")
 
 
 def _loads(folder: Path, problems: list[dict]) -> None:
@@ -320,11 +499,12 @@ def project_init(target, text: str = "", *, write_design_copy: bool = False,
         found = project_mod.design_from_members(folder)
     except Exception:  # noqa: BLE001 - as the dialog: inference is a convenience
         found = {}
-    plan = _plan(folder, stated, found, str(folder), name=None, problems=problems)
+    plan = _plan(folder, stated, found, str(folder), name=None, problems=problems,
+                 places=[folder / name for name in members])
     if plan is None:
         return _finish(answer)
     design_global = plan["design"]["global"]
-    rows = _member_rows(folder, design_global, members)
+    rows = _member_rows(folder, design_global, members, plan["where"])
     result.update({"design": plan["design"], "experiment_type": plan["type"],
                    "notes": plan["payload"].get("notes", ""), "members": rows,
                    "not_members": others})
@@ -341,6 +521,15 @@ def project_init(target, text: str = "", *, write_design_copy: bool = False,
                                  f"Describe it with `pyflic describe set {folder / name}`, or "
                                  "move it out of the Project."))
     adopt = _designs_members(folder, rows, write_design_copy, problems, result)
+    for name in members:
+        if not inside(folder / name, folder) and name not in adopt:
+            problems.append(_problem(
+                "warning", name,
+                f"{name} is a shortcut (symlink) to {real(folder / name)}, outside "
+                f"{real(folder)}.  pyFLIC's run-qc, run-analysis and report refuse such a "
+                "member: they would write its results beside that recording.",
+                "Put the recording's folder itself in the Project, or make the Project with "
+                "`pyflic project create`, whose members read recordings where they are."))
     would = [folder / project_mod.PROJECT_FILENAME]
     would_remove = []
     if plan["copy"] == "write":
@@ -350,7 +539,9 @@ def project_init(target, text: str = "", *, write_design_copy: bool = False,
     if plan["specs"] is not None:
         would.append(plan["specs"])
     would += [folder / name / project_mod.CONFIG_FILENAME for name in adopt]
-    basis = _init_basis(folder, members, plan)
+    problems += _written_outside(folder, would + would_remove)
+    basis = _init_basis(folder, members, plan) + _stated_digest(stated, plan, would,
+                                                                 would_remove)
     if (folder / project_mod.PROJECT_FILENAME).exists():
         problems.append(_problem("error", None, f"{folder} became a Project while pyFLIC "
                                                 "was reading it."))
@@ -359,25 +550,34 @@ def project_init(target, text: str = "", *, write_design_copy: bool = False,
     cannot = _cannot_init(folder, adopt)
     if not commit:
         answer.update({"cannot_write": cannot, "basis": basis,
-                       "would_write": [_abs(p) for p in would],
-                       "would_remove": [_abs(p) for p in would_remove]})
+                       "would_write": [real(p) for p in would],
+                       "would_remove": [real(p) for p in would_remove]})
         return _finish(answer)
     if if_unchanged is not None and if_unchanged != basis:
         problems.append(_problem("error", None,
-                                 f"{folder} has changed since the dry run that gave that basis, "
-                                 "so nothing was written.",
-                                 "Run the dry run again, and read what it would write now."))
+                                 f"{folder}, or the design or options given, has changed since "
+                                 "the dry run that gave that basis, so nothing was written.",
+                                 "Run the dry run again with what this commit gives, and read "
+                                 "what it would write now."))
         return _finish(answer)
     if cannot:
         problems.append(_problem("error", None, cannot))
         return _finish(answer)
-    write_atomically(folder / project_mod.PROJECT_FILENAME, plan["text"])
-    answer["wrote"].append(_abs(folder / project_mod.PROJECT_FILENAME))
-    _write_beside(folder, plan, problems, answer["wrote"], answer["removed"])
-    if adopt:
-        changed = project_mod.adopt_design(folder, adopt)
-        answer["wrote"] += [_abs(folder / name / project_mod.CONFIG_FILENAME) for name in changed]
-        result["design_copy"]["written_into"] = changed
+    try:
+        write_atomically(folder / project_mod.PROJECT_FILENAME, plan["text"])
+        answer["wrote"].append(real(folder / project_mod.PROJECT_FILENAME))
+        _write_beside(folder, plan, problems, answer["wrote"], answer["removed"])
+        if adopt:
+            ## One member at a time, so that wrote holds each as it is written.
+            changed: list[str] = []
+            result["design_copy"]["written_into"] = changed
+            for name in adopt:
+                if project_mod.adopt_design(folder, [name]):
+                    changed.append(name)
+                    answer["wrote"].append(real(folder / name / project_mod.CONFIG_FILENAME))
+    except OSError as err:
+        problems.append(_stopped(err, folder))
+        return _finish(answer)
     _loads(folder, problems)
     return _finish(answer)
 
@@ -397,6 +597,27 @@ def _refuse_init(folder: Path) -> None:
             f"'{folder.name}' is an Experiment Directory, not a Project.  Initialize the "
             f"folder that holds it, '{folder.parent}', so that '{folder.name}' becomes one "
             "of its members.")
+
+
+def _canonical(value: Any) -> Any:
+    """*value* in one form whatever its order or notation: YAML and JSON of
+    the same values give the same."""
+    if isinstance(value, Mapping):
+        return ("{}", sorted((repr(k), _canonical(v)) for k, v in value.items()))
+    if isinstance(value, (list, tuple)):
+        return [_canonical(v) for v in value]
+    return repr(value)
+
+
+def _stated_digest(stated: Mapping, plan: dict, would: list, would_remove: list) -> str:
+    """What the command states and what the dry run would do with it, for the
+    basis: a commit given another design, or another option such as
+    ``--write-design-copy``, is not the dry run it names.  Joined to the
+    files' basis with ``+``."""
+    parts = [repr(_canonical(stated)).encode("utf-8"), plan["text"].encode("utf-8"),
+             *(os.fsencode(real(p)) for p in would), b"remove",
+             *(os.fsencode(real(p)) for p in would_remove)]
+    return "+" + _digest(parts)[len("v1:"):][:32]
 
 
 def _init_basis(folder: Path, members: list[str], plan: dict) -> str:
@@ -477,11 +698,6 @@ def member_text(config: Path, data: Path) -> str:
     return MEMBER_FILE_HEAD + body
 
 
-def _inside(path: Path, folder: Path) -> bool:
-    path, folder = os.path.realpath(path), os.path.realpath(folder)
-    return path == folder or path.startswith(folder.rstrip(os.sep) + os.sep)
-
-
 def project_create(target, recordings: list[str], text: str = "", *, commit: bool = False,
                    if_unchanged: str | None = None) -> dict:
     """``pyflic project create``: the Job's answer, without ``app``."""
@@ -496,6 +712,7 @@ def project_create(target, recordings: list[str], text: str = "", *, commit: boo
         problems.append(_problem("error", None, str(err)))
         return answer
     names: dict[str, dict] = {}
+    kept = _projects_own(str(stated.get("name") or "").strip() or folder.name)
     for item in found:
         name = item["folder"].name
         if name in names:
@@ -505,7 +722,23 @@ def project_create(target, recordings: list[str], text: str = "", *, commit: boo
                 f"{item['folder']}.  Each becomes a member folder of that name.",
                 "Give one recording only once, or make the Project from each in turn."))
             continue
-        if _inside(folder, item["folder"]) or _inside(item["folder"], folder):
+        same = next((other for other in names if other.casefold() == name.casefold()), None)
+        if same is not None:
+            problems.append(_problem(
+                "error", "recording",
+                f"Two recordings are named {same} and {name}, which differ only in case: "
+                f"{names[same]['folder']} and {item['folder']}.  Each becomes a member folder "
+                "of that name, and on Windows and a Mac they would be one folder.",
+                "Make the Project from each in turn, or rename one recording's folder."))
+            continue
+        if name.casefold() in kept or name.startswith("."):
+            problems.append(_problem(
+                "error", "recording",
+                f"The recording {item['folder']} is named {name}, which the Project keeps for "
+                "its own files and results, so it cannot be a member folder of that name.",
+                "Rename the recording's folder, or make the Project from the others."))
+            continue
+        if inside(folder, item["folder"]) or inside(item["folder"], folder):
             problems.append(_problem(
                 "error", "recording",
                 f"The Project {folder} and the recording {item['folder']} hold one another; "
@@ -523,7 +756,8 @@ def project_create(target, recordings: list[str], text: str = "", *, commit: boo
                               "project_file": _abs(folder / project_mod.PROJECT_FILENAME),
                               "design_read_from": order[0] if order else None}
     answer["result"] = result
-    plan = _plan(folder, stated, design_found, None, name=name, problems=problems)
+    plan = _plan(folder, stated, design_found, None, name=name, problems=problems,
+                 places=[names[member]["folder"] for member in order])
     if plan is None:
         return _finish(answer)
     members = []
@@ -538,7 +772,7 @@ def project_create(target, recordings: list[str], text: str = "", *, commit: boo
     for member in order:
         cfg = names[member]["read"] or {}
         why = project_mod.description_conflicts(project_mod.named_config_reads(cfg),
-                                                design_global, str(folder))
+                                                design_global, plan["where"] or str(folder))
         if why:
             conflicts.append(f"{member} — {'; '.join(why)}")
     if conflicts:
@@ -557,33 +791,51 @@ def project_create(target, recordings: list[str], text: str = "", *, commit: boo
         would.append(plan["copy_path"])
     if plan["specs"] is not None:
         would.append(plan["specs"])
-    basis = _create_basis(folder, [names[m] for m in order])
+    basis = _create_basis(folder, [names[m] for m in order]) + _stated_digest(
+        stated, plan, would, [])
     cannot = _cannot_create(folder)
     if not commit:
         answer.update({"cannot_write": cannot, "basis": basis,
-                       "would_write": [_abs(p) for p in would]})
+                       "would_write": [real(p) for p in would]})
         return _finish(answer)
     if if_unchanged is not None and if_unchanged != basis:
         problems.append(_problem("error", None,
-                                 "A recording or the folder has changed since the dry run that "
-                                 "gave that basis, so nothing was written.",
-                                 "Run the dry run again, and read what it would write now."))
+                                 "A recording or the folder, or the design given, has changed "
+                                 "since the dry run that gave that basis, so nothing was written.",
+                                 "Run the dry run again with what this commit gives, and read "
+                                 "what it would write now."))
         return _finish(answer)
     if cannot:
         problems.append(_problem("error", None, cannot))
         return _finish(answer)
-    folder.mkdir(parents=False, exist_ok=True)
-    for member in order:
-        item = names[member]
-        (folder / member).mkdir(exist_ok=False)
-        path = folder / member / layout.MEMBER_FILENAME
-        write_atomically(path, member_text(item["config"], item["data"]))
-        answer["wrote"].append(_abs(path))
-    write_atomically(folder / project_mod.PROJECT_FILENAME, plan["text"])
-    answer["wrote"].append(_abs(folder / project_mod.PROJECT_FILENAME))
+    try:
+        folder.mkdir(parents=False, exist_ok=True)
+        for member in order:
+            item = names[member]
+            (folder / member).mkdir(exist_ok=False)
+            path = folder / member / layout.MEMBER_FILENAME
+            write_atomically(path, member_text(item["config"], item["data"]))
+            answer["wrote"].append(real(path))
+        write_atomically(folder / project_mod.PROJECT_FILENAME, plan["text"])
+        answer["wrote"].append(real(folder / project_mod.PROJECT_FILENAME))
+    except OSError as err:
+        problems.append(_stopped(err, folder))
+        return _finish(answer)
     _write_beside(folder, plan, problems, answer["wrote"], answer["removed"])
     _loads(folder, problems)
     return _finish(answer)
+
+
+def _projects_own(name: str) -> set[str]:
+    """The names, folded for case, a Project keeps at its top for its own
+    files and results: no member folder may take one."""
+    from . import pubfigures, slices
+    from .experiment_types import library
+
+    return {n.casefold() for n in (
+        project_mod.PROJECT_FILENAME, library.COPY_NAME, pubfigures.SPECS_FILENAME,
+        "analysis", "figures", slices.DIRNAME, f"{name}_report.pdf", f"{name}_report.md",
+        f"{name}_report_figures")}
 
 
 def _refuse_create(folder: Path, recordings: list[str]) -> None:

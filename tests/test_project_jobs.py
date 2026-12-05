@@ -178,6 +178,49 @@ def test_a_design_it_cannot_write_is_refused_in_words(tmp_path, text, said):
     assert not (folder / "project.yaml").exists()
 
 
+@pytest.mark.parametrize("stated, where", [
+    ({"chamber_layout": "single_wel"}, "design.global.chamber_layout"),
+    ({"params": {"feeding_threshold": -3}}, "design.global.params.feeding_threshold"),
+    ({"params": {"samples_per_seconds": 7}}, "design.global.params.samples_per_seconds"),
+    ({"params": {"pi_direction": "up"}}, "design.global.params.pi_direction"),
+    ({"params": 5}, "design.global.params"),
+    ({"transform_licks": "no"}, "design.global.transform_licks"),
+    ({"control_level": "Ctrl"}, "design.global.control_level"),
+    ({"experiment_type": "Hedonik"}, "design.global.experiment_type"),
+])
+def test_a_stated_value_the_dialog_would_write_otherwise_is_refused(tmp_path, stated, where):
+    folder = _study(tmp_path / "study")
+    text = yaml.safe_dump({"design": {"global": stated}})
+    for answer in (project_init(folder, text, commit=True),
+                   project_create(tmp_path / "mine", [str(folder / "rep1")], text,
+                                  commit=True)):
+        found = [p for p in answer["problems"] if p["where"] == where]
+        assert not answer["ok"] and found and found[0]["level"] == "error", answer["problems"]
+    assert not (folder / "project.yaml").exists() and not (tmp_path / "mine").exists()
+    if "experiment_type" in stated:
+        assert "Hedonik" in found[0]["message"] and "Known types" in found[0]["message"]
+
+
+def test_a_stated_value_written_as_the_dialog_spells_it_is_no_problem(tmp_path):
+    folder = _study(tmp_path / "study")
+    dry = project_init(folder)
+    ## The design the dry run showed, given back whole, is written as it is.
+    again = project_init(folder, yaml.safe_dump({"design": dry["result"]["design"]}))
+    assert again["ok"] and again["result"]["design"] == dry["result"]["design"]
+    assert again["problems"] == dry["problems"]
+    ## Other spellings the loader reads, and numbers as the dialog keeps them.
+    text = yaml.safe_dump({"design": {"global": {
+        "params": {"link_gap": 4, "pi_direction": "Right", "feeding_threshold": 20.0},
+        "facet_cutoffs": [10.0, 70.0], "slices": {"early": {"start": 0, "end": 10}},
+        "constants": {"min_untransformed_licks_cutoff": None}}}})
+    answer = project_init(folder, text)
+    assert answer["ok"], answer["problems"]
+    assert not [p for p in answer["problems"] if (p["where"] or "").startswith("design")]
+    written = answer["result"]["design"]["global"]
+    assert written["params"]["feeding_event_link_gap"] == 4
+    assert written["params"]["pi_direction"] == "right"
+
+
 def test_it_refuses_a_project_a_recording_and_a_missing_folder(tmp_path):
     folder = _study(tmp_path / "study")
     answer = project_init(folder / "rep1")
@@ -206,6 +249,25 @@ def test_a_commit_after_a_change_writes_nothing(tmp_path):
     assert not (folder / "project.yaml").exists()
 
 
+def test_the_basis_binds_what_the_command_states_too(tmp_path):
+    folder = _study(tmp_path / "study")
+    dry = project_init(folder, "notes: First.\n")
+    for text, copy in (("notes: First.\n", True), ("notes: Second.\n", False), ("", False)):
+        answer = project_init(folder, text, write_design_copy=copy, commit=True,
+                              if_unchanged=dry["basis"])
+        assert not answer["ok"] and "has changed since the dry run" in _errors(answer)[0]
+        assert answer["wrote"] == [] and not (folder / "project.yaml").exists()
+    ## The same values, written as JSON, are the same statement.
+    answer = project_init(folder, '{"notes": "First."}', commit=True, if_unchanged=dry["basis"])
+    assert answer["ok"], answer["problems"]
+    _recording(tmp_path / "filed" / "runA")
+    runs = [str(tmp_path / "filed" / "runA")]
+    dry = project_create(tmp_path / "mine", runs, "name: One\n")
+    answer = project_create(tmp_path / "mine", runs, "name: Two\n", commit=True,
+                            if_unchanged=dry["basis"])
+    assert not answer["ok"] and not (tmp_path / "mine").exists()
+
+
 def test_on_a_folder_it_cannot_change_the_dry_run_answers_the_same(tmp_path, read_only):
     folder = _study(tmp_path / "study")
     writable = project_init(folder)
@@ -215,6 +277,72 @@ def test_on_a_folder_it_cannot_change_the_dry_run_answers_the_same(tmp_path, rea
     assert {**locked, "cannot_write": None} == writable
     answer = project_init(folder, commit=True)
     assert not answer["ok"] and not (folder / "project.yaml").exists()
+
+
+def _linked_study(root: Path) -> tuple[Path, Path]:
+    """A folder whose two members are shortcuts (symlinks) to recordings in
+    another folder."""
+    store = root / "store"
+    _recording(store / "runA", {**DESIGN, "experimental_design_factors": {"Genotype": ["Ctrl"]}})
+    _recording(store / "runB", {**DESIGN, "experimental_design_factors": {"Genotype": ["Exp"]}})
+    folder = root / "PS"
+    folder.mkdir()
+    (folder / "rep1").symlink_to(store / "runA", target_is_directory=True)
+    (folder / "rep2").symlink_to(store / "runB", target_is_directory=True)
+    return folder, store
+
+
+def test_a_member_linked_from_outside_is_never_written_through(tmp_path):
+    folder, store = _linked_study(tmp_path)
+    before = _tree(store)
+    dry = project_init(folder, write_design_copy=True)
+    assert not dry["ok"]
+    said = " ".join(_errors(dry))
+    assert "rep1 is a shortcut (symlink)" in said and str(store / "runA") in said
+    answer = project_init(folder, write_design_copy=True, commit=True)
+    assert not answer["ok"] and answer["wrote"] == []
+    assert _tree(store) == before and not (folder / "project.yaml").exists()
+    ## Without the design's copy nothing is written there: it is said, and done.
+    dry = project_init(folder)
+    assert dry["ok"], dry["problems"]
+    assert dry["would_write"] == [str(folder / "project.yaml")]
+    assert any(p["where"] == "rep1" and "shortcut (symlink)" in p["message"]
+               for p in dry["problems"] if p["level"] == "warning")
+    assert project_init(folder, commit=True, if_unchanged=dry["basis"])["ok"]
+    assert _tree(store) == before
+
+
+def test_would_write_and_wrote_name_each_file_where_it_lands(tmp_path):
+    real = _study(tmp_path / "real" / "study")
+    link = tmp_path / "link"
+    link.symlink_to(tmp_path / "real", target_is_directory=True)
+    dry = project_init(link / "study", write_design_copy=True)
+    assert dry["would_write"] == [str(real / p) for p in
+                                  ("project.yaml", "rep1/flic_config.yaml",
+                                   "rep2/flic_config.yaml")]
+    answer = project_init(link / "study", write_design_copy=True, commit=True,
+                          if_unchanged=dry["basis"])
+    assert answer["ok"] and answer["wrote"] == dry["would_write"], answer["problems"]
+    _recording(tmp_path / "filed" / "runA")
+    dry = project_create(link / "mine", [str(tmp_path / "filed" / "runA")])
+    assert dry["would_write"] == [str(tmp_path / "real" / "mine" / "runA" / "flic_member.yaml"),
+                                  str(tmp_path / "real" / "mine" / "project.yaml")]
+    answer = project_create(link / "mine", [str(tmp_path / "filed" / "runA")], commit=True,
+                            if_unchanged=dry["basis"])
+    assert answer["ok"] and answer["wrote"] == dry["would_write"], answer["problems"]
+
+
+def test_a_config_that_is_a_shortcut_outside_is_not_written_through(tmp_path):
+    folder = _study(tmp_path / "study")
+    elsewhere = tmp_path / "elsewhere.yaml"
+    config = folder / "rep1" / "flic_config.yaml"
+    elsewhere.write_bytes(config.read_bytes())
+    config.unlink()
+    config.symlink_to(elsewhere)
+    before = elsewhere.read_bytes()
+    answer = project_init(folder, write_design_copy=True, commit=True)
+    assert not answer["ok"] and str(elsewhere) in " ".join(_errors(answer))
+    assert elsewhere.read_bytes() == before and not (folder / "project.yaml").exists()
 
 
 # --------------------------------------------------------------------------- project create
@@ -252,6 +380,76 @@ def test_create_makes_members_that_read_the_recordings_where_they_are(tmp_path, 
     assert project.member_names == ["runA", "runB"] and project.name == "mine"
 
 
+def _geno_panel():
+    """A lab Experiment Type, as the Experiment Type Editor saves one."""
+    from pyflic.base.experiment_types.definition import parse_definition
+
+    definition, problems = parse_definition({
+        "name": "GenoPanel", "chamber_layout": "two_well", "required_wells": ["A", "B"],
+        "factors": ["Genotype"], "control": {"treatment": "Genotype"}})
+    assert not problems, problems
+    return definition
+
+
+TYPED = {**DESIGN, "experiment_type": "GenoPanel", "control_level": "Ctrl"}
+
+
+def test_create_carries_a_lab_type_kept_beside_the_recordings(tmp_path):
+    """The lab library here lacks the type; its copy beside the filed runs,
+    as describe set writes it, is what the Project takes."""
+    from pyflic.base.experiment_types import library
+
+    filed = tmp_path / "filed"
+    for name in ("runA", "runB"):
+        _recording(filed / name, TYPED)
+        library.write_copy(_geno_panel(), filed / name)
+    before = _tree(filed)
+    mine = tmp_path / "mine"
+    runs = [str(filed / "runA"), str(filed / "runB")]
+    dry = project_create(mine, runs)
+    assert dry["ok"], dry["problems"]
+    assert dry["result"]["experiment_type"] == "GenoPanel"
+    assert dry["result"]["design"]["global"]["experiment_type"] == "GenoPanel"
+    assert str(mine / "experiment_type.yaml") in dry["would_write"]
+    assert not [p for p in dry["problems"] if "differently" in p["message"]]
+    answer = project_create(mine, runs, commit=True, if_unchanged=dry["basis"])
+    assert answer["ok"] and answer["wrote"] == dry["would_write"], answer["problems"]
+    assert not [p for p in answer["problems"] if "does not load" in p["message"]]
+    assert library.read_copy(mine).name == "GenoPanel"
+    assert project_mod.Project(mine).member_names == ["runA", "runB"]
+    assert _tree(filed) == before
+
+
+def test_init_carries_a_lab_type_kept_beside_its_members(tmp_path):
+    from pyflic.base.experiment_types import library
+
+    folder = tmp_path / "study"
+    for name in ("rep1", "rep2"):
+        _recording(folder / name, TYPED)
+        library.write_copy(_geno_panel(), folder / name)
+    dry = project_init(folder)
+    assert dry["ok"], dry["problems"]
+    assert dry["result"]["experiment_type"] == "GenoPanel"
+    assert str(folder / "experiment_type.yaml") in dry["would_write"]
+    assert {m["state"] for m in dry["result"]["members"]} == {"write"}
+    answer = project_init(folder, write_design_copy=True, commit=True)
+    assert answer["ok"], answer["problems"]
+    assert not [p for p in answer["problems"] if "does not load" in p["message"]]
+    assert answer["result"]["design_copy"]["written_into"] == ["rep1", "rep2"]
+    assert project_mod.Project(folder).member_names == ["rep1", "rep2"]
+
+
+def test_a_type_pyflic_cannot_find_is_refused(tmp_path):
+    filed = tmp_path / "filed"
+    _recording(filed / "runA", TYPED)
+    for answer in (project_create(tmp_path / "mine", [str(filed / "runA")], commit=True),
+                   project_init(filed, commit=True)):
+        found = [p for p in answer["problems"] if p["where"] == "design.global.experiment_type"]
+        assert not answer["ok"] and found and found[0]["level"] == "error", answer["problems"]
+        assert "GenoPanel" in found[0]["message"]
+    assert not (tmp_path / "mine").exists() and not (filed / "project.yaml").exists()
+
+
 def test_create_takes_a_name_and_notes(tmp_path):
     _recording(tmp_path / "filed" / "runA")
     answer = project_create(tmp_path / "mine", [str(tmp_path / "filed" / "runA")],
@@ -284,6 +482,68 @@ def test_create_refuses_what_it_cannot_make(tmp_path):
         answer = project_create(target, [str(r) for r in recordings], commit=True)
         assert not answer["ok"] and said in " ".join(_errors(answer)), (said, answer)
     assert not (tmp_path / "mine").exists() and not (filed / "runA" / "analysis_here").exists()
+
+
+def test_create_refuses_a_member_name_the_project_keeps_for_its_own(tmp_path):
+    odd = tmp_path / "odd"
+    _recording(odd / "aaa")
+    for name in ("project.yaml", "Analysis", "PLOT_SPECS.yaml"):
+        _recording(odd / name)
+        answer = project_create(tmp_path / "mine", [str(odd / "aaa"), str(odd / name)],
+                                commit=True)
+        assert not answer["ok"] and name in " ".join(_errors(answer)), answer["problems"]
+        assert not (tmp_path / "mine").exists()
+    ## Two names one drive may take for one (Windows', or a Mac's).
+    _recording(tmp_path / "a" / "RunA")
+    _recording(tmp_path / "b" / "runa")
+    answer = project_create(tmp_path / "mine", [str(tmp_path / "a" / "RunA"),
+                                                str(tmp_path / "b" / "runa")], commit=True)
+    assert not answer["ok"] and "only in case" in " ".join(_errors(answer))
+    assert not (tmp_path / "mine").exists()
+
+
+def test_a_commit_that_fails_part_way_says_what_it_wrote(tmp_path, monkeypatch):
+    import errno
+
+    from pyflic.base import project_jobs
+
+    writes = project_jobs.write_atomically
+
+    def failing(path, text):
+        if Path(path).name == "project.yaml":
+            raise OSError(errno.EACCES, "Permission denied", str(path))
+        return writes(path, text)
+
+    monkeypatch.setattr(project_jobs, "write_atomically", failing)
+    _recording(tmp_path / "filed" / "runA")
+    mine = tmp_path / "mine"
+    answer = project_create(mine, [str(tmp_path / "filed" / "runA")], commit=True)
+    assert not answer["ok"]
+    assert answer["wrote"] == [str(mine / "runA" / "flic_member.yaml")]
+    assert str(mine / "project.yaml") in _errors(answer)[0]
+    assert "Permission denied" in _errors(answer)[0]
+    ## project init, stopped writing the design into its second member.
+    adopt = project_mod.adopt_design
+
+    def stops_at_rep2(folder, names=None):
+        if names == ["rep2"]:
+            raise OSError(errno.EACCES, "Permission denied", str(folder / "rep2"))
+        return adopt(folder, names)
+
+    monkeypatch.setattr(project_mod, "adopt_design", stops_at_rep2)
+    monkeypatch.setattr(project_jobs, "write_atomically", writes)
+    study = _study(tmp_path / "study")
+    answer = project_init(study, write_design_copy=True, commit=True)
+    assert not answer["ok"]
+    assert answer["wrote"] == [str(study / "project.yaml"), str(study / "rep1" / "flic_config.yaml")]
+    assert answer["result"]["design_copy"]["written_into"] == ["rep1"]
+    monkeypatch.setattr(project_jobs, "write_atomically", failing)
+    ## And through the command line, whose answer used to drop what was written.
+    from pyflic.base import jobs
+
+    answer = jobs._run("project create", None, str(tmp_path / "mine2"),
+                       {"--recording": [str(tmp_path / "filed" / "runA")], "--commit": True})
+    assert answer["wrote"] == [str(tmp_path / "mine2" / "runA" / "flic_member.yaml")]
 
 
 # --------------------------------------------------------------------------- the command line

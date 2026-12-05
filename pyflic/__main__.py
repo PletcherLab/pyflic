@@ -338,7 +338,14 @@ def main() -> None:
         elif kind == "experiment":
             from pyflic import load_experiment_yaml
             from pyflic.base.pdf_report import write_experiment_report
-            out = write_experiment_report(load_experiment_yaml(target))
+            from pyflic.base.project import Project, is_project_dir
+            member = Path(target).expanduser().absolute()
+            if is_project_dir(member.parent):
+                ## A member, with its Project's design, as run-analysis loads it.
+                exp = Project(member.parent).load_member(member.name)
+            else:
+                exp = load_experiment_yaml(target)
+            out = write_experiment_report(exp)
         else:
             print(f"{target!r} is neither a Project (project.yaml) nor an "
                   f"Experiment Directory (flic_config.yaml).", file=sys.stderr)

@@ -60,6 +60,9 @@ What it keeps to:
     why the commit could not write.
   - With --commit --if-unchanged BASIS (the dry run's basis) it writes
     nothing if a file it read has changed since that dry run.
+  - It writes only inside the folder it is given: a file it would write
+    through a shortcut (symlink) to somewhere else is refused, and
+    would_write and wrote name each file where it really is.
   - stdout holds only the JSON answer, in ASCII, with every path absolute.
   - It opens no window and needs no display.
   - It exits with 0 when ok, 1 when not and 2 for a command typed wrongly;
@@ -74,7 +77,11 @@ What it keeps to:
     inside the folder it is given.  It changes no config, no description and
     no exclusion, and writes nothing beside a recording a member names in
     another folder: a member's results go into the member's own folder.
-  - wrote lists every file it wrote or rewrote, read off the folder.
+  - It runs nothing on a member that is a shortcut (symlink) to a folder
+    outside its Project, or where a folder it writes results into (analysis,
+    qc, slices, figures, .pyflic_cache) is a shortcut to somewhere else.
+  - wrote lists every file it wrote or rewrote, read off the folder, each
+    where it really is; one written outside the folder is an error.
   - stdout holds only the JSON answer, in ASCII, with every path absolute;
     the run's progress, the lines the Hub's log shows, goes to stderr.  No
     answer holds the recording's signal.
@@ -212,7 +219,10 @@ an Exclusion Sheet stay at the top.  Hidden files, shortcuts and folders
 stay where they are.  With --new-folder NAME it makes the folder NAME beside
 this one and moves everything into it, the configs to its top, then removes
 the old folder if nothing is left in it.  Every move is a rename on one
-drive; nothing is copied, overwritten or deleted.
+drive; nothing is copied, overwritten or deleted.  Before it moves anything
+it checks that pyFLIC may change the folder (with --new-folder, its parent
+too) and any data/ or extra_files/ already there that a file goes into: if
+not, nothing moves, and a dry run's cannot_write says which.
 
   --new-folder NAME     into a new folder NAME beside this one
   --commit              move; without it nothing moves
@@ -309,20 +319,23 @@ Project.  With --json it is a Job, and says what it wrote.
 What it is for: the report as a PDF, with the same document as Markdown
 beside it and the Markdown's figures in a folder beside that.
 
-What it needs: a recording's folder (flic_config.yaml) or a Project's
-(project.yaml).  A recording's report reads the analysis already written,
-so run `pyflic run-analysis` first; a Project's builds the Combined
-Analysis first when it is missing.
+What it needs: a recording's folder (flic_config.yaml), a member's, or a
+Project's (project.yaml).  A recording's report is worked out again from
+the recording, as `pyflic run-analysis` writes it last: it applies the
+design's auto-removal again.  A member loads through its Project, with the
+Project's design, as run-analysis loads it, so its report agrees with the
+analysis written there.  A Project's report builds the Combined Analysis
+first when it is missing.
 
-What it writes: on a recording, analysis/experiment_report.pdf; on a
-Project, <name>_report.pdf in the Project's folder.  Beside each,
-<same name>.md and <same name>_figures/.
+What it writes: on a recording or a member, analysis/experiment_report.pdf,
+and analysis/removed_chambers.csv again; on a Project, <name>_report.pdf in
+the Project's folder.  Beside each, <same name>.md and <same name>_figures/.
 
   --json          answer as a Job, in JSON; without it pyflic report prints
                   one line naming the PDF
 
 {_RUN_ANSWER}
-result holds: folder, kind (experiment or project), pdf, markdown,
+result holds: folder, kind (experiment, member or project), pdf, markdown,
 figures_folder, figures (the files in it written), and the files written,
 sorted into tables, figures, reports and other.
 
@@ -369,26 +382,39 @@ Project design dialog's own rules, and written as its Save writes it.
   notes:            the Project's notes
   design: global:   the design's keys, as a config's global: holds them
 What it states replaces what was read; what it leaves out stays; null or ""
-clears a key, and the dialog's default for it then stands.  The dry run
-shows the design it would write, and each member's state against it.
+clears a key, and the dialog's default for it then stands.  A value it
+states that the dialog would write otherwise, or not at all, is refused: a
+number outside its box's range, a choice the dialog does not offer, a key
+it has no field for or the Experiment Type decides.  The dry run shows the
+design it would write, and each member's state against it.
 
 What it writes: project.yaml, named for the folder; for a lab Experiment
 Type its copy (experiment_type.yaml), and for a shipped one it removes a
-copy; the type's Plot Specs (plot_specs.yaml) when it has some.  With
+copy; the type's Plot Specs (plot_specs.yaml) when it has some.  A lab type
+is read from the lab library, or, when this computer's library lacks it,
+from the copy a member keeps beside its config.  With
 --write-design-copy, also the design's copy into each member whose config
 lacks it, as the dialog's Write the design into the members does: only
 global:, and only for a member whose description agrees with the design.
 
+If a write fails part-way, it stops there, and wrote lists what it had
+written.
+
 What it refuses, with the dialog's message: a design the dialog's Save
 refuses, such as cutoffs that are not numbers or a level the design does
-not declare.  It passes on its warnings, such as members that conflict with
-the design or a folder that is not a member.
+not declare.  It refuses an Experiment Type it cannot find, shipped, in the
+lab library or beside a member.  It refuses to write a member's config through a shortcut
+(symlink) to a folder outside this one.  It passes on its warnings, such as
+members that conflict with the design, a member that is such a shortcut, or
+a folder that is not a member.
 
   --design FILE | -       the design to state; - reads it from stdin
   --write-design-copy     also write the design's copy into the members
   --commit                write; without it nothing is written
   --if-unchanged BASIS    with --commit: write nothing if a file read has
-                          changed since the dry run that gave BASIS
+                          changed since the dry run that gave BASIS, or
+                          the design or --write-design-copy is not that
+                          dry run's
 
 {_ANSWER}
 result holds: folder, project_file, name, design_read_from (the first
@@ -424,18 +450,24 @@ recordings.  Nothing is ever written beside a recording: the analysis goes
 into the member folders.
 
 The design: as for project init.  --design takes name: too, the Project's
-name (the folder's name by default).
+name (the folder's name by default).  A lab Experiment Type the lab library
+here lacks is read from the copy kept beside a recording
+(experiment_type.yaml), and the Project gets a copy of its own.
 
 What it refuses: a folder that already holds files, two recordings with one
-name, a recording that is not described or has no DFM data, and a
-recording and the Project inside one another.
+name or with names that differ only in case, a recording named as one of
+the Project's own files or folders (project.yaml, experiment_type.yaml,
+plot_specs.yaml, analysis, figures, slices, its report), a recording that
+is not described or has no DFM data, a recording and the Project inside one
+another, and an Experiment Type it cannot find.  If a write fails part-way,
+it stops there, and wrote lists what it had written.
 
   --recording RECORDING   a recording's folder; give it once for each
   --design FILE | -       the design to state; - reads it from stdin
   --commit                write; without it nothing is written
   --if-unchanged BASIS    with --commit: write nothing if a recording or the
                           folder has changed since the dry run that gave
-                          BASIS
+                          BASIS, or the design is not that dry run's
 
 {_ANSWER}
 result holds: folder, project_file, name, design_read_from (the first
@@ -592,9 +624,7 @@ def move_into_data(folder, new_name: str | None = None, *, commit: bool = False,
         "at_top": [m.name for m in plan.of_kind(rf.AT_TOP)],
         "left": [{"name": name, "why": why} for name, why in plan.left],
     }
-    cannot = rf.access_problem(folder, new_name)
-    if not cannot and new_name is not None and not os.access(folder, os.W_OK):
-        cannot = f"pyFLIC cannot change {folder}"
+    cannot = rf.access_problem(folder, new_name, plan.moves)
     cannot = f"{cannot}, so nothing can be moved." if cannot else None
     basis = _move_basis(plan.folder, plan.target)
     answer["ok"] = True
