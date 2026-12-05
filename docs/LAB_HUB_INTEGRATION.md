@@ -302,8 +302,9 @@ Lookups and Jobs above. They rely on this behaviour, on `claudecode`:
   Scott.
 - **The answers it reads:** `describe-show`'s `missing`, `defaults` and `program`; a dry
   run's `basis`, given back as `--if-unchanged`; and in `describe-set`'s `result`,
-  `defaults` (each with `where`), `changed` and `took`, from which Claude writes where each
-  value came from in LabData's statement. For a Project: `project-init`'s `design` and each
+  `defaults` (each with `where`; among them `about.sex` and a DFM's `paired_chambers` when
+  pyFLIC fills them in), `changed` and `took`, from which Claude writes where each value
+  came from in LabData's statement. For a Project: `project-init`'s `design` and each
   member's `state` (`in_step`, `write`, `conflict`), and `project-create`'s `members`, each
   with the `config` and `data` it reads. Keep their names and meaning.
 - **`project-init` makes a Project to submit, `project-create` an analysis of runs already
@@ -320,9 +321,16 @@ Lookups and Jobs above. They rely on this behaviour, on `claudecode`:
     `result.kind` `member`.
   - A value stated with `--design` that pyFLIC would write differently, or not at all, is an
     error naming its key, and nothing is written; so is an Experiment Type found nowhere.
-  - `project-init`'s and `project-create`'s basis binds what the command states (the
-    design, notes, name and `--write-design-copy`) as well as the files: a commit whose
-    values differ from its dry run's writes nothing.
+  - Every dry-run Job's basis binds what the command states as well as the files read:
+    `project-init`'s and `project-create`'s the design, notes, name and
+    `--write-design-copy`; `describe-set`'s the description, the person and
+    `--start-from`, and the lab library's type file. A commit whose values differ from its
+    dry run's writes nothing.
+  - `describe-set` refuses a DFM id outside 1 to 98 (99 is the Environmental Monitor) and a
+    Progressive Ratio DFM whose groups are left to a Program.txt that gives none. It warns
+    of each chamber the description does not state but that would be written differently,
+    keeping each chamber's levels by factor name. A two-well param stated for one well, in
+    `describe-set` or in a Project's `--design`, is left out with a warning.
   - `move-into-data`'s dry run gives `cannot_write` when `data/` or `extra_files/` cannot
     change.
 - **A member opens in the Analysis Hub as an experiment,** `labhub window pyFLIC --folder
