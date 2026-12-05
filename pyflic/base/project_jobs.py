@@ -45,6 +45,7 @@ from . import layout
 from . import project as project_mod
 from .describe import _abs, _empty_answer, _problem, write_atomically
 from .design_form import DesignError, design_form
+from .run_jobs import inside, real
 
 #: The comment at the head of a ``flic_member.yaml`` pyFLIC writes.
 MEMBER_FILE_HEAD = (
@@ -227,9 +228,9 @@ def _write_beside(folder: Path, plan: dict, problems: list[dict], wrote: list, r
         item = experiment_types.get_experiment_type(plan["type"], str(folder))
         if item.is_shipped:
             if library.remove_copy(folder):
-                removed.append(_abs(library.copy_path(folder)))
+                removed.append(real(library.copy_path(folder)))
         else:
-            wrote.append(_abs(library.write_copy(item.definition, folder)))
+            wrote.append(real(library.write_copy(item.definition, folder)))
     except (OSError, ValueError) as err:
         problems.append(_problem("warning", "design.global.experiment_type",
                                  f"Could not write the experiment type's copy: {err}"))
@@ -245,7 +246,28 @@ def _write_beside(folder: Path, plan: dict, problems: list[dict], wrote: list, r
     seeded.plots = {plot_id: pubfigures.PlotSpec.from_dict(spec)
                     for plot_id, spec in specs.items() if plot_id in pubfigures.PLOT_TYPES}
     if seeded.plots:
-        wrote.append(_abs(pubfigures.save_project_specs(str(folder), seeded)))
+        wrote.append(real(pubfigures.save_project_specs(str(folder), seeded)))
+
+
+def _written_outside(folder: Path, paths: list) -> list[dict]:
+    """An error for each file a commit would write or remove outside
+    *folder*, through a shortcut (symlink) in it: the Lab Hub checks only the
+    folder it hands over."""
+    out = []
+    for path in paths:
+        if inside(path, folder):
+            continue
+        path = Path(_abs(path))
+        link = next((p for p in reversed([path, *path.parents])
+                     if p.is_relative_to(folder) and p != folder and p.is_symlink()), path)
+        where = str(link.relative_to(folder)) if link.is_relative_to(folder) else str(link)
+        out.append(_problem(
+            "error", where,
+            f"{where} is a shortcut (symlink) to {real(link)}, outside {real(folder)}: "
+            f"pyFLIC would write {real(path)} through it, so it writes nothing.",
+            "Put the recording's own folder or file there in place of the shortcut, or "
+            "leave it out."))
+    return out
 
 
 def _loads(folder: Path, problems: list[dict]) -> None:
@@ -341,6 +363,15 @@ def project_init(target, text: str = "", *, write_design_copy: bool = False,
                                  f"Describe it with `pyflic describe set {folder / name}`, or "
                                  "move it out of the Project."))
     adopt = _designs_members(folder, rows, write_design_copy, problems, result)
+    for name in members:
+        if not inside(folder / name, folder) and name not in adopt:
+            problems.append(_problem(
+                "warning", name,
+                f"{name} is a shortcut (symlink) to {real(folder / name)}, outside "
+                f"{real(folder)}.  pyFLIC's run-qc, run-analysis and report refuse such a "
+                "member: they would write its results beside that recording.",
+                "Put the recording's folder itself in the Project, or make the Project with "
+                "`pyflic project create`, whose members read recordings where they are."))
     would = [folder / project_mod.PROJECT_FILENAME]
     would_remove = []
     if plan["copy"] == "write":
@@ -350,6 +381,7 @@ def project_init(target, text: str = "", *, write_design_copy: bool = False,
     if plan["specs"] is not None:
         would.append(plan["specs"])
     would += [folder / name / project_mod.CONFIG_FILENAME for name in adopt]
+    problems += _written_outside(folder, would + would_remove)
     basis = _init_basis(folder, members, plan)
     if (folder / project_mod.PROJECT_FILENAME).exists():
         problems.append(_problem("error", None, f"{folder} became a Project while pyFLIC "
@@ -359,8 +391,8 @@ def project_init(target, text: str = "", *, write_design_copy: bool = False,
     cannot = _cannot_init(folder, adopt)
     if not commit:
         answer.update({"cannot_write": cannot, "basis": basis,
-                       "would_write": [_abs(p) for p in would],
-                       "would_remove": [_abs(p) for p in would_remove]})
+                       "would_write": [real(p) for p in would],
+                       "would_remove": [real(p) for p in would_remove]})
         return _finish(answer)
     if if_unchanged is not None and if_unchanged != basis:
         problems.append(_problem("error", None,
@@ -372,11 +404,11 @@ def project_init(target, text: str = "", *, write_design_copy: bool = False,
         problems.append(_problem("error", None, cannot))
         return _finish(answer)
     write_atomically(folder / project_mod.PROJECT_FILENAME, plan["text"])
-    answer["wrote"].append(_abs(folder / project_mod.PROJECT_FILENAME))
+    answer["wrote"].append(real(folder / project_mod.PROJECT_FILENAME))
     _write_beside(folder, plan, problems, answer["wrote"], answer["removed"])
     if adopt:
         changed = project_mod.adopt_design(folder, adopt)
-        answer["wrote"] += [_abs(folder / name / project_mod.CONFIG_FILENAME) for name in changed]
+        answer["wrote"] += [real(folder / name / project_mod.CONFIG_FILENAME) for name in changed]
         result["design_copy"]["written_into"] = changed
     _loads(folder, problems)
     return _finish(answer)
@@ -477,11 +509,6 @@ def member_text(config: Path, data: Path) -> str:
     return MEMBER_FILE_HEAD + body
 
 
-def _inside(path: Path, folder: Path) -> bool:
-    path, folder = os.path.realpath(path), os.path.realpath(folder)
-    return path == folder or path.startswith(folder.rstrip(os.sep) + os.sep)
-
-
 def project_create(target, recordings: list[str], text: str = "", *, commit: bool = False,
                    if_unchanged: str | None = None) -> dict:
     """``pyflic project create``: the Job's answer, without ``app``."""
@@ -505,7 +532,7 @@ def project_create(target, recordings: list[str], text: str = "", *, commit: boo
                 f"{item['folder']}.  Each becomes a member folder of that name.",
                 "Give one recording only once, or make the Project from each in turn."))
             continue
-        if _inside(folder, item["folder"]) or _inside(item["folder"], folder):
+        if inside(folder, item["folder"]) or inside(item["folder"], folder):
             problems.append(_problem(
                 "error", "recording",
                 f"The Project {folder} and the recording {item['folder']} hold one another; "
@@ -561,7 +588,7 @@ def project_create(target, recordings: list[str], text: str = "", *, commit: boo
     cannot = _cannot_create(folder)
     if not commit:
         answer.update({"cannot_write": cannot, "basis": basis,
-                       "would_write": [_abs(p) for p in would]})
+                       "would_write": [real(p) for p in would]})
         return _finish(answer)
     if if_unchanged is not None and if_unchanged != basis:
         problems.append(_problem("error", None,
@@ -578,9 +605,9 @@ def project_create(target, recordings: list[str], text: str = "", *, commit: boo
         (folder / member).mkdir(exist_ok=False)
         path = folder / member / layout.MEMBER_FILENAME
         write_atomically(path, member_text(item["config"], item["data"]))
-        answer["wrote"].append(_abs(path))
+        answer["wrote"].append(real(path))
     write_atomically(folder / project_mod.PROJECT_FILENAME, plan["text"])
-    answer["wrote"].append(_abs(folder / project_mod.PROJECT_FILENAME))
+    answer["wrote"].append(real(folder / project_mod.PROJECT_FILENAME))
     _write_beside(folder, plan, problems, answer["wrote"], answer["removed"])
     _loads(folder, problems)
     return _finish(answer)

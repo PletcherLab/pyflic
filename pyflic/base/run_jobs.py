@@ -22,7 +22,11 @@ Member's folder.
     figures.
 
 What each wrote is read off the folder: every file whose size, time or
-identity changed while the Job ran, so the answer cannot leave one out.  The
+identity changed while the Job ran, so the answer cannot leave one out, each
+named where it really is.  Nothing is run through a shortcut (symlink) that
+leads out of the folder: a member linked from elsewhere, or a results folder
+that is a shortcut (:func:`links_out`); a file written outside all the same
+is an error in the answer.  The
 Job's progress (the Hub's log lines) goes to stderr.  No answer holds the
 recording's signal: only what a run found, in counts.
 """
@@ -77,17 +81,47 @@ def binsize_value(text: str | None) -> float:
 # ---------------------------------------------------------------------------
 
 
+def real(path) -> str:
+    """*path* made absolute and followed through every shortcut (symlink):
+    where a file written there lands."""
+    return os.path.realpath(os.path.abspath(os.path.expanduser(str(path))))
+
+
+def inside(path, folder) -> bool:
+    """Whether *path* is *folder* or lies in it, each where it really is."""
+    path, folder = real(path), real(folder)
+    return path == folder or path.startswith(folder.rstrip(os.sep) + os.sep)
+
+
 def snapshot(folder) -> dict[str, tuple]:
-    """Every file under *folder*, with what changes when it is written."""
+    """Every file under *folder*, by the path where it really is, with what
+    changes when it is written.  A shortcut (symlink) to a folder is
+    followed, each real folder once, so that a file written through one is
+    seen, and named where it landed."""
     out: dict[str, tuple] = {}
-    for root, _dirs, files in os.walk(str(folder)):
-        for name in files:
-            path = os.path.join(root, name)
+    seen: set[str] = set()
+    waiting = [real(folder)]
+    while waiting:
+        here = waiting.pop()
+        if here in seen:
+            continue
+        seen.add(here)
+        try:
+            with os.scandir(here) as found:
+                entries = list(found)
+        except OSError:
+            continue
+        for entry in entries:
             try:
-                info = os.stat(path)
+                path = os.path.realpath(entry.path) if entry.is_symlink() else entry.path
+                if entry.is_dir():
+                    waiting.append(path)
+                elif entry.is_file():
+                    info = entry.stat()
+                    out[path] = (info.st_ino, info.st_size, info.st_mtime_ns,
+                                 info.st_ctime_ns)
             except OSError:
                 continue
-            out[path] = (info.st_ino, info.st_size, info.st_mtime_ns, info.st_ctime_ns)
     return out
 
 
@@ -157,6 +191,59 @@ def _kind(folder: Path) -> str:
         f"{folder} is neither a Project (project.yaml) nor an Experiment Directory "
         "(flic_config.yaml).  Describe the recording first: `pyflic describe set "
         f"{folder}`.")
+
+
+#: The folders a run writes into, in a recording's, a member's or a Project's
+#: folder: the results, QC, each Slice's, the Project's figures and the cache.
+OUTPUT_DIRS = ("analysis", "qc", "slices", "figures", ".pyflic_cache")
+_REMAKE = ("Make the Project with `pyflic project create`, whose members read recordings "
+           "where they are and keep their results in the Project.")
+
+
+def links_out(folder: Path, kind: str) -> list[dict]:
+    """A problem for each shortcut (symlink) through which a run on *folder*
+    would write outside it: a member that is a shortcut to a folder outside
+    its Project, and a folder results go into that leads elsewhere.  The
+    Lab Hub checks only the folder it hands over, so nothing is written
+    through one."""
+    from . import project as project_mod
+
+    out: list[dict] = []
+    roots = [folder]
+    if kind == "project":
+        try:
+            names = sorted(os.listdir(folder))
+        except OSError:
+            names = []
+        for name in names:
+            sub = folder / name
+            if not (sub.is_dir() and project_mod.is_experiment_dir(sub)):
+                continue
+            if inside(sub, folder):
+                roots.append(sub)
+                continue
+            out.append(_problem(
+                "error", name,
+                f"The member {name} is a shortcut (symlink) to {real(sub)}, outside the "
+                f"Project {real(folder)}: its results would be written beside that "
+                "recording, so pyFLIC runs nothing.", _REMAKE))
+    elif kind == "member" and not inside(folder, folder.parent):
+        out.append(_problem(
+            "error", folder.name,
+            f"The member {folder.name} is a shortcut (symlink) to {real(folder)}, outside "
+            f"the Project {real(folder.parent)}: its results would be written beside that "
+            "recording, so pyFLIC runs nothing.", _REMAKE))
+        return out
+    for root in roots:
+        for name in OUTPUT_DIRS:
+            path = root / name
+            if os.path.islink(path) and not inside(path, folder):
+                out.append(_problem(
+                    "error", str(path.relative_to(folder)),
+                    f"{path.relative_to(folder)} is a shortcut (symlink) to {real(path)}, "
+                    f"outside {real(folder)}: pyFLIC writes its results there, so it runs "
+                    "nothing.", "Replace the shortcut with a folder of its own."))
+    return out
 
 
 def _project(folder: Path, problems: list[dict]):
@@ -270,6 +357,14 @@ def _finish(answer: dict, folder: Path, before: dict, caught: list) -> dict:
     answer["wrote"], answer["removed"] = changes(before, after)
     for text in passed_on(caught):
         answer["problems"].append(_problem("warning", None, text))
+    outside = [p for p in answer["wrote"] + answer["removed"] if not inside(p, folder)]
+    if outside:
+        answer["problems"].append(_problem(
+            "error", None,
+            f"pyFLIC wrote {len(outside)} file(s) outside {real(folder)}, through a shortcut "
+            f"(symlink) in it: {', '.join(outside[:3])}{' ...' if len(outside) > 3 else ''}.",
+            "Replace each shortcut the run writes through with a folder of its own, then run "
+            "it again."))
     answer["result"].update(sorted_files(answer["wrote"]))
     answer["ok"] = not any(p["level"] == "error" for p in answer["problems"])
     return answer
@@ -308,6 +403,10 @@ def _run_job(target, action: str, binsize: float, *, binsize_given: bool) -> dic
         problems.append(_problem("error", None, cannot,
                                  "Run it on a copy you can change, or ask whoever keeps the "
                                  "folder."))
+        return answer
+    refused = links_out(folder, kind)
+    if refused:
+        problems += refused
         return answer
     before = snapshot(folder)
     with warnings.catch_warnings(record=True) as caught:
@@ -387,26 +486,25 @@ def _on_project(folder: Path, action: str, binsize: float, binsize_given: bool,
 def report_job(target) -> dict:
     """``pyflic report --json``: ``pyflic report``'s report, and the Job's
     answer, without ``app``."""
-    from . import project as project_mod
     from .report_markdown import markdown_path
 
     answer = _empty_answer(False)
     problems = answer["problems"]
     folder = Path(os.path.abspath(os.path.expanduser(str(target))))
-    if project_mod.is_project_dir(folder):
-        kind = "project"
-    elif project_mod.is_experiment_dir(folder):
-        kind = "experiment"
-    else:
-        problems.append(_problem("error", None,
-                                 f"{str(target)!r} is neither a Project (project.yaml) nor an "
-                                 "Experiment Directory (flic_config.yaml)."))
+    try:
+        kind = _kind(folder)
+    except RunFailure as err:
+        problems.append(_problem("error", None, str(err)))
         return answer
     result: dict[str, Any] = {"folder": _abs(folder), "kind": kind}
     answer["result"] = result
     cannot = _cannot_write(folder)
     if cannot:
         problems.append(_problem("error", None, cannot))
+        return answer
+    refused = links_out(folder, kind)
+    if refused:
+        problems += refused
         return answer
     before = snapshot(folder)
     with warnings.catch_warnings(record=True) as caught:
@@ -419,8 +517,8 @@ def report_job(target) -> dict:
     if pdf is not None:
         md = markdown_path(pdf)
         figures = md.with_name(md.stem + "_figures")
-        result.update({"pdf": _abs(pdf), "markdown": _abs(md) if md.is_file() else None,
-                       "figures_folder": _abs(figures) if figures.is_dir() else None})
+        result.update({"pdf": real(pdf), "markdown": real(md) if md.is_file() else None,
+                       "figures_folder": real(figures) if figures.is_dir() else None})
         if not md.is_file():
             problems.append(_problem("warning", None,
                                      f"The Markdown copy {md} was not written; the lines "

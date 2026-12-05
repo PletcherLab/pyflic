@@ -217,6 +217,72 @@ def test_on_a_folder_it_cannot_change_the_dry_run_answers_the_same(tmp_path, rea
     assert not answer["ok"] and not (folder / "project.yaml").exists()
 
 
+def _linked_study(root: Path) -> tuple[Path, Path]:
+    """A folder whose two members are shortcuts (symlinks) to recordings in
+    another folder."""
+    store = root / "store"
+    _recording(store / "runA", {**DESIGN, "experimental_design_factors": {"Genotype": ["Ctrl"]}})
+    _recording(store / "runB", {**DESIGN, "experimental_design_factors": {"Genotype": ["Exp"]}})
+    folder = root / "PS"
+    folder.mkdir()
+    (folder / "rep1").symlink_to(store / "runA", target_is_directory=True)
+    (folder / "rep2").symlink_to(store / "runB", target_is_directory=True)
+    return folder, store
+
+
+def test_a_member_linked_from_outside_is_never_written_through(tmp_path):
+    folder, store = _linked_study(tmp_path)
+    before = _tree(store)
+    dry = project_init(folder, write_design_copy=True)
+    assert not dry["ok"]
+    said = " ".join(_errors(dry))
+    assert "rep1 is a shortcut (symlink)" in said and str(store / "runA") in said
+    answer = project_init(folder, write_design_copy=True, commit=True)
+    assert not answer["ok"] and answer["wrote"] == []
+    assert _tree(store) == before and not (folder / "project.yaml").exists()
+    ## Without the design's copy nothing is written there: it is said, and done.
+    dry = project_init(folder)
+    assert dry["ok"], dry["problems"]
+    assert dry["would_write"] == [str(folder / "project.yaml")]
+    assert any(p["where"] == "rep1" and "shortcut (symlink)" in p["message"]
+               for p in dry["problems"] if p["level"] == "warning")
+    assert project_init(folder, commit=True, if_unchanged=dry["basis"])["ok"]
+    assert _tree(store) == before
+
+
+def test_would_write_and_wrote_name_each_file_where_it_lands(tmp_path):
+    real = _study(tmp_path / "real" / "study")
+    link = tmp_path / "link"
+    link.symlink_to(tmp_path / "real", target_is_directory=True)
+    dry = project_init(link / "study", write_design_copy=True)
+    assert dry["would_write"] == [str(real / p) for p in
+                                  ("project.yaml", "rep1/flic_config.yaml",
+                                   "rep2/flic_config.yaml")]
+    answer = project_init(link / "study", write_design_copy=True, commit=True,
+                          if_unchanged=dry["basis"])
+    assert answer["ok"] and answer["wrote"] == dry["would_write"], answer["problems"]
+    _recording(tmp_path / "filed" / "runA")
+    dry = project_create(link / "mine", [str(tmp_path / "filed" / "runA")])
+    assert dry["would_write"] == [str(tmp_path / "real" / "mine" / "runA" / "flic_member.yaml"),
+                                  str(tmp_path / "real" / "mine" / "project.yaml")]
+    answer = project_create(link / "mine", [str(tmp_path / "filed" / "runA")], commit=True,
+                            if_unchanged=dry["basis"])
+    assert answer["ok"] and answer["wrote"] == dry["would_write"], answer["problems"]
+
+
+def test_a_config_that_is_a_shortcut_outside_is_not_written_through(tmp_path):
+    folder = _study(tmp_path / "study")
+    elsewhere = tmp_path / "elsewhere.yaml"
+    config = folder / "rep1" / "flic_config.yaml"
+    elsewhere.write_bytes(config.read_bytes())
+    config.unlink()
+    config.symlink_to(elsewhere)
+    before = elsewhere.read_bytes()
+    answer = project_init(folder, write_design_copy=True, commit=True)
+    assert not answer["ok"] and str(elsewhere) in " ".join(_errors(answer))
+    assert elsewhere.read_bytes() == before and not (folder / "project.yaml").exists()
+
+
 # --------------------------------------------------------------------------- project create
 
 

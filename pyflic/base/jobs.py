@@ -60,6 +60,9 @@ What it keeps to:
     why the commit could not write.
   - With --commit --if-unchanged BASIS (the dry run's basis) it writes
     nothing if a file it read has changed since that dry run.
+  - It writes only inside the folder it is given: a file it would write
+    through a shortcut (symlink) to somewhere else is refused, and
+    would_write and wrote name each file where it really is.
   - stdout holds only the JSON answer, in ASCII, with every path absolute.
   - It opens no window and needs no display.
   - It exits with 0 when ok, 1 when not and 2 for a command typed wrongly;
@@ -74,7 +77,11 @@ What it keeps to:
     inside the folder it is given.  It changes no config, no description and
     no exclusion, and writes nothing beside a recording a member names in
     another folder: a member's results go into the member's own folder.
-  - wrote lists every file it wrote or rewrote, read off the folder.
+  - It runs nothing on a member that is a shortcut (symlink) to a folder
+    outside its Project, or where a folder it writes results into (analysis,
+    qc, slices, figures, .pyflic_cache) is a shortcut to somewhere else.
+  - wrote lists every file it wrote or rewrote, read off the folder, each
+    where it really is; one written outside the folder is an error.
   - stdout holds only the JSON answer, in ASCII, with every path absolute;
     the run's progress, the lines the Hub's log shows, goes to stderr.  No
     answer holds the recording's signal.
@@ -381,8 +388,10 @@ global:, and only for a member whose description agrees with the design.
 
 What it refuses, with the dialog's message: a design the dialog's Save
 refuses, such as cutoffs that are not numbers or a level the design does
-not declare.  It passes on its warnings, such as members that conflict with
-the design or a folder that is not a member.
+not declare.  It refuses to write a member's config through a shortcut
+(symlink) to a folder outside this one.  It passes on its warnings, such as
+members that conflict with the design, a member that is such a shortcut, or
+a folder that is not a member.
 
   --design FILE | -       the design to state; - reads it from stdin
   --write-design-copy     also write the design's copy into the members
