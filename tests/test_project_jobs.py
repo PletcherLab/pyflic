@@ -221,6 +221,36 @@ def test_a_stated_value_written_as_the_dialog_spells_it_is_no_problem(tmp_path):
     assert written["params"]["pi_direction"] == "right"
 
 
+def test_two_well_params_stated_for_a_single_well_design_are_left_out_with_a_warning(tmp_path):
+    ## As a design copied from a single-well Project the dialog saved before
+    ## 2026-12-05 states them: they mean nothing for one well.
+    single = {**DESIGN, "chamber_layout": "single_well"}
+    folder = tmp_path / "study"
+    _recording(folder / "rep1", single)
+    text = yaml.safe_dump({"design": {"global": {
+        "chamber_layout": "single_well",
+        "params": {"pi_direction": "left", "correct_for_dual_feeding": True,
+                   "feeding_threshold": 25}}}})
+    for answer in (project_init(folder, text),
+                   project_create(tmp_path / "mine", [str(folder / "rep1")], text)):
+        assert answer["ok"], answer["problems"]
+        said = {p["where"]: p for p in answer["problems"]
+                if (p["where"] or "").startswith("design.global.params")}
+        assert set(said) == {"design.global.params.pi_direction",
+                             "design.global.params.correct_for_dual_feeding"}
+        assert all(p["level"] == "warning" and "two wells" in p["message"]
+                   and "not written" in p["message"] for p in said.values())
+        params = answer["result"]["design"]["global"]["params"]
+        assert "pi_direction" not in params and "correct_for_dual_feeding" not in params
+        assert params["feeding_threshold"] == 25
+    ## On a two-well layout they are written, and a side the dialog cannot
+    ## hold is still refused.
+    two = _study(tmp_path / "two")
+    answer = project_init(two, yaml.safe_dump({"design": {"global": {
+        "params": {"pi_direction": "up"}}}}))
+    assert not answer["ok"]
+
+
 def test_it_refuses_a_project_a_recording_and_a_missing_folder(tmp_path):
     folder = _study(tmp_path / "study")
     answer = project_init(folder / "rep1")

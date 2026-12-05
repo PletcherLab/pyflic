@@ -857,8 +857,33 @@ def test_shows_description_is_taken_back_as_an_empty_one_is(app, tmp_path, said,
     assert again["result"]["diff"] == plain["result"]["diff"]
 
 
+@pytest.mark.parametrize("side", ["left", "right", "up"])
+def test_a_side_stated_for_a_single_well_dfm_is_not_written_with_a_warning(
+        app, tmp_path, side):
+    """A side means nothing for one well: as project init and create do,
+    describe set leaves it out and says so, rather than refusing the rest."""
+    config = {"global": {"chamber_layout": "single_well",
+                         "experimental_design_factors": {"G": ["a"]}},
+              "dfms": [{"id": 1, "params": {"pi_direction": "right"}, "chambers": {1: "a"}}]}
+    folder = _recording(tmp_path / "rec", ids=(1,), config=config)
+    plain = _set(folder, {})
+    answer = _set(folder, {"about": {"title": "T"},
+                           "dfms": [{"id": 1, "params": {"pi_direction": side}}]})
+    assert answer["ok"], answer["problems"]
+    said = [p for p in answer["problems"] if p["where"] == "dfms[0].params.pi_direction"]
+    if side == "right":                     # as the file has it: nothing to say
+        assert said == []
+    else:
+        (warning,) = said
+        assert warning["level"] == "warning" and "two wells" in warning["message"]
+        assert "not written" in warning["message"]
+    assert "about.title" in answer["result"]["changed"]
+    assert not [c for c in answer["result"]["changed"] if c.startswith("dfms")]
+    assert _set(folder, {"about": {"title": "T"}})["result"]["diff"] \
+        == answer["result"]["diff"] != plain["result"]["diff"]
+
+
 @pytest.mark.parametrize("description, where", [
-    ({"dfms": [{"id": 1, "params": {"pi_direction": "left"}}]}, "dfms[0].params.pi_direction"),
     ({"about": {"sex": ["female", "virgin"]}}, "about.sex"),
     ({"about": {"factors": {"G": {"kind": "breed"}}}}, "about.factors.G.kind"),
 ])

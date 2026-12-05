@@ -119,7 +119,7 @@ help   = "Make a Project of a folder that holds recordings, as the Project panel
 
 [jobs.project-init.values.design]
 kind = "text"
-help = "The design to state, in project.yaml's own keys, as YAML or JSON: notes:, and design: with global: under it. What it states replaces what was read off the members; what it leaves out stays; null or an empty text clears a key, and the dialog's default stands. A value the dialog would write otherwise, or not at all, is refused. Without it, the design read off the members."
+help = "The design to state, in project.yaml's own keys, as YAML or JSON: notes:, and design: with global: under it. What it states replaces what was read off the members; what it leaves out stays; null or an empty text clears a key, and the dialog's default stands. A value the dialog would write otherwise, or not at all, is refused; a two-well param stated for a single-well layout is left out, with a warning. Without it, the design read off the members."
 
 [jobs.project-init.values.write_design_copy]
 kind   = "flag"
@@ -146,7 +146,7 @@ help     = "A recording's folder (or its flic_config.yaml), described and filed:
 
 [jobs.project-create.values.design]
 kind = "text"
-help = "The design to state, in project.yaml's own keys, as YAML or JSON: name:, notes:, and design: with global: under it. What it states replaces what was read off the recordings; what it leaves out stays; null or an empty text clears a key, and the dialog's default stands. A value the dialog would write otherwise, or not at all, is refused. Without it, the design read off the recordings, and the folder's name."
+help = "The design to state, in project.yaml's own keys, as YAML or JSON: name:, notes:, and design: with global: under it. What it states replaces what was read off the recordings; what it leaves out stays; null or an empty text clears a key, and the dialog's default stands. A value the dialog would write otherwise, or not at all, is refused; a two-well param stated for a single-well layout is left out, with a warning. Without it, the design read off the recordings, and the folder's name."
 
 [jobs.project-create.values.if_unchanged]
 kind = "text"

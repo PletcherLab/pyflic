@@ -919,9 +919,13 @@ class _Typing:
                 == tab.pi_direction():
             return                              # as the form holds it: nothing to type
         if tab._chamber_size != 2:
-            self.error(here, f"DFM {tab.id} is on a single-well layout, whose chambers have "
-                             "no side: pi_direction is for two wells.",
-                       "Leave pi_direction out.")
+            ## It means nothing for one well: left out, as project init and
+            ## create leave it out of a single-well design.
+            if value not in (None, ""):
+                self.warn(here, f"DFM {tab.id} is on a single-well layout, whose chambers "
+                                f"have no side: pi_direction is for two wells, so the "
+                                f"{value!r} stated is not written.",
+                          "Leave pi_direction out.")
             return
         if side not in ("left", "right"):
             self.error(here, f"DFM {tab.id}'s PI Direction is left or right: the side well A "

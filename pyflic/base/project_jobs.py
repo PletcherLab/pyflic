@@ -29,7 +29,9 @@ and ``design: {global: …}``; ``name:`` for ``project create``) is put in
 the dialog over the one read from the Members, as a person would type it:
 what it states replaces, what it leaves out stays, and ``null`` or ``""``
 clears a key, so that the dialog's default for it stands.  A stated value
-the dialog would write otherwise, or drop, is refused (:func:`_said_otherwise`).
+the dialog would write otherwise, or drop, is refused (:func:`_said_otherwise`),
+but for a two-well param stated for a single-well layout, which is left out
+with a warning.
 """
 
 from __future__ import annotations
@@ -46,7 +48,7 @@ import yaml
 from . import layout
 from . import project as project_mod
 from .describe import _abs, _empty_answer, _problem, write_atomically
-from .design_form import DesignError, design_form
+from .design_form import TWO_WELL_PARAMS, DesignError, design_form
 from .run_jobs import inside, real
 
 #: The comment at the head of a ``flic_member.yaml`` pyFLIC writes.
@@ -201,6 +203,18 @@ def _differences(where: str, stated: Any, written: Any, defaults: Mapping
     return [(where, stated, written)]
 
 
+def _two_well_params_left_out(where: str, stated: Mapping) -> list[dict]:
+    """A warning for each two-well param *stated* for a single-well design,
+    which the dialog does not write: they mean nothing for one well, and a
+    design copied from an older single-well Project states them."""
+    return [_problem(
+        "warning", f"{where}.{name}",
+        f"{where}.{name} is stated as {stated[name]!r}, but the design's chambers are "
+        f"single-well: {name} is for two wells, so it is not written.",
+        "Leave it out of a single-well design.")
+        for name in TWO_WELL_PARAMS if stated.get(name) not in (None, "")]
+
+
 def _said_otherwise(said: Mapping, design_global: Mapping, form) -> list[dict]:
     """An error for each value ``--design`` states that the Project design
     dialog would write otherwise, or not at all: a box clamps a number, a
@@ -208,7 +222,9 @@ def _said_otherwise(said: Mapping, design_global: Mapping, form) -> list[dict]:
     dropped.  The person stated it, so pyFLIC writes nothing rather than
     something else.  Another spelling the loader reads (``link_gap``, a side
     in capitals) and a number written as the dialog keeps it are the same
-    value, as is a key the Experiment Type decides as stated."""
+    value, as is a key the Experiment Type decides as stated.  A two-well
+    param stated for a single-well design is left out, with a warning
+    (:func:`_two_well_params_left_out`)."""
     from .description import _form_params
     from .experiment_types import library
     from .opto_qc import DEFAULT_CONSTANTS as OPTO_DEFAULTS
@@ -233,7 +249,11 @@ def _said_otherwise(said: Mapping, design_global: Mapping, form) -> list[dict]:
             found = [] if library.name_key(value) == library.name_key(item.name) \
                 else [(where, value, item.name)]
         elif key == "params" and isinstance(value, Mapping):
-            found = _differences(where, _form_params(value), written, {})
+            stated = _form_params(value)
+            if form.chamber_layout() != "two_well":
+                out += _two_well_params_left_out(where, stated)
+                stated = {k: v for k, v in stated.items() if k not in TWO_WELL_PARAMS}
+            found = _differences(where, stated, written, {})
         elif key == "constants":
             defaults = {**OPTO_DEFAULTS, **(item.default_constants or {})}
             found = _differences(where, value, written, defaults)
@@ -291,8 +311,8 @@ def _plan(folder: Path, stated: dict, found_design: dict, where: str | None, *,
         problems += [_problem("error", "design.global", message) for message in refused]
         return None
     said_otherwise = _said_otherwise(said, design["global"], form)
-    if said_otherwise:
-        problems += said_otherwise
+    problems += said_otherwise
+    if any(p["level"] == "error" for p in said_otherwise):
         return None
     notes = str(stated.get("notes") or "").strip()
     payload = project_mod.project_file_payload(folder, name, notes, design)
