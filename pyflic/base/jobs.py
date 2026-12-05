@@ -219,7 +219,10 @@ an Exclusion Sheet stay at the top.  Hidden files, shortcuts and folders
 stay where they are.  With --new-folder NAME it makes the folder NAME beside
 this one and moves everything into it, the configs to its top, then removes
 the old folder if nothing is left in it.  Every move is a rename on one
-drive; nothing is copied, overwritten or deleted.
+drive; nothing is copied, overwritten or deleted.  Before it moves anything
+it checks that pyFLIC may change the folder (with --new-folder, its parent
+too) and any data/ or extra_files/ already there that a file goes into: if
+not, nothing moves, and a dry run's cannot_write says which.
 
   --new-folder NAME     into a new folder NAME beside this one
   --commit              move; without it nothing moves
@@ -612,9 +615,7 @@ def move_into_data(folder, new_name: str | None = None, *, commit: bool = False,
         "at_top": [m.name for m in plan.of_kind(rf.AT_TOP)],
         "left": [{"name": name, "why": why} for name, why in plan.left],
     }
-    cannot = rf.access_problem(folder, new_name)
-    if not cannot and new_name is not None and not os.access(folder, os.W_OK):
-        cannot = f"pyFLIC cannot change {folder}"
+    cannot = rf.access_problem(folder, new_name, plan.moves)
     cannot = f"{cannot}, so nothing can be moved." if cannot else None
     basis = _move_basis(plan.folder, plan.target)
     answer["ok"] = True
