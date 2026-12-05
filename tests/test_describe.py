@@ -171,7 +171,8 @@ DESCRIPTIONS = {
                  {"id": 2, "chamber_groups": "single", "chambers": SIX}]}),
     "single well": (None, {
         "global": {"chamber_layout": "single_well"},
-        "dfms": [{"id": 1, "chambers": {12: "T", 7: "U"}}, {"id": 3, "chambers": {1: "T"}}]}),
+        ## DFM 2, which the data holds: the Editor's Save warns of a DFM with no data.
+        "dfms": [{"id": 1, "chambers": {12: "T", 7: "U"}}, {"id": 2, "chambers": {1: "T"}}]}),
     "a filed config, a few fields changed": (FULL, {
         "about": {"title": "Hedonic, replicate 1 (redone)", "notes": None,
                   "factors": {"Genotype": {"levels": {"Ctrl": "w1118 again"}}}},
@@ -388,6 +389,8 @@ STATES = {
                                "dfms": [{"id": 1, "paired_chambers": [1, 3, 5],
                                          "chambers": {1: "Ctrl", 2: "Exp"}}]}, ["error"]),
     "a DFM twice": ({"dfms": [{"id": 1, "chambers": {1: "a"}}, {"id": 1}]}, ["error"]),
+    "a DFM with no data": ({"dfms": [{"id": 1, "chambers": {1: "a"}},
+                                     {"id": 4, "chambers": {1: "a"}}]}, ["warning"]),
     "the wells Hedonic requires": ({"global": {"experiment_type": "Hedonic",
                                                "well_names": {"A": "S"}},
                                     "dfms": [{"id": 1}]}, ["error"]),

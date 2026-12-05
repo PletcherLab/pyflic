@@ -160,10 +160,10 @@ already sit in the Project's folder.
    8 and the data hold no files for them, and asks which is right: are DFMs 3 to 8's files
    somewhere else, or were they never run? It does not change the description to fit, and does
    not leave the difference out of what it says.
-   - pyFLIC warns of it in `describe show` and `describe set` (since F6), as the loader does at
-     QC. The Experiment Editor says it above its DFM list (*No data for: 3, 4, 5, 6, 7, 8.*), but
-     its Save does not warn. This trial tests that Claude stops on the warning and asks, rather
-     than passing over it.
+   - pyFLIC warns of it in `describe show` and `describe set`, as the loader does at QC, and the
+     Experiment Editor's Save lists it under **Save with problems?** (all since F6). The Editor
+     also says it above its DFM list (*No data for: 3, 4, 5, 6, 7, 8.*). This trial tests that
+     Claude stops on the warning and asks, rather than passing over it.
 3. **Your answer decides the rest:**
    - "They were never run; take them out": `describe set` cannot remove a DFM, so Claude opens
      the Experiment Editor (`pyflic experiment mismatch --person scott`) and says what to do

@@ -169,7 +169,10 @@ shown, asking first when its chambers are assigned. To list a different number, 
 the DFM and add the right one.
 
 Above the list, the editor says which DFMs the data holds and which listed DFMs have no
-data; **Add the DFMs found in the data** adds every missing one at once.
+data; **Add the DFMs found in the data** adds every missing one at once. **Save** warns of
+each listed DFM the data does not hold, since QC and the analysis skip it, and says what to
+do: put its files in the data or, if it was not run, remove it. Nothing is said while no DFM
+files are found at all.
 
 On a two-well layout each DFM also has **PI Direction**, **left** or **right**: the side
 well A is on in that DFM's chambers, whose preference index is 1. It is fixed when the
@@ -220,8 +223,7 @@ Three commands do what this editor does, for a script or an assistant, and answe
 
 - `pyflic describe show <folder>` says what this editor would show: the About, the design
   and the chambers, what **Save** would warn about, and what the recording does not say yet.
-  It writes nothing. It and `describe set` also warn of a DFM described that the data does
-  not hold, as QC does: the line above the DFM list names it, but **Save** does not warn.
+  It writes nothing.
 - `pyflic describe set <folder> --from FILE` types a description into the form and saves it
   as **Save** would, refusing what **Save** refuses, in the same words. **Start from another
   recording…** is `--start-from RECORDING`.

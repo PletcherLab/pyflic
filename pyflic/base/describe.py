@@ -265,25 +265,9 @@ def _fix_for(where: str | None, message: str) -> str | None:
 
 def findings(form: Form) -> list[dict]:
     """The Editor's problems, as the Standard's problems."""
-    return [_problem(level, where, message, _fix_for(where, message))
+    fixes = {message: fix for _index, message, fix in form.without_data()}
+    return [_problem(level, where, message, fixes.get(message) or _fix_for(where, message))
             for level, where, message in form.findings()]
-
-
-def without_data(form: Form) -> list[dict]:
-    """A warning for each DFM described that the recording's data does not
-    hold, as the loader warns at QC and the analysis, which skip it.  The
-    Experiment Editor says the same above its DFM list ("No data for: …").
-    Nothing is said before the data is there: no DFM files found at all."""
-    found = form.found_dfms()
-    if not found:
-        return []
-    holds = ", ".join(map(str, found))
-    return [_problem("warning", f"dfms[{index}]",
-                     f"DFM {m.id} is described, but the data holds no DFM {m.id} "
-                     f"(it holds DFM {holds}): QC and the analysis skip it.",
-                     f"Put DFM {m.id}'s files in the data or, if it was not run, remove "
-                     "it in the Experiment Editor.")
-            for index, m in enumerate(form.dfms) if m.id not in found]
 
 
 def defaults_of(form: Form, config: dict, stated: Mapping[str, Any] | None = None,
@@ -430,7 +414,7 @@ def show(target, person: str | None = None) -> dict:
         },
         "description": description_of(form, config),
         "defaults": defaults_of(form, config),
-        "problems": findings(form) + without_data(form),
+        "problems": findings(form),
         "missing": missing(form, config, program),
         "dfms_in_data": found,
         "dfms_described": described,
@@ -1244,7 +1228,7 @@ def set_description(target, text: str, *, start_from=None, person: str | None = 
     config = form.collect()
     new_text = config_text(config)
     new_bytes = as_written(new_text)
-    problems += findings(form) + without_data(form)
+    problems += findings(form)
     judged = {p["where"] for p in problems if p["level"] == "error"}
     problems += [p for p in _said_differently(typing, form, config) if p["where"] not in judged]
     again = Form(person=person)

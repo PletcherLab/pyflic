@@ -127,6 +127,7 @@ from .description import (  # noqa: F401 - each still importable from here
     _states,
     _states_design,
     dfm_nodes,
+    dfms_without_data,
 )
 from .description import read_sex as _read_sex
 from .filing_offer import FilingNotice, ask_new_folder_name
@@ -1964,9 +1965,17 @@ class ExperimentEditor(QMainWindow):
         out.setdefault("dfms", dfms)
         return out
 
+    def _without_data(self) -> list[tuple[int, str, str]]:
+        """The DFMs listed that the data does not hold, with their fix, in
+        ``describe``'s words (:func:`dfms_without_data`)."""
+        return dfms_without_data([w._id_spin.value() for w in self._dfm_widgets],
+                                 self._found_dfms())
+
     def problems(self) -> list[str]:
         """What would make the saved config wrong or refused: unassigned or
-        half-assigned chambers, and what the Experiment Type requires."""
+        half-assigned chambers, and what the Experiment Type requires; and
+        the warnings: the About's, and a DFM listed that the data does not
+        hold."""
         found: list[str] = []
         for widget in self._dfm_widgets:
             found += [f"DFM {widget._id_spin.value()}: {p}" for p in widget.chamber_problems()]
@@ -1983,6 +1992,7 @@ class ExperimentEditor(QMainWindow):
                 self.about_section(), (self._design or self.design_section()).get(
                     "experimental_design_factors") or {}):
             found.append(message)
+        found += [message for _index, message, _fix in self._without_data()]
         return found
 
     # ---- file actions ----------------------------------------------------
@@ -2051,10 +2061,13 @@ class ExperimentEditor(QMainWindow):
                     return False
         problems = self.problems()
         if problems and confirm:
+            ## A DFM with no data is said with its fix, as describe says it.
+            fixes = {message: fix for _index, message, fix in self._without_data()}
             answer = QMessageBox.question(
                 self, "Save with problems?",
                 "This config has problems:\n\n"
-                + "\n".join(f"  • {p}" for p in problems[:15])
+                + "\n".join(f"  • {p}" + (f"  {fixes[p]}" if p in fixes else "")
+                            for p in problems[:15])
                 + ("\n  • …" if len(problems) > 15 else "") + "\n\nSave anyway?")
             if answer != QMessageBox.StandardButton.Yes:
                 return False

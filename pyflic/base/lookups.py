@@ -743,8 +743,8 @@ The answer:
                         writes them; `pyflic describe set` takes it back
   defaults              values the Editor fills in that no one stated: the
                         organism's default, and the person as Experimenter
-  problems              what the Editor's Save warns about, and each DFM
-                        described that the data does not hold, each with
+  problems              what the Editor's Save warns about, a DFM described
+                        that the data does not hold among them, each with
                         level (error: it would make the analysis wrong;
                         warning), where (a key path), message and fix
   missing               what it does not say yet, each as a question

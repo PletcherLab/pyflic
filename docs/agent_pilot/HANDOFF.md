@@ -1,7 +1,8 @@
 # The Chat pilot in pyFLIC: handoff
 
 **Status:** written 2026-12-03, at the end of F5, on pyFLIC's branch `claudecode`; brought up to
-date the same day at the end of F6, with Scott's answers to its open questions. The brief is
+date the same day at the end of F6, with Scott's answers to its open questions, and on
+2026-12-05 with the Experiment Editor's Save warning, which Scott okayed then. The brief is
 the Lab Hub's `docs/requests/pyflic.md`; the plan is its `docs/CHAT_ROUTE_PLAN.md`. F0
 (`F0.md`) checked the request against the code; F1 to F4 built it, F5 hands it over, and F6
 made the three fixes Scott okayed. Each step's details, with its tests, are in `CHANGELOG.md`
@@ -17,7 +18,7 @@ under *Unreleased*. Nothing is merged: the branch waits for Scott.
 | F3 | Jobs `run-qc`, `run-analysis`, `report --json`, `project init` and `project create`; `labapp.toml` at format 2 | `afd4e73` |
 | F4 | pyFLIC's own Skill in a plugin (`agent/pyflic-plugin`), the Lookup `skill`, and `TRIAL.md` | `e9aec25` |
 | F5 | This handoff | `fa1aefd` |
-| F6 | Three fixes Scott okayed: **Start from another recording…** keeps a DFM the other recording does not map; `describe show` and `describe set` warn of a DFM described with no data; `lint` no longer stops on a `global:` that is a list. Then this handoff, with Scott's answers | `66e3322`, `8562a63`, `a02f043`, and the commit after them |
+| F6 | Three fixes Scott okayed: **Start from another recording…** keeps a DFM the other recording does not map; `describe show` and `describe set` warn of a DFM described with no data; `lint` no longer stops on a `global:` that is a list. Then this handoff, with Scott's answers (`1125c50`); and, okayed 2026-12-05, the Experiment Editor's Save warns of a DFM described with no data | `66e3322`, `8562a63`, `a02f043`, `1125c50`, and the commit after them |
 
 Every command the pilot added, with `lint --json` and `report --json`:
 - runs as `pyflic <command>` and `python -m pyflic <command>`;
@@ -38,9 +39,6 @@ has changed since. No answer holds a recording's signal.
   run. No model session was started in this work.
 - **Anything outside pyFLIC:** the tool server (H2), the Lab Plugin and its Skills (K1), and
   quarantine (L1) are the Lab Hub's and LabData's.
-- **A warning at the Experiment Editor's Save of a DFM described with no data.** `describe show`
-  and `describe set` give it (F6); the Editor says it only in the line above its DFM list. See
-  *Open questions*, 2.
 - **Questions 3 and 4** (the Chamber Layout and PI Direction in `defaults`, and a `sources` map):
   yes, after trial E1, not now.
 - **The `test_selections` failure on `labapp`** (`experiment_report.md` not owned), and
@@ -96,9 +94,12 @@ Scott's answers of 2026-12-03 to this handoff's open questions, and what F6 made
   round it.
 - **A DFM described with no data** is a warning in `describe show`'s and `describe set`'s
   `problems`, at `dfms[i]`, as the loader's is at QC (`8562a63`). `describe set` still saves.
-  Nothing is said while the folder has no DFM files at all, as in the Editor. It sits in
-  `describe.py`, not in `description.Form.findings`, so the Editor's Save is unchanged and the
-  tests that hold `Form` to the Editor still hold.
+  Nothing is said while the folder has no DFM files at all, as in the Editor.
+- **The Experiment Editor's Save warns of it too** (Scott, 2026-12-05). The words and the fix
+  are one function, `description.dfms_without_data`, which `Form.findings`, the Editor's
+  `problems` and so `describe` all use. **Save with problems?** lists each such DFM with its
+  fix; the title and the *No data for: …* line are unchanged. `describe`'s `problems` are as
+  `8562a63` made them: one warning at `dfms[i]` per DFM, none while no DFM files are found.
 - **`lint`** reads what it can of a config whose blocks have the wrong shape, and finishes
   (`a02f043`). The schema linter's *global: must be a mapping* stands as the error.
 - **Questions 3 and 4:** yes, after trial E1. Not now.
@@ -272,21 +273,20 @@ Each was written afresh beside a window's own code and is held to it by a test:
   `_resolve_existing_directory`.
 - F4: none. `describe.defaults_of` now reads the files themselves; the Editor has no such list.
 - F6: `Form._maps_kept` and `_keep_maps` and the Editor's, each over its own widgets; both use
-  `description._levels_for`. `describe.without_data` and the Editor's `_refresh_data_label`.
+  `description._levels_for`. The Editor's `_refresh_data_label`, which lists the DFMs with no
+  data in its own words, and `description.dfms_without_data`.
 
 ## Open questions
 
-Scott answered all eight on 2026-12-03 (see *Decisions made*). One new question, from F6:
+Scott answered all eight on 2026-12-03, and the one F6 added on 2026-12-05 (see *Decisions
+made*). None is open.
 
 1. **Answered: fix Start from another recording…?** Yes. Fixed in F6 (`66e3322`).
 2. **Answered: should a DFM described with no data be a warning in `describe show` and
    `describe set`?** Yes. Built in F6 (`8562a63`).
-   - **New: should the Experiment Editor's Save warn of it too?** Proposed: yes. Move the check
-     into `description.Form.findings`, as a warning, so that the Editor's **Save with
-     problems?** lists it, and `describe` and the Editor give it from one function. Today the
-     Editor says *No data for: …* above its DFM list, which a person may not look at before
-     saving. Against it: one more question at Save for a recording whose missing DFM is
-     expected. Not built: Scott's to decide.
+   - **Answered: should the Experiment Editor's Save warn of it too?** (Added in F6.) Yes,
+     2026-12-05. Built in F6: the Save lists it under **Save with problems?**, from the one
+     function `describe` uses.
 3. **Answered: should `defaults` list the Chamber Layout and PI Direction pyFLIC starts with?**
    Yes, after trial E1.
 4. **Answered: should `describe set` answer with a `sources` map?** Yes, after trial E1.
@@ -299,6 +299,12 @@ Scott answered all eight on 2026-12-03 (see *Decisions made*). One new question,
    (`a02f043`).
 
 ## Tests run
+
+On 2026-12-05, after the Experiment Editor's Save warning, the same way: the whole suite, 2532
+passed, 11 skipped and the same three failures; the Editor's and `describe`'s files
+(`test_experiment_editor_ui`, `test_describe`, `test_description_editor`, `test_jobs`,
+`test_skill`, `test_lookups`, `test_dfm_pi_direction_ui`, `test_help_refs`, `test_about`,
+`test_filing_offer_ui`, `test_handover`), 518 passed.
 
 On 2026-12-03, after F6, with pyFLIC's own interpreter, `QT_QPA_PLATFORM=offscreen` and
 `-m "not slow"`:

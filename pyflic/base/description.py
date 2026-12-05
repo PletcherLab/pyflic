@@ -382,6 +382,25 @@ def _factors_text(factors: dict[str, list[str]]) -> str:
     return "; ".join(f"{name} ({', '.join(levels)})" for name, levels in factors.items())
 
 
+def dfms_without_data(ids: list[int], found: list[int]) -> list[tuple[int, str, str]]:
+    """Each DFM listed in *ids* that the recording's data does not hold, as
+    ``(index, message, fix)``, *index* its place in *ids*.  QC and the
+    analysis skip such a DFM, and the loader warns of it then.  *found* is
+    the DFMs the data holds; while it is empty, no DFM files found yet,
+    nothing is said, as the line above the Experiment Editor's DFM list says
+    only that.  These are the words of the Editor's Save and of ``describe
+    show`` and ``describe set``."""
+    if not found:
+        return []
+    holds = ", ".join(map(str, found))
+    return [(index,
+             f"DFM {dfm_id} is described, but the data holds no DFM {dfm_id} "
+             f"(it holds DFM {holds}): QC and the analysis skip it.",
+             f"Put DFM {dfm_id}'s files in the data or, if it was not run, remove it "
+             "in the Experiment Editor.")
+            for index, dfm_id in enumerate(ids) if dfm_id not in found]
+
+
 def _levels_for(rows: dict[int, list[str]], before: list[str],
                 after: list[str]) -> dict[int, str]:
     """Each chamber's levels, *rows* (``{chamber: [its level for each factor
@@ -1538,12 +1557,18 @@ class Form:
         """What Save shows first, in its words (``ExperimentEditor.problems``)."""
         return [message for _level, _where, message in self.findings()]
 
+    def without_data(self) -> list[tuple[int, str, str]]:
+        """The DFMs described that the data does not hold, with their fix
+        (:func:`dfms_without_data`)."""
+        return dfms_without_data([m.id for m in self.dfms], self.found_dfms())
+
     def findings(self) -> list[tuple[str, str | None, str]]:
         """:meth:`problems` as ``(level, where, message)``: ``error`` for what
         makes the analysis wrong (the chambers, a DFM twice, what the
         Experiment Type requires), ``warning`` for the rest, which ``about``
-        calls warnings only (Scott's answer to F0's first question).  *where*
-        is a key path in ``flic_config.yaml``."""
+        calls warnings only (Scott's answer to F0's first question), and a
+        DFM described that the data does not hold.  *where* is a key path in
+        ``flic_config.yaml``."""
         found: list[tuple[str, str | None, str]] = []
         for index, chamber_map in enumerate(self.dfms):
             for chamber, message in chamber_map.chamber_findings():
@@ -1564,4 +1589,6 @@ class Form:
                 self.about_section(), (self.design or self.design_section()).get(
                     "experimental_design_factors") or {}):
             found.append(("warning", where, message))
+        found += [("warning", f"dfms[{index}]", message)
+                  for index, message, _fix in self.without_data()]
         return found

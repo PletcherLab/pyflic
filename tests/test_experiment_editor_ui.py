@@ -1641,6 +1641,47 @@ def test_a_list_of_both_sexes_reads_as_mixed_and_stays_byte_identical(app, tmp_p
     assert _read(path)["about"]["sex"] == ["female", "male"]
 
 
+def test_save_lists_a_dfm_described_with_no_data_and_no_keeps_the_file(app, tmp_path,
+                                                                       monkeypatch):
+    """The Save asks first, in the words and with the fix ``describe set``
+    gives; **No** saves nothing.  The line above the DFM list is as it was."""
+    folder = tmp_path / "exp"
+    for dfm_id in (1, 2):
+        _dfm_csv(folder / "data", dfm_id)
+    path = folder / "flic_config.yaml"
+    _write(path, {"dfms": [{"id": i, "chambers": {1: "a"}} for i in (1, 2, 4)]})
+    before = path.read_bytes()
+    message = ("DFM 4 is described, but the data holds no DFM 4 (it holds DFM 1, 2): "
+               "QC and the analysis skip it.")
+    fix = ("Put DFM 4's files in the data or, if it was not run, remove it in the "
+           "Experiment Editor.")
+    editor = ExperimentEditor(path)
+    try:
+        assert editor.problems() == [message]
+        assert editor.data_label.text() == "The data has DFM 1, 2.  No data for: 4."
+        asked = _questions(monkeypatch, QMessageBox.StandardButton.No)
+        assert editor.write(path) is False
+        assert asked == [f"Save with problems? This config has problems:\n\n"
+                         f"  \u2022 {message}  {fix}\n\nSave anyway?"]
+        assert path.read_bytes() == before
+        asked = _questions(monkeypatch)
+        assert editor.write(path) is True and len(asked) == 1
+        assert [d["id"] for d in _read(path)["dfms"]] == [1, 2, 4]
+    finally:
+        editor.close()
+
+
+def test_no_dfm_is_said_to_have_no_data_before_the_data_is_there(app, tmp_path):
+    path = tmp_path / "exp" / "flic_config.yaml"
+    _write(path, {"dfms": [{"id": 1, "chambers": {1: "a"}}]})
+    editor = ExperimentEditor(path)
+    try:
+        assert editor.problems() == []
+        assert editor.data_label.text() == "No DFM files found for this recording yet."
+    finally:
+        editor.close()
+
+
 def test_a_sex_factor_makes_it_mixed_and_a_single_sex_beside_it_is_a_problem(app, tmp_path):
     design = {**FULL["global"], "experimental_design_factors": {"Sex": ["F", "M"]}}
     path = tmp_path / "exp" / "flic_config.yaml"
