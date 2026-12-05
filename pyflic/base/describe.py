@@ -99,6 +99,12 @@ def _abs(path) -> str:
     return str(Path(os.path.abspath(str(path))))
 
 
+def _real(path) -> str:
+    """*path* made absolute and followed through every shortcut (symlink):
+    where a file written there lands."""
+    return os.path.realpath(_abs(path))
+
+
 def _flat(value: Any, prefix: str = "") -> dict[str, Any]:
     """*value* as ``{key path: leaf}``: ``about.title``, ``dfms[0].chambers.1``."""
     if isinstance(value, Mapping) and value:
@@ -1255,6 +1261,24 @@ def _cannot_write(config: Path, copy_action: str, copy_path: Path | None) -> str
     return None
 
 
+def _through_shortcuts(folder: Path, paths: list[Path]) -> list[dict]:
+    """An error for each of *paths* that a shortcut (symlink) leads out of
+    *folder*, the recording's: like every Job, ``describe set`` writes only
+    inside the folder it is given, which is all the Lab Hub checks."""
+    out = []
+    for path in paths:
+        landing, home = _real(path), _real(folder)
+        if landing == home or landing.startswith(home.rstrip(os.sep) + os.sep):
+            continue
+        out.append(_problem(
+            "error", path.name,
+            f"{path.name} is a shortcut (symlink) to {landing}, outside {home}: pyFLIC "
+            f"would write {landing} through it, so it writes nothing.",
+            "Put the recording's own file there in place of the shortcut, or describe the "
+            "recording the shortcut leads to."))
+    return out
+
+
 def write_atomically(path: Path, text: str) -> None:
     """Write *text* to *path* as the Experiment Editor writes it, but whole or
     not at all: into a new file beside it, then renamed over it.  A link is
@@ -1437,11 +1461,17 @@ def set_description(target, text: str, *, start_from=None, person: str | None = 
         if writes_config else "",
         "kept": kept_paths(form, config),
     })
+    ## Like every Job, it writes only inside the folder it is given: a file
+    ## written through a shortcut is named where it really is, and one that
+    ## leads out of the recording's folder is refused (_through_shortcuts).
+    written = ([config_path] if writes_config else []) + \
+        ([copy_path] if copy_action == "write" else [])
+    problems += _through_shortcuts(config_path.parent, written)
     ok = not any(p["level"] == "error" for p in problems)
     answer["ok"] = ok
-    writes = ([_abs(config_path)] if writes_config else []) + \
-        ([_abs(copy_path)] if copy_action == "write" else [])
-    removes = [_abs(copy_path)] if copy_action == "remove" else []
+    writes = [_real(path) for path in written]
+    removes = [os.path.join(_real(copy_path.parent), copy_path.name)] \
+        if copy_action == "remove" else []          # a shortcut removed is the shortcut
     basis = basis_of(form, extra, (new_bytes, copy_action,
                                    _abs(copy_path) if copy_path is not None else "", copy_text))
     try:
@@ -1455,11 +1485,6 @@ def set_description(target, text: str, *, start_from=None, person: str | None = 
             "it.  Nothing was written.", "Run describe set again."))
         return answer
     cannot = _cannot_write(config_path, copy_action, copy_path) if writes or removes else None
-    if writes_config and config_path.is_symlink():
-        target = _abs(os.path.realpath(config_path))
-        problems.append(_problem(
-            "warning", None, f"{_abs(config_path)} is a link to {target}: writing it changes "
-                             f"{target}, which other recordings may read too."))
 
     if not commit:
         answer.update({"would_write": writes, "would_remove": removes,
@@ -1491,11 +1516,11 @@ def set_description(target, text: str, *, start_from=None, person: str | None = 
         return answer
     if writes_config:
         write_atomically(config_path, new_text)
-        answer["wrote"].append(_abs(config_path))
+        answer["wrote"].append(_real(config_path))
     if copy_action == "write":
         write_atomically(copy_path, copy_text)
-        answer["wrote"].append(_abs(copy_path))
+        answer["wrote"].append(_real(copy_path))
     elif copy_action == "remove":
         os.unlink(copy_path)
-        answer["removed"].append(_abs(copy_path))
+        answer["removed"].append(removes[0])
     return answer

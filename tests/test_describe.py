@@ -1101,22 +1101,42 @@ symlinks = pytest.mark.skipif(os.name == "nt", reason="a link needs privileges o
 
 
 @symlinks
-def test_a_linked_config_is_written_through_its_link(app, tmp_path, said):
-    shared = _write(tmp_path / "shared" / "flic_config.yaml", {"dfms": [{"id": 1}]})
+def test_a_linked_config_in_the_recording_is_written_through_its_link(app, tmp_path, said):
     folder = _recording(tmp_path / "rec", ids=(1,))
+    kept = _write(folder / "configs" / "v1.yaml", {"dfms": [{"id": 1}]})
     link = folder / "flic_config.yaml"
-    link.symlink_to(os.path.relpath(shared, folder))
-    answer = _set(folder, {"about": {"title": "T"}}, commit=True)
+    link.symlink_to(os.path.relpath(kept, folder))
+    dry = _set(folder, {"about": {"title": "T"}})
+    assert dry["ok"], dry["problems"]
+    assert dry["would_write"] == [str(kept.resolve())]          # where it really is
+    answer = _set(folder, {"about": {"title": "T"}}, commit=True,
+                  if_unchanged=dry["basis"])
     assert answer["ok"], answer["problems"]
-    assert link.is_symlink() and link.resolve() == shared.resolve()
-    assert yaml.safe_load(shared.read_text(encoding="utf-8"))["about"]["title"] == "T"
-    assert sorted(p.name for p in shared.parent.iterdir()) == ["flic_config.yaml"]
-    assert sorted(p.name for p in folder.iterdir()) == ["data", "flic_config.yaml"]
-    (warning,) = [p for p in answer["problems"] if "is a link" in p["message"]]
-    assert warning["level"] == "warning" and str(shared.resolve()) in warning["message"]
+    assert answer["wrote"] == [str(kept.resolve())]
+    assert link.is_symlink() and link.resolve() == kept.resolve()
+    assert yaml.safe_load(kept.read_text(encoding="utf-8"))["about"]["title"] == "T"
+    assert sorted(p.name for p in kept.parent.iterdir()) == ["v1.yaml"]
+    assert sorted(p.name for p in folder.iterdir()) == ["configs", "data", "flic_config.yaml"]
     ## The Editor writes through it too.
     _editor_keeps_it(link)
     assert link.is_symlink()
+
+
+@symlinks
+def test_a_config_linked_from_outside_the_recording_is_refused(tmp_path):
+    shared = _write(tmp_path / "shared" / "flic_config.yaml", {"dfms": [{"id": 1}]})
+    before = shared.read_bytes()
+    folder = _recording(tmp_path / "rec", ids=(1,))
+    link = folder / "flic_config.yaml"
+    link.symlink_to(os.path.relpath(shared, folder))
+    for commit in (False, True):
+        answer = _set(folder, {"about": {"title": "T"}}, commit=commit)
+        assert not answer["ok"] and answer["wrote"] == []
+        (error,) = [p for p in answer["problems"] if p["level"] == "error"]
+        assert error["where"] == "flic_config.yaml"
+        assert "shortcut (symlink)" in error["message"]
+        assert str(shared.resolve()) in error["message"] and error["fix"]
+    assert link.is_symlink() and shared.read_bytes() == before
 
 
 @symlinks
