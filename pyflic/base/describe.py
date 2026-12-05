@@ -1240,7 +1240,7 @@ def basis_of(form: Form, extra: list[Path] = (), writes: tuple = ()) -> str:
 
 
 def _cannot_write(config: Path, copy_action: str, copy_path: Path | None) -> str | None:
-    folder = config.parent
+    folder = Path(os.path.realpath(config)).parent       # through a link, as it is written
     if not os.access(folder, os.W_OK):
         return (f"pyFLIC cannot change {folder}, so it cannot write {config.name} there.")
     if config.exists() and not os.access(config, os.W_OK):
@@ -1248,13 +1248,19 @@ def _cannot_write(config: Path, copy_action: str, copy_path: Path | None) -> str
     if copy_action == "write" and copy_path is not None and copy_path.exists() \
             and not os.access(copy_path, os.W_OK):
         return f"{copy_path} is read-only, so pyFLIC cannot write the type's copy there."
+    if copy_action == "write" and copy_path is not None \
+            and not os.access(Path(os.path.realpath(copy_path)).parent, os.W_OK):
+        return (f"pyFLIC cannot change {Path(os.path.realpath(copy_path)).parent}, so it "
+                "cannot write the type's copy there.")
     return None
 
 
 def write_atomically(path: Path, text: str) -> None:
     """Write *text* to *path* as the Experiment Editor writes it, but whole or
-    not at all: into a new file beside it, then renamed over it."""
-    path = Path(path)
+    not at all: into a new file beside it, then renamed over it.  A link is
+    written through, as the Editor's ``write_text`` writes it: the file it
+    names changes, and the link stays."""
+    path = Path(os.path.realpath(path))
     fd, temporary = tempfile.mkstemp(prefix=f".{path.name}.", suffix=".tmp", dir=path.parent)
     try:
         with os.fdopen(fd, "w", encoding="utf-8") as handle:
@@ -1449,6 +1455,11 @@ def set_description(target, text: str, *, start_from=None, person: str | None = 
             "it.  Nothing was written.", "Run describe set again."))
         return answer
     cannot = _cannot_write(config_path, copy_action, copy_path) if writes or removes else None
+    if writes_config and config_path.is_symlink():
+        target = _abs(os.path.realpath(config_path))
+        problems.append(_problem(
+            "warning", None, f"{_abs(config_path)} is a link to {target}: writing it changes "
+                             f"{target}, which other recordings may read too."))
 
     if not commit:
         answer.update({"would_write": writes, "would_remove": removes,

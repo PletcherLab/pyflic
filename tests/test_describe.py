@@ -1091,3 +1091,43 @@ def test_another_description_or_person_than_the_dry_runs_writes_nothing(app, tmp
     ## The same description, as JSON this time, is the dry run's.
     answer = _commit_with(folder, {"about": {"title": "Shown"}}, dry["basis"], json_text=True)
     assert answer["ok"] and answer["wrote"] == [str(folder / "flic_config.yaml")]
+
+
+# ---------------------------------------------------------------------------
+# A config that is a link is written through, as the Editor writes it
+# ---------------------------------------------------------------------------
+
+symlinks = pytest.mark.skipif(os.name == "nt", reason="a link needs privileges on Windows")
+
+
+@symlinks
+def test_a_linked_config_is_written_through_its_link(app, tmp_path, said):
+    shared = _write(tmp_path / "shared" / "flic_config.yaml", {"dfms": [{"id": 1}]})
+    folder = _recording(tmp_path / "rec", ids=(1,))
+    link = folder / "flic_config.yaml"
+    link.symlink_to(os.path.relpath(shared, folder))
+    answer = _set(folder, {"about": {"title": "T"}}, commit=True)
+    assert answer["ok"], answer["problems"]
+    assert link.is_symlink() and link.resolve() == shared.resolve()
+    assert yaml.safe_load(shared.read_text(encoding="utf-8"))["about"]["title"] == "T"
+    assert sorted(p.name for p in shared.parent.iterdir()) == ["flic_config.yaml"]
+    assert sorted(p.name for p in folder.iterdir()) == ["data", "flic_config.yaml"]
+    (warning,) = [p for p in answer["problems"] if "is a link" in p["message"]]
+    assert warning["level"] == "warning" and str(shared.resolve()) in warning["message"]
+    ## The Editor writes through it too.
+    _editor_keeps_it(link)
+    assert link.is_symlink()
+
+
+@symlinks
+def test_write_atomically_writes_through_a_link_and_keeps_its_mode(tmp_path):
+    target = tmp_path / "shared" / "a.yaml"
+    target.parent.mkdir()
+    target.write_text("old\n", encoding="utf-8")
+    os.chmod(target, 0o640)
+    link = tmp_path / "a.yaml"
+    link.symlink_to(target)
+    describe.write_atomically(link, "new\n")
+    assert link.is_symlink() and target.read_text(encoding="utf-8") == "new\n"
+    assert os.stat(target).st_mode & 0o777 == 0o640
+    assert sorted(p.name for p in target.parent.iterdir()) == ["a.yaml"]
