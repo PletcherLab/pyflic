@@ -309,6 +309,7 @@ SAVED = {
                   "dfms": [{"id": 1, "params": {"pi_direction": "right"},
                             "chambers": {1: "a, x", 2: "b, y"}},
                            {"id": 2, "chambers": {6: "a, y"}}]},
+    ## DFM 3 states neither key: its groups are Program.txt's (SAVED_PROGRAMS).
     "progressive ratio": {"about": {"experimenter": "bo", "sex": "mixed"},
                           "global": {"experiment_type": "ProgressiveRatio",
                                      "well_names": {"A": "Sucrose", "B": "Yeast"}},
@@ -322,15 +323,24 @@ SAVED = {
 }
 
 
+#: The Program.txt a SAVED recording's data holds: each DFM's paired chambers.
+SAVED_PROGRAMS = {"progressive ratio": {3: (1, 4, 5)}}
+
+
 @pytest.mark.parametrize("name", list(SAVED))
 def test_a_config_the_editor_saved_is_written_again_by_show_and_set(app, tmp_path, said, name):
     """To a fresh copy of the recording, with no config: every key of these
     configs is one the Editor edits."""
+    from opto_fixtures import pr_program
+
     config = SAVED[name]
     ids = sorted(n["id"] if isinstance(n, dict) and "id" in n else n
                  for n in (config["dfms"] if isinstance(config["dfms"], list)
                            else config["dfms"]))
     original = _recording(tmp_path / "original", ids=ids, config=config)
+    if name in SAVED_PROGRAMS:
+        (original / "data" / "Program.txt").write_text(pr_program(SAVED_PROGRAMS[name]),
+                                                       encoding="utf-8")
     editor = ExperimentEditor(initial_path=original, person=PERSON)
     try:
         assert editor.write(original / "flic_config.yaml", confirm=False)
@@ -683,3 +693,60 @@ def test_add_dfm_never_adds_dfm_99(app, tmp_path, said):
         assert editor._next_dfm() == 1
     finally:
         editor.close()
+
+
+# ---------------------------------------------------------------------------
+# Progressive Ratio: chamber groups left to a Program.txt that gives none
+# ---------------------------------------------------------------------------
+
+PR_TYPE = {"experiment_type": "ProgressiveRatio", "well_names": {"A": "s", "B": "w"}}
+
+
+def test_a_pr_dfm_added_with_no_groups_and_no_program_is_refused(app, tmp_path, said):
+    """The loader refuses a Progressive Ratio DFM with neither paired_chambers
+    nor chamber_groups when Program.txt gives it no groups."""
+    folder = _recording(tmp_path / "rec", ids=(1,), config={"dfms": []})
+    path = folder / "flic_config.yaml"
+    before = path.read_bytes()
+    answer = _set(folder, {"global": PR_TYPE, "dfms": [{"id": 1, "chambers": SIX}]},
+                  commit=True)
+    assert not answer["ok"] and answer["wrote"] == []
+    errors = [p for p in answer["problems"] if p["level"] == "error"]
+    assert [p["where"] for p in errors] == ["dfms[0].paired_chambers"]
+    assert "Program.txt" in errors[0]["message"] and errors[0]["fix"]
+    assert path.read_bytes() == before
+    ## Stating the groups is enough.
+    answer = _set(folder, {"global": PR_TYPE,
+                           "dfms": [{"id": 1, "paired_chambers": [1, 3, 5], "chambers": SIX}]},
+                  commit=True)
+    assert answer["ok"], answer["problems"]
+    from pyflic.base.yaml_lint import lint_flic_config
+
+    assert [i for i in lint_flic_config(path) if i.level == "error"] == []
+
+
+def test_a_pr_dfm_whose_program_gives_its_groups_is_written(app, tmp_path, said):
+    from opto_fixtures import pr_program
+
+    folder = _recording(tmp_path / "rec", ids=(1,), config={"dfms": []})
+    (folder / "data" / "Program.txt").write_text(pr_program({1: (1, 4, 5)}), encoding="utf-8")
+    answer = _set(folder, {"global": PR_TYPE, "dfms": [{"id": 1, "chambers": SIX}]},
+                  commit=True)
+    assert answer["ok"], answer["problems"]
+    saved = yaml.safe_load((folder / "flic_config.yaml").read_text(encoding="utf-8"))
+    assert "paired_chambers" not in saved["dfms"][0]
+
+
+def test_the_editor_warns_of_pr_groups_left_to_a_program_that_gives_none(app, tmp_path, said):
+    config = {"global": PR_TYPE, "dfms": [{"id": 1, "paired_chambers": [1, 3, 5]},
+                                          {"id": 2, "chambers": {1: "Ctrl"}}]}
+    folder = _recording(tmp_path / "rec", ids=(1, 2), config=config)
+    editor = ExperimentEditor(initial_path=folder, person=PERSON)
+    try:
+        expected = editor.problems()
+    finally:
+        editor.close()
+    assert len(expected) == 1 and expected[0].startswith("DFM 2:")
+    shown = describe.show(folder, PERSON)
+    assert [(p["where"], p["level"], p["message"]) for p in shown["problems"]] == [
+        ("dfms[1].paired_chambers", "error", expected[0])]

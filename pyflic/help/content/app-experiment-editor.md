@@ -160,7 +160,9 @@ everything but the design.
 
 The DFMs are listed down the left; pick one to see its chamber table, the Config Editor's:
 pick a level of each factor for each chamber, or leave a row blank to leave the chamber
-out. A Progressive Ratio type adds the paired chamber of each group.
+out. A Progressive Ratio type adds the paired chamber of each group. When a DFM's groups are
+**From Program.txt** and the recording's `Program.txt` gives none for it, **Save** warns:
+the analysis refuses such a DFM. Choose **Pairs** or **Single chambers** there instead.
 
 A DFM's number is what its data files say it is, so there is no box to change it. Under
 the list, **Add DFM** adds the next DFM, in number order: the first the data holds that is

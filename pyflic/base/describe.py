@@ -268,7 +268,7 @@ def _fix_for(where: str | None, message: str) -> str | None:
 def findings(form: Form) -> list[dict]:
     """The Editor's problems, as the Standard's problems."""
     fixes = {message: fix for _index, message, fix
-             in [*form.id_problems(), *form.without_data()]}
+             in [*form.id_problems(), *form.group_problems(), *form.without_data()]}
     return [_problem(level, where, message, fixes.get(message) or _fix_for(where, message))
             for level, where, message in form.findings()]
 

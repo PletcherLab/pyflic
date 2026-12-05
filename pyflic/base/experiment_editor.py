@@ -129,6 +129,7 @@ from .description import (  # noqa: F401 - each still importable from here
     dfm_id_problems,
     dfm_nodes,
     dfms_without_data,
+    program_group_problems,
 )
 from .description import read_sex as _read_sex
 from .filing_offer import FilingNotice, ask_new_folder_name
@@ -1983,6 +1984,26 @@ class ExperimentEditor(QMainWindow):
         return dfm_id_problems([(w._id_spin.value(), getattr(w, "_given_id", w._id_spin.value()))
                                 for w in self._dfm_widgets])
 
+    def _opto_program(self):
+        """The recording's ``Program.txt``, read, or ``None`` when it has none
+        that reads."""
+        from .opto_program import read_program
+
+        try:
+            found = self._program_path()
+            return read_program(found) if found is not None else None
+        except Exception:  # noqa: BLE001 - a program that does not read gives nothing
+            return None
+
+    def _group_problems(self) -> list[tuple[int, str, str]]:
+        """The Progressive Ratio DFMs whose chamber groups are left to a
+        Program.txt that gives none, with their fix, in ``describe``'s words
+        (:func:`program_group_problems`)."""
+        return program_group_problems(self.current_type(),
+                                      [w.get_dict() for w in self._dfm_widgets],
+                                      self._opto_program,
+                                      self._design or self._loaded_raw.get("global"))
+
     def problems(self) -> list[str]:
         """What would make the saved config wrong or refused: unassigned or
         half-assigned chambers, and what the Experiment Type requires; and
@@ -1995,6 +2016,7 @@ class ExperimentEditor(QMainWindow):
         if len(ids) != len(set(ids)):
             found.append("two DFM tabs have the same id")
         found += [message for _index, message, _fix in self._id_problems()]
+        found += [message for _index, message, _fix in self._group_problems()]
         if not self._design:
             found += self.current_type().validate(self.design_section())
         if self.sex() in about_mod.SEX_CHOICES and self.has_sex_factor():
@@ -2077,7 +2099,8 @@ class ExperimentEditor(QMainWindow):
             ## A DFM with no data, or a number Save cannot keep, is said with
             ## its fix, as describe says it.
             fixes = {message: fix for _index, message, fix
-                     in [*self._id_problems(), *self._without_data()]}
+                     in [*self._id_problems(), *self._group_problems(),
+                         *self._without_data()]}
             answer = QMessageBox.question(
                 self, "Save with problems?",
                 "This config has problems:\n\n"

@@ -436,6 +436,57 @@ def dfm_id_problems(tabs: list[tuple[int, int]]) -> list[tuple[int, str, str]]:
     return out
 
 
+def program_group_problems(item, entries: list[dict], program, global_section: Any
+                           ) -> list[tuple[int, str, str]]:
+    """Each Progressive Ratio DFM in *entries* (the ``dfms:`` a save writes)
+    whose Chamber Groups are left to Program.txt that gives none, as
+    ``(index, message, fix)``: the loader refuses such a DFM (*'paired_chambers'
+    is required*), so Save and ``describe`` say so first.
+
+    *item* is the Experiment Type; *program* is called for the recording's
+    Program.txt, read, or ``None``.  As the loader, it is not read when
+    every DFM is ``optogenetics: no`` (*global_section*'s, unless a DFM says
+    otherwise).  These are the words of the Editor's Save and of
+    ``describe show`` and ``describe set``."""
+    if not item.has_module("ratio"):
+        return []
+    from .experiment_types import progressive_ratio as pr
+    from .opto_program import SETTING_KEY, SETTING_NO
+    from .yaml_config import _safe_setting
+
+    left = [(index, entry) for index, entry in enumerate(entries)
+            if entry.get(pr.PAIRED_KEY) is None and entry.get(pr.GROUPS_KEY) is None]
+    if not left:
+        return []
+    g = global_section if isinstance(global_section, dict) else {}
+    read = _safe_setting(g.get(SETTING_KEY)) != SETTING_NO or any(
+        _safe_setting(entry.get(SETTING_KEY)) != SETTING_NO for entry in entries
+        if entry.get(SETTING_KEY) is not None)
+    found = program() if read else None
+    out: list[tuple[int, str, str]] = []
+    for index, entry in left:
+        dfm_id = entry["id"]
+        section = found.section(dfm_id) if found is not None else None
+        side = _stated_side(entry) or _stated_side(g) or "left"
+        result = pr.resolve_chamber_groups(entry, section, pi_direction=side, dfm_id=dfm_id)
+        if result.groups is not None:
+            continue
+        if found is None:
+            why = "the recording has no Program.txt that pyFLIC reads"
+        elif section is None:
+            why = f"its Program.txt has no section for DFM {dfm_id}"
+        else:
+            why = "its Program.txt makes none"
+        out.append((index,
+                    f"DFM {dfm_id}: its chamber groups are left to Program.txt, and {why}; "
+                    "the analysis refuses a Progressive Ratio DFM without chamber groups",
+                    "Choose Pairs, with the paired chamber of each group, or Single "
+                    "chambers, under Groups in the DFM's tab (in a description, "
+                    "paired_chambers or chamber_groups: single), or put the recording's "
+                    "Program.txt in its data."))
+    return out
+
+
 def _levels_for(rows: dict[int, list[str]], before: list[str],
                 after: list[str]) -> dict[int, str]:
     """Each chamber's levels, *rows* (``{chamber: [its level for each factor
@@ -1006,21 +1057,41 @@ class Form:
     def _experiment_side(self) -> str:
         return _stated_side(self.design or self.raw.get("global")) or "left"
 
-    def program(self) -> dict | None:
-        """What ``Program.txt`` says the MCU ran, as the About tab shows it:
-        ``path``, ``started``, ``summary`` and ``pymcu`` (the PyMCU that wrote
-        it), or ``None`` when the recording has none that reads."""
+    def _program_path(self) -> Path | None:
+        """The recording's ``Program.txt``: in the folder its config reads
+        (``data/``, or ``data_folder:``), else, with no ``data_folder:``,
+        beside the config (``ExperimentEditor._program_path``)."""
         directory = self.where()
         if directory is None or not directory.is_dir():
             return None
         from . import layout as layout_mod
-        from .opto_program import find_program, program_summary, pymcu_version, read_program
+        from .opto_program import find_program
+
+        location = layout_mod.data_location(str(directory), config=self.raw)
+        found = None if location.problem else find_program(location.path)
+        if found is None and not self.raw.get(layout_mod.DATA_FOLDER_KEY):
+            found = find_program(directory)
+        return found
+
+    def _opto_program(self):
+        """The recording's ``Program.txt``, read, or ``None`` when it has none
+        that reads."""
+        from .opto_program import read_program
 
         try:
-            location = layout_mod.data_location(str(directory), config=self.raw)
-            found = None if location.problem else find_program(location.path)
-            if found is None and not self.raw.get(layout_mod.DATA_FOLDER_KEY):
-                found = find_program(directory)
+            found = self._program_path()
+            return read_program(found) if found is not None else None
+        except Exception:  # noqa: BLE001 - a program that does not read gives nothing
+            return None
+
+    def program(self) -> dict | None:
+        """What ``Program.txt`` says the MCU ran, as the About tab shows it:
+        ``path``, ``started``, ``summary`` and ``pymcu`` (the PyMCU that wrote
+        it), or ``None`` when the recording has none that reads."""
+        from .opto_program import program_summary, pymcu_version, read_program
+
+        try:
+            found = self._program_path()
             if found is None:
                 return None
             program = read_program(found)
@@ -1605,6 +1676,14 @@ class Form:
         (:func:`dfm_id_problems`)."""
         return dfm_id_problems([(m.id, m._given_id) for m in self.dfms])
 
+    def group_problems(self) -> list[tuple[int, str, str]]:
+        """The Progressive Ratio DFMs whose chamber groups are left to a
+        Program.txt that gives none, with their fix
+        (:func:`program_group_problems`)."""
+        return program_group_problems(self.current_type(), [m.get_dict() for m in self.dfms],
+                                      self._opto_program,
+                                      self.design or self.raw.get("global"))
+
     def findings(self) -> list[tuple[str, str | None, str]]:
         """:meth:`problems` as ``(level, where, message)``: ``error`` for what
         makes the analysis wrong (the chambers, a DFM twice, what the
@@ -1622,6 +1701,8 @@ class Form:
             found.append(("error", "dfms", "two DFM tabs have the same id"))
         found += [("error", f"dfms[{index}].id", message)
                   for index, message, _fix in self.id_problems()]
+        found += [("error", f"dfms[{index}].paired_chambers", message)
+                  for index, message, _fix in self.group_problems()]
         if not self.design:
             found += [("error", "global", message)
                       for message in self.current_type().validate(self.design_section())]
