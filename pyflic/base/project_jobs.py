@@ -27,7 +27,8 @@ A design given with ``--design`` (``project.yaml``'s own keys: ``notes:``,
 and ``design: {global: …}``; ``name:`` for ``project create``) is put in
 the dialog over the one read from the Members, as a person would type it:
 what it states replaces, what it leaves out stays, and ``null`` or ``""``
-clears a key, so that the dialog's default for it stands.
+clears a key, so that the dialog's default for it stands.  A stated value
+the dialog would write otherwise, or drop, is refused (:func:`_said_otherwise`).
 """
 
 from __future__ import annotations
@@ -166,11 +167,105 @@ def _member_rows(folder: Path, design_global: dict, names: list[str],
     return rows
 
 
-def _not_carried(said: Mapping, written: Mapping) -> list[dict]:
-    return [_problem("warning", f"design.global.{key}",
-                     f"design.global.{key} is not written: the Project design dialog has no "
-                     "place for it, or the Experiment Type decides it.")
-            for key in said if said[key] not in (None, "") and key not in written]
+#: A value the built design does not hold.
+_ABSENT = object()
+
+
+def _same(stated: Any, written: Any) -> bool:
+    """Whether *written* holds what *stated* says, as the dialog keeps it: a
+    number as any number of that value, text without the spaces around it,
+    and a level stated as a number written as its text."""
+    if isinstance(stated, bool) or isinstance(written, bool):
+        return stated == written
+    if isinstance(stated, (int, float)) and isinstance(written, (int, float)):
+        return float(stated) == float(written)
+    if isinstance(stated, (int, float)) and isinstance(written, str):
+        return str(stated) == written.strip()
+    if isinstance(stated, str) and isinstance(written, str):
+        return stated.strip() == written.strip()
+    if isinstance(stated, (list, tuple)) and isinstance(written, (list, tuple)):
+        return len(stated) == len(written) and all(map(_same, stated, written))
+    if isinstance(stated, Mapping) and isinstance(written, Mapping):
+        return not _differences("", stated, written, {})
+    return stated == written
+
+
+def _differences(where: str, stated: Any, written: Any, defaults: Mapping
+                 ) -> list[tuple[str, Any, Any]]:
+    """``(key path, stated, written)`` for each value under *stated* that
+    *written* holds otherwise, or not at all (``_ABSENT``).  An empty value,
+    or one the same as its default in *defaults*, is no difference when it
+    is not written: the dialog writes neither."""
+    if isinstance(stated, Mapping) and isinstance(written, Mapping):
+        out = []
+        for key, value in stated.items():
+            got = written.get(key, written.get(str(key), _ABSENT))
+            if got is _ABSENT and (value in (None, "", [], {})
+                                   or _same(value, defaults.get(key, _ABSENT))):
+                continue
+            out += _differences(f"{where}.{key}", value, got, {})
+        return out
+    if written is _ABSENT and stated in (None, "", [], {}):
+        return []
+    if written is not _ABSENT and _same(stated, written):
+        return []
+    return [(where, stated, written)]
+
+
+def _said_otherwise(said: Mapping, design_global: Mapping, form) -> list[dict]:
+    """An error for each value ``--design`` states that the Project design
+    dialog would write otherwise, or not at all: a box clamps a number, a
+    list falls back to its first entry, a key it has no field for is
+    dropped.  The person stated it, so pyFLIC writes nothing rather than
+    something else.  Another spelling the loader reads (``link_gap``, a side
+    in capitals) and a number written as the dialog keeps it are the same
+    value, as is a key the Experiment Type decides as stated."""
+    from .description import _form_params
+    from .experiment_types import library
+    from .opto_qc import DEFAULT_CONSTANTS as OPTO_DEFAULTS
+    from .program_facets import FACET_SOURCE_KEY, SOURCE_CUTOFFS
+
+    item = form.experiment_type()
+    ## What a key the built design leaves out means.
+    unwritten = {
+        "experiment_type": item.name, "chamber_layout": form.chamber_layout(),
+        "optogenetics": "auto", FACET_SOURCE_KEY: SOURCE_CUTOFFS,
+        "facet_cutoffs": list(item.facet_cutoffs or []) if item.facets_fixed else _ABSENT,
+        "facet_labels": list(item.phase_labels or [])
+        if getattr(item, "data_derived_facets", False) else _ABSENT,
+    }
+    out = []
+    for key, value in said.items():
+        if value is None or value == "":
+            continue                      # cleared: the dialog's default stands
+        where = f"design.global.{key}"
+        written = design_global.get(key, unwritten.get(key, _ABSENT))
+        if key == "experiment_type":
+            found = [] if library.name_key(value) == library.name_key(item.name) \
+                else [(where, value, item.name)]
+        elif key == "params" and isinstance(value, Mapping):
+            found = _differences(where, _form_params(value), written, {})
+        elif key == "constants":
+            defaults = {**OPTO_DEFAULTS, **(item.default_constants or {})}
+            found = _differences(where, value, written, defaults)
+        else:
+            found = _differences(where, value, written, {})
+        for path, stated, got in found:
+            if got is _ABSENT:
+                message = (f"{path} is stated as {stated!r}, which the Project design dialog "
+                           f"has no place for, or the Experiment Type {item.name} decides, so "
+                           "nothing is written.")
+                fix = "Correct its name, or leave it out."
+            elif isinstance(got, Mapping) and not isinstance(stated, Mapping):
+                message = (f"{path} is stated as {stated!r}; the Project design dialog takes "
+                           "a mapping of each key to its value there, so nothing is written.")
+                fix = "State it as a mapping, or leave it out."
+            else:
+                message = (f"{path} is stated as {stated!r}, which the Project design dialog "
+                           f"would write as {got!r}, so nothing is written.")
+                fix = "State a value the Project design dialog takes, or leave it out."
+            out.append(_problem("error", path, message, fix))
+    return out
 
 
 def _type_home(name: Any, where: str | None, places: list) -> tuple[str | None, str]:
@@ -232,7 +327,10 @@ def _plan(folder: Path, stated: dict, found_design: dict, where: str | None, *,
     if design is None:
         problems += [_problem("error", "design.global", message) for message in refused]
         return None
-    problems += _not_carried(said, design["global"])
+    said_otherwise = _said_otherwise(said, design["global"], form)
+    if said_otherwise:
+        problems += said_otherwise
+        return None
     notes = str(stated.get("notes") or "").strip()
     payload = project_mod.project_file_payload(folder, name, notes, design)
     text = yaml.safe_dump(payload, sort_keys=False, allow_unicode=True)

@@ -178,6 +178,49 @@ def test_a_design_it_cannot_write_is_refused_in_words(tmp_path, text, said):
     assert not (folder / "project.yaml").exists()
 
 
+@pytest.mark.parametrize("stated, where", [
+    ({"chamber_layout": "single_wel"}, "design.global.chamber_layout"),
+    ({"params": {"feeding_threshold": -3}}, "design.global.params.feeding_threshold"),
+    ({"params": {"samples_per_seconds": 7}}, "design.global.params.samples_per_seconds"),
+    ({"params": {"pi_direction": "up"}}, "design.global.params.pi_direction"),
+    ({"params": 5}, "design.global.params"),
+    ({"transform_licks": "no"}, "design.global.transform_licks"),
+    ({"control_level": "Ctrl"}, "design.global.control_level"),
+    ({"experiment_type": "Hedonik"}, "design.global.experiment_type"),
+])
+def test_a_stated_value_the_dialog_would_write_otherwise_is_refused(tmp_path, stated, where):
+    folder = _study(tmp_path / "study")
+    text = yaml.safe_dump({"design": {"global": stated}})
+    for answer in (project_init(folder, text, commit=True),
+                   project_create(tmp_path / "mine", [str(folder / "rep1")], text,
+                                  commit=True)):
+        found = [p for p in answer["problems"] if p["where"] == where]
+        assert not answer["ok"] and found and found[0]["level"] == "error", answer["problems"]
+    assert not (folder / "project.yaml").exists() and not (tmp_path / "mine").exists()
+    if "experiment_type" in stated:
+        assert "Hedonik" in found[0]["message"] and "Known types" in found[0]["message"]
+
+
+def test_a_stated_value_written_as_the_dialog_spells_it_is_no_problem(tmp_path):
+    folder = _study(tmp_path / "study")
+    dry = project_init(folder)
+    ## The design the dry run showed, given back whole, is written as it is.
+    again = project_init(folder, yaml.safe_dump({"design": dry["result"]["design"]}))
+    assert again["ok"] and again["result"]["design"] == dry["result"]["design"]
+    assert again["problems"] == dry["problems"]
+    ## Other spellings the loader reads, and numbers as the dialog keeps them.
+    text = yaml.safe_dump({"design": {"global": {
+        "params": {"link_gap": 4, "pi_direction": "Right", "feeding_threshold": 20.0},
+        "facet_cutoffs": [10.0, 70.0], "slices": {"early": {"start": 0, "end": 10}},
+        "constants": {"min_untransformed_licks_cutoff": None}}}})
+    answer = project_init(folder, text)
+    assert answer["ok"], answer["problems"]
+    assert not [p for p in answer["problems"] if (p["where"] or "").startswith("design")]
+    written = answer["result"]["design"]["global"]
+    assert written["params"]["feeding_event_link_gap"] == 4
+    assert written["params"]["pi_direction"] == "right"
+
+
 def test_it_refuses_a_project_a_recording_and_a_missing_folder(tmp_path):
     folder = _study(tmp_path / "study")
     answer = project_init(folder / "rep1")

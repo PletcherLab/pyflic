@@ -379,8 +379,11 @@ Project design dialog's own rules, and written as its Save writes it.
   notes:            the Project's notes
   design: global:   the design's keys, as a config's global: holds them
 What it states replaces what was read; what it leaves out stays; null or ""
-clears a key, and the dialog's default for it then stands.  The dry run
-shows the design it would write, and each member's state against it.
+clears a key, and the dialog's default for it then stands.  A value it
+states that the dialog would write otherwise, or not at all, is refused: a
+number outside its box's range, a choice the dialog does not offer, a key
+it has no field for or the Experiment Type decides.  The dry run shows the
+design it would write, and each member's state against it.
 
 What it writes: project.yaml, named for the folder; for a lab Experiment
 Type its copy (experiment_type.yaml), and for a shipped one it removes a
