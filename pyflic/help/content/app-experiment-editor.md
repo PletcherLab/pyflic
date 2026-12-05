@@ -230,7 +230,9 @@ Three commands do what this editor does, for a script or an assistant, and answe
   It writes nothing.
 - `pyflic describe set <folder> --from FILE` types a description into the form and saves it
   as **Save** would, refusing what **Save** refuses, in the same words. **Start from another
-  recording…** is `--start-from RECORDING`.
+  recording…** is `--start-from RECORDING`. What the description leaves out stays; where the
+  save must still change a chamber it does not state (a factor it drops, or a treatment this
+  editor writes in letters, digits and _ only), it warns of each one.
 - `pyflic move-into-data <folder>` is **Move them into data**, and with `--new-folder NAME`,
   **Into a new folder…**.
 

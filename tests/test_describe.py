@@ -850,7 +850,10 @@ def test_shows_description_is_taken_back_as_an_empty_one_is(app, tmp_path, said,
         assert not again["ok"]
         return
     assert again["ok"], again["problems"]
-    assert _messages(again) == _messages(plain)
+    ## Show's description states every chamber as it is written; {} states
+    ## none, and is told of each one the write changes.
+    assert _messages(again) == [m for m in _messages(plain)
+                                if "does not state this chamber" not in m]
     assert again["result"]["diff"] == plain["result"]["diff"]
 
 
@@ -941,3 +944,80 @@ def test_a_level_or_factor_with_a_dot_is_checked_where_it_is_written(
     assert answer["ok"] and answer["problems"] == [], answer["problems"]
     about = answer["result"]["description"]["about"]["factors"][factor]
     assert about == {"kind": "treatment", "levels": {meaning: "half a millimolar"}}
+
+
+# ---------------------------------------------------------------------------
+# A chamber the description does not state, but the write changes, is said
+# ---------------------------------------------------------------------------
+
+SMALL = {"global": {"well_names": {"A": "S5", "B": "S5Y5"},
+                    "experimental_design_factors": {"TreatmentNew": ["Ctrl", "Exp"],
+                                                    "Sex": ["Male", "Female"]}},
+         "dfms": [{"id": i, "params": {"pi_direction": "left"},
+                   "chambers": {1: "Ctrl, Male", 2: "Ctrl, Male", 3: "Exp, Male"}}
+                  for i in (1, 2)]}
+
+
+def _unsaid(answer: dict) -> list[str]:
+    return [p["where"] for p in answer["problems"]
+            if p["level"] == "warning" and "does not state" in p["message"]]
+
+
+def test_chambers_a_factor_change_rewrites_are_said(app, tmp_path, said):
+    """The description drops the Sex factor and states no chamber: every
+    chamber loses its Sex level, and each is said."""
+    folder = _recording(tmp_path / "rec", ids=(1, 2), config=SMALL)
+    answer = _set(folder, {"global": {"experimental_design_factors": {
+        "TreatmentNew": ["Ctrl", "Exp"]}}}, commit=True)
+    assert answer["ok"], answer["problems"]
+    assert _unsaid(answer) == [f"dfms[{d}].chambers.{c}" for d in (0, 1) for c in (1, 2, 3)]
+    (first,) = [p for p in answer["problems"] if p["where"] == "dfms[0].chambers.1"]
+    assert first["message"] == (
+        "DFM 1 chamber 1: 'Ctrl, Male' is written 'Ctrl', though the description does not "
+        "state this chamber: the design's factors changed.")
+    assert first["fix"] == "State DFM 1's chambers in the description, as they should be written."
+    saved = yaml.safe_load((folder / "flic_config.yaml").read_text(encoding="utf-8"))
+    assert saved["dfms"][0]["chambers"] == {1: "Ctrl", 2: "Ctrl", 3: "Exp"}
+
+
+def test_chambers_the_table_cleans_are_said(app, tmp_path, said):
+    config = {"dfms": [{"id": 1, "chambers": {1: "0.5 mM", 2: "Ctrl-1", 3: "Exp (high)",
+                                              4: "Ctrl"}}]}
+    folder = _recording(tmp_path / "rec", ids=(1,), config=config)
+    answer = _set(folder, {"about": {"title": "T"}})
+    assert answer["ok"]
+    assert _unsaid(answer) == ["dfms[0].chambers.1", "dfms[0].chambers.2", "dfms[0].chambers.3"]
+    (first,) = [p for p in answer["problems"] if p["where"] == "dfms[0].chambers.1"]
+    assert first["message"] == (
+        "DFM 1 chamber 1: '0.5 mM' is written '05_mM', though the description does not "
+        "state this chamber: the chamber table writes a treatment that is not a declared "
+        "level in letters, digits and _ only.")
+
+
+def test_dropping_a_factor_keeps_each_chamber_its_other_levels_by_name(app, tmp_path, said):
+    config = {"global": {"experimental_design_factors": {"G": ["a", "b"], "D": ["x", "y"]}},
+              "dfms": [{"id": 1, "chambers": {1: "a, x", 2: "b, y"}}]}
+    folder = _recording(tmp_path / "rec", ids=(1,), config=config)
+    answer = _set(folder, {"global": {"experimental_design_factors": {"D": ["x", "y"]}}})
+    assert answer["ok"], answer["problems"]
+    assert answer["result"]["description"]["dfms"][0]["chambers"] == {1: "x", 2: "y"}
+    assert _unsaid(answer) == ["dfms[0].chambers.1", "dfms[0].chambers.2"]
+    ## The same factors in another order: each level under its factor, and
+    ## nothing said, since no chamber's levels change.
+    answer = _set(folder, {"global": {"experimental_design_factors": {
+        "D": ["x", "y"], "G": ["a", "b"]}}})
+    assert answer["ok"] and answer["problems"] == [], answer["problems"]
+    assert answer["result"]["description"]["dfms"][0]["chambers"] == {1: "x, a", 2: "y, b"}
+
+
+def test_chambers_the_description_or_start_from_states_are_not_said(app, tmp_path, said):
+    folder = _recording(tmp_path / "rec", ids=(1, 2), config=SMALL)
+    answer = _set(folder, {"global": {"experimental_design_factors": {
+        "TreatmentNew": ["Ctrl", "Exp"]}},
+        "dfms": [{"id": 1, "chambers": {1: "Ctrl"}}, {"id": 2, "chambers": {1: "Exp"}}]})
+    assert answer["ok"] and _unsaid(answer) == [], answer["problems"]
+    earlier = _recording(tmp_path / "earlier", ids=(1, 2), config={
+        "global": {"experimental_design_factors": {"TreatmentNew": ["Ctrl", "Exp"]}},
+        "dfms": [{"id": 1, "chambers": {1: "Exp"}}, {"id": 2, "chambers": {2: "Ctrl"}}]})
+    answer = _set(folder, {}, start_from=earlier)
+    assert answer["ok"] and _unsaid(answer) == [], answer["problems"]

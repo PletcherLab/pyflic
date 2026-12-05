@@ -62,6 +62,7 @@ from .description import (
     _declared,
     _folder_config,
     _form_params,
+    _chamber_text,
     _normalise_layout,
     config_text,
     dfm_nodes,
@@ -476,6 +477,8 @@ class _Typing:
         self.mapped: set[int] = set()
         #: DFM ids whose Chamber Groups the description states.
         self.grouped: set[int] = set()
+        #: Whether the description changed the design's factors.
+        self.refactored = False
         self.losing: list[str] = []
         self.added: list[int] = []
         self.file_about = about_mod.read_about(form.raw) \
@@ -789,6 +792,9 @@ class _Typing:
             self.error(where, "experimental_design_factors maps each factor to its levels")
             return
         kinds = {row[0].strip(): row[1] for row in form._factor_rows}
+        before = list(form.factors())
+        declared = form.factors()
+        cells = {tab: [list(row) for row in tab._cells] for tab in form.dfms}
         rows = []
         for name, levels in value.items():
             if isinstance(levels, Mapping):
@@ -801,6 +807,13 @@ class _Typing:
             rows.append([str(name), kind, ", ".join(values)])
         form._factor_rows = rows
         form._on_factors_changed()
+        self.refactored = form.factors() != declared
+        after = list(form.factors())
+        if after != before:
+            ## The description states the factors whole, so each chamber keeps
+            ## its levels by factor name, not by column (_by_name).
+            for tab, old in cells.items():
+                tab._cells = [_by_name(row, before, after) for row in old]
         self.stated.append((("global", "experimental_design_factors"), value, "factors"))
 
     # ---- dfms: -----------------------------------------------------------------
@@ -998,6 +1011,70 @@ class _Typing:
         for chamber in range(1, tab.rows + 1):
             tab.set_chamber(chamber, assignments.get(chamber, ""))
         self.mapped.add(tab.id)
+
+
+def _by_name(row: list[str], before: list[str], after: list[str]) -> list[str]:
+    """One chamber's cells, one per factor of *before* (with none, one cell:
+    the treatment), under the factors *after*: each level under the factor
+    of its name.  A factor of *after* that *before* does not name takes the
+    level in its column when the factor that was there is gone, as a factor
+    renamed would; else none."""
+    out: list[str] = []
+    for column, name in enumerate(after or [None]):
+        if name in before:
+            at = before.index(name)
+            out.append(row[at].strip() if at < len(row) else "")
+        elif column < len(row) and (column >= len(before) or before[column] not in after):
+            out.append(row[column].strip())
+        else:
+            out.append("")
+    return out
+
+
+def _by_factor(text: str, names: list[str]) -> dict:
+    """A chamber's text as ``{factor: level}``, or ``{None: text}`` when it
+    does not name one level of each of *names*."""
+    parts = [part.strip() for part in text.split(",")]
+    return dict(zip(names, parts)) if names and len(parts) == len(names) else {None: text}
+
+
+def _chambers_unsaid(form: Form, typing: _Typing, before: dict, config: dict,
+                     factors_read: list[str], taken: set[int]) -> list[dict]:
+    """A warning for each chamber the file maps, and the description does not
+    state, that is written otherwise: what the description leaves out stays,
+    unless the design it states, or the chamber table, cannot keep it.
+
+    Not said: a DFM whose chambers the description states, or whose map
+    Start from another recording took or cleared (``replaced`` and ``took``
+    say so), a chamber a layout of fewer chambers leaves out (warned of on
+    its own), and the same levels written in another order of factors."""
+    was = {node["id"]: _chamber_text(node.get("chambers", node.get("Chambers")))
+           for node in dfm_nodes(before)}
+    factors_now = list(form.factors())
+    out: list[dict] = []
+    for index, node in enumerate(config.get("dfms") or []):
+        dfm_id = node["id"]
+        if dfm_id in typing.mapped or dfm_id in taken or dfm_id not in was:
+            continue
+        now = _chamber_text(node.get("chambers"))
+        rows = form.dfms[index].rows
+        for chamber, old in sorted(was[dfm_id].items()):
+            new = now.get(chamber, "")
+            if chamber > rows or _by_factor(old, factors_read) == _by_factor(new, factors_now):
+                continue
+            ## Short of a layout with fewer chambers (left out above), only a
+            ## change of factors, or the table's cleaning, rewrites a chamber.
+            why = ("the design's factors changed" if typing.refactored else
+                   "the chamber table writes a treatment that is not a declared level in "
+                   "letters, digits and _ only")
+            said = f"is written {new!r}" if new else "is cleared"
+            out.append(_problem(
+                "warning", f"dfms[{index}].chambers.{chamber}",
+                f"DFM {dfm_id} chamber {chamber}: {old!r} {said}, though the description "
+                f"does not state this chamber: {why}.",
+                f"State DFM {dfm_id}'s chambers in the description, as they should be "
+                "written."))
+    return out
 
 
 def _design_value(key: str, value: Any) -> Any:
@@ -1258,6 +1335,8 @@ def set_description(target, text: str, *, start_from=None, person: str | None = 
         return answer
     config_path = form.path
     before_raw = copy.deepcopy(form.raw)
+    factors_read = list(form.factors())
+    taken: set[int] = set()
     before_bytes = form.read_bytes
     result: dict[str, Any] = {"config": _abs(config_path), "created": before_bytes is None}
     answer["result"] = result
@@ -1277,6 +1356,7 @@ def set_description(target, text: str, *, start_from=None, person: str | None = 
             problems.append(_problem("error", None, started["refused"]))
             return answer
         problems += [_problem("warning", "global", message) for message in started["warnings"]]
+        taken = set(started["maps"])
         result["replaced"] = started["replaced"]
         result["took"] = started["took"]
 
@@ -1301,6 +1381,8 @@ def set_description(target, text: str, *, start_from=None, person: str | None = 
     problems += findings(form)
     judged = {p["where"] for p in problems if p["level"] == "error"}
     problems += [p for p in _said_differently(typing, form, config) if p["where"] not in judged]
+    problems += [p for p in _chambers_unsaid(form, typing, before_raw, config, factors_read, taken)
+                 if p["where"] not in judged]
     again = Form(person=person)
     again.path, again.read_bytes = config_path, new_bytes
     again.load_config(yaml.safe_load(new_text) or {})

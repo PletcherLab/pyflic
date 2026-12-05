@@ -1261,9 +1261,10 @@ class Form:
         ``replaced`` (the lines of its *Replace what this recording says?*
         question, which a Job answers Yes to on the person's behalf only with
         ``--commit``), ``took`` (what was taken) and ``config`` (the other
-        config's path)."""
+        config's path); and, for ``describe``, ``maps``: the DFMs whose
+        chamber map was taken or cleared."""
         answer: dict[str, Any] = {"refused": "", "warnings": [], "replaced": [],
-                                  "took": [], "config": None}
+                                  "took": [], "config": None, "maps": []}
         found = self._find_other_config(source, answer)
         if found is None:
             return answer
@@ -1298,6 +1299,7 @@ class Form:
             took.append("the design")
         self._keep_maps(kept, list(factors_now))
         mapped = self._take_map(load, clear)
+        answer["maps"] = [*mapped, *clear]
         if mapped:
             took.append(f"the chamber map of DFM {', '.join(map(str, mapped))}")
         sided = self._take_sides(sides)
