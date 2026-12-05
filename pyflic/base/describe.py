@@ -1201,10 +1201,16 @@ def _type_copy(form: Form) -> tuple[str, Path | None, str | None]:
     return "write", path, text
 
 
-def basis_of(form: Form, extra: list[Path] = ()) -> str:
-    """A fingerprint of every file the answer was worked out from: the
-    config, the type copy, the Project and Member files, the other
-    recording's config, and the DFMs found in the data."""
+def basis_of(form: Form, extra: list[Path] = (), writes: tuple = ()) -> str:
+    """A fingerprint of every file the answer was worked out from, and of
+    what it would write.
+
+    The files: the config, the type copy, the lab library's definition of
+    the type, the Project and Member files, the other recording's config with
+    its own, and the DFMs found in the data.  *writes* is what the commit
+    would write, so that it writes nothing its dry run did not show, after a
+    change pyFLIC does not see coming or with another description or person
+    than the dry run's."""
     from .experiment_types import library
 
     folder = form.where()
@@ -1212,6 +1218,9 @@ def basis_of(form: Form, extra: list[Path] = ()) -> str:
     if folder is not None:
         paths += [library.copy_path(folder), folder / "project.yaml",
                   folder.parent / "project.yaml", folder / "flic_member.yaml"]
+    definition = form.current_type().definition
+    if definition is not None and definition.source is not None:
+        paths.append(Path(definition.source))
     paths += list(extra)
     digest = hashlib.sha256()
     for path in paths:
@@ -1223,6 +1232,10 @@ def basis_of(form: Form, extra: list[Path] = ()) -> str:
         except OSError as err:
             digest.update(b"2" + str(err.errno).encode())
     digest.update(repr(form.found_dfms()).encode())
+    for part in writes:
+        data = part if isinstance(part, bytes) else str(part if part is not None else "")
+        digest.update(b"w" + hashlib.sha256(
+            data if isinstance(data, bytes) else data.encode("utf-8")).digest())
     return f"{BASIS_VERSION}:{digest.hexdigest()[:32]}"
 
 
@@ -1348,8 +1361,15 @@ def set_description(target, text: str, *, start_from=None, person: str | None = 
     files = [before_raw]
     if start_from is not None:
         started = form.start_from(start_from)
+        given = Path(start_from).expanduser()
+        if given.is_dir():
+            extra.append(given / "flic_member.yaml")      # it may name the config
         if started["config"]:
-            extra.append(Path(started["config"]))
+            ## The other config, and the Project and Member files beside it,
+            ## which give its design (project.design_for_member).
+            other = Path(started["config"])
+            extra += [other, other.parent / "flic_member.yaml",
+                      other.parent.parent / "project.yaml"]
             result["started_from"] = _abs(started["config"])
             files.append(_config_in(Path(started["config"])))
         if started["refused"]:
@@ -1416,7 +1436,8 @@ def set_description(target, text: str, *, start_from=None, person: str | None = 
     writes = ([_abs(config_path)] if writes_config else []) + \
         ([_abs(copy_path)] if copy_action == "write" else [])
     removes = [_abs(copy_path)] if copy_action == "remove" else []
-    basis = basis_of(form, extra)
+    basis = basis_of(form, extra, (new_bytes, copy_action,
+                                   _abs(copy_path) if copy_path is not None else "", copy_text))
     try:
         still = config_path.read_bytes() if config_path.exists() else None
     except OSError:

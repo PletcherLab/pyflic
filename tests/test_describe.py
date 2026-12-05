@@ -1021,3 +1021,73 @@ def test_chambers_the_description_or_start_from_states_are_not_said(app, tmp_pat
         "dfms": [{"id": 1, "chambers": {1: "Exp"}}, {"id": 2, "chambers": {2: "Ctrl"}}]})
     answer = _set(folder, {}, start_from=earlier)
     assert answer["ok"] and _unsaid(answer) == [], answer["problems"]
+
+
+# ---------------------------------------------------------------------------
+# --if-unchanged binds a commit to its dry run
+# ---------------------------------------------------------------------------
+
+def _commit_with(folder: Path, description, basis: str, **kwargs) -> dict:
+    return _set(folder, description, commit=True, if_unchanged=basis, **kwargs)
+
+
+def _stale(answer: dict) -> bool:
+    return not answer["ok"] and answer["wrote"] == [] and any(
+        "changed since the dry run" in m for m in _messages(answer, "error"))
+
+
+def test_a_lab_type_changed_in_the_library_after_the_dry_run_writes_nothing(
+        app, tmp_path, monkeypatch):
+    from pyflic.base.experiment_types import library
+    from pyflic.base.experiment_types.definition import parse_definition
+
+    monkeypatch.setenv(library.ENV_LIBRARY, str(tmp_path / "library"))
+
+    def save(layout: str) -> None:
+        definition, problems = parse_definition(
+            {"name": "GenoPanel", "chamber_layout": layout, "factors": ["Genotype"]})
+        assert problems == []
+        library.save_to_library(definition)
+
+    save("two_well")
+    folder = _recording(tmp_path / "rec", ids=(1,))
+    description = {"global": {"experiment_type": "GenoPanel",
+                              "well_names": {"A": "Sucrose", "B": "Yeast"},
+                              "experimental_design_factors": {"Genotype": ["a", "b"]}},
+                   "dfms": [{"id": 1, "chambers": {1: "a", 2: "b"}}]}
+    dry = _set(folder, description)
+    assert dry["ok"], dry["problems"]
+    save("single_well")
+    assert _stale(_commit_with(folder, description, dry["basis"]))
+    assert not (folder / "flic_config.yaml").exists()
+    assert not (folder / "experiment_type.yaml").exists()
+
+
+def test_the_start_from_recordings_project_changed_after_the_dry_run_writes_nothing(
+        app, tmp_path):
+    root = tmp_path / "Proj"
+    design = {"experimental_design_factors": {"Genotype": ["Ctrl", "Exp"]},
+              "well_names": {"A": "S5", "B": "S5Y5"}}
+    _write(root / "project.yaml", {"name": "Proj", "design": {"global": design}})
+    earlier = _recording(root / "rep1", ids=(1,),
+                         config={"dfms": [{"id": 1, "chambers": {1: "Ctrl"}}]})
+    folder = _recording(tmp_path / "rec", ids=(1,))
+    dry = _set(folder, {}, start_from=earlier)
+    assert dry["ok"], dry["problems"]
+    _write(root / "project.yaml", {"name": "Proj", "design": {"global": {
+        **design, "experimental_design_factors": {"Genotype": ["Ctrl", "Mut"]}}}})
+    assert _stale(_commit_with(folder, {}, dry["basis"], start_from=earlier))
+    assert not (folder / "flic_config.yaml").exists()
+
+
+def test_another_description_or_person_than_the_dry_runs_writes_nothing(app, tmp_path):
+    folder = _recording(tmp_path / "rec", ids=(1,))
+    dry = _set(folder, {"about": {"title": "Shown"}})
+    assert _stale(_commit_with(folder, {"about": {"title": "Not shown"}}, dry["basis"]))
+    assert _stale(describe.set_description(
+        folder, yaml.safe_dump({"about": {"title": "Shown"}}), person="someone-else",
+        commit=True, if_unchanged=dry["basis"]))
+    assert not (folder / "flic_config.yaml").exists()
+    ## The same description, as JSON this time, is the dry run's.
+    answer = _commit_with(folder, {"about": {"title": "Shown"}}, dry["basis"], json_text=True)
+    assert answer["ok"] and answer["wrote"] == [str(folder / "flic_config.yaml")]
