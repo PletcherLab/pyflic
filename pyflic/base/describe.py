@@ -798,9 +798,7 @@ class _Typing:
             self.error(where, "experimental_design_factors maps each factor to its levels")
             return
         kinds = {row[0].strip(): row[1] for row in form._factor_rows}
-        before = list(form.factors())
         declared = form.factors()
-        cells = {tab: [list(row) for row in tab._cells] for tab in form.dfms}
         rows = []
         for name, levels in value.items():
             if isinstance(levels, Mapping):
@@ -812,14 +810,10 @@ class _Typing:
             kind = kinds.get(str(name).strip()) or form._loaded_kinds.get(str(name).strip(), "")
             rows.append([str(name), kind, ", ".join(values)])
         form._factor_rows = rows
+        ## Each chamber keeps its levels by factor name, as the Editor's
+        ## factor table keeps them (ChamberMap.update_factors).
         form._on_factors_changed()
         self.refactored = form.factors() != declared
-        after = list(form.factors())
-        if after != before:
-            ## The description states the factors whole, so each chamber keeps
-            ## its levels by factor name, not by column (_by_name).
-            for tab, old in cells.items():
-                tab._cells = [_by_name(row, before, after) for row in old]
         self.stated.append((("global", "experimental_design_factors"), value, "factors"))
 
     # ---- dfms: -----------------------------------------------------------------
@@ -1021,24 +1015,6 @@ class _Typing:
         for chamber in range(1, tab.rows + 1):
             tab.set_chamber(chamber, assignments.get(chamber, ""))
         self.mapped.add(tab.id)
-
-
-def _by_name(row: list[str], before: list[str], after: list[str]) -> list[str]:
-    """One chamber's cells, one per factor of *before* (with none, one cell:
-    the treatment), under the factors *after*: each level under the factor
-    of its name.  A factor of *after* that *before* does not name takes the
-    level in its column when the factor that was there is gone, as a factor
-    renamed would; else none."""
-    out: list[str] = []
-    for column, name in enumerate(after or [None]):
-        if name in before:
-            at = before.index(name)
-            out.append(row[at].strip() if at < len(row) else "")
-        elif column < len(row) and (column >= len(before) or before[column] not in after):
-            out.append(row[column].strip())
-        else:
-            out.append("")
-    return out
 
 
 def _by_factor(text: str, names: list[str]) -> dict:

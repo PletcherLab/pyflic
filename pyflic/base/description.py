@@ -574,6 +574,24 @@ def _id_box(value: Any) -> int:
     return min(max(int(value), 1), 99)
 
 
+def _by_name(row: list[str], before: list[str], after: list[str]) -> list[str]:
+    """One chamber's cells, one per factor of *before* (with none, one cell:
+    the treatment), under the factors *after*: each level under the factor
+    of its name.  A factor of *after* that *before* does not name takes the
+    level in its column when the factor that was there is gone, as a factor
+    renamed would; else none."""
+    out: list[str] = []
+    for column, name in enumerate(after or [None]):
+        if name in before:
+            at = before.index(name)
+            out.append(row[at].strip() if at < len(row) else "")
+        elif column < len(row) and (column >= len(before) or before[column] not in after):
+            out.append(row[column].strip())
+        else:
+            out.append("")
+    return out
+
+
 class ChamberMap:
     """One DFM as the Experiment Editor's tab holds it (the Config Editor's
     ``DFMWidget`` with ``simple=True``): its chambers' levels, its Chamber
@@ -787,11 +805,18 @@ class ChamberMap:
                        for i in range(n_new)]
         self._fit_side(was)
 
-    def update_factors(self, factor_levels: dict[str, list[str]]) -> None:
+    def update_factors(self, factor_levels: dict[str, list[str]], *,
+                       by_name: bool = False) -> None:
+        """``DFMWidget.update_factors``: one cell per factor.  *by_name*
+        keeps each chamber's levels under the factor of their name
+        (:func:`_by_name`), else by column."""
+        before = list(self._factor_levels)
         self._factor_levels = factor_levels
         n_cols = max(1, len(factor_levels))
+        rows = [_by_name(row, before, list(factor_levels)) for row in self._cells] \
+            if by_name else self._cells
         self._cells = [[(row[c].strip() if c < len(row) else "") for c in range(n_cols)]
-                       for row in self._cells]
+                       for row in rows]
 
     # ---- the entry -------------------------------------------------------
 
@@ -967,7 +992,7 @@ class Form:
         factors = self.factors()
         self._refresh_meanings(factors)
         for chamber_map in self.dfms:
-            chamber_map.update_factors(factors)
+            chamber_map.update_factors(factors, by_name=True)
 
     def _load_factor_table(self, factors: dict, kinds: dict[str, str]) -> None:
         """``FactorTable.load``: each row added emits *changed*, which the

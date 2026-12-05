@@ -633,3 +633,66 @@ def test_declared_reads_levels_as_the_factor_table_does():
     assert description._declared({"experimental_design_factors": {
         "G": "Ctrl, Exp", "D": ["a", "b, c", " "], "N": None, " ": ["x"], "One": 2}}) == {
         "G": ["Ctrl", "Exp"], "D": ["a", "b", "c"], "N": [], "One": ["2"]}
+
+
+# ---------------------------------------------------------------------------
+# A factor renamed, removed or reordered: each chamber keeps its levels by name
+# ---------------------------------------------------------------------------
+
+TWO_FACTORS = {
+    "global": {"experimental_design_factors": {"Genotype": ["Ctrl", "Exp"],
+                                               "Sex": ["Male", "Female"]}},
+    "dfms": [{"id": 1, "chambers": {1: "Ctrl, Male", 2: "Exp, Female"}}]}
+
+
+def _rows(table) -> list[list[str]]:
+    return [[table.item(r, c).text() for c in (0, 2)] for r in range(table.rowCount())]
+
+
+def _edit_factors(editor, form, rows: list[list[str]], edit) -> None:
+    """Make *edit* in the Editor's factor table, and leave the Form's rows as
+    the table's, answered as the Editor answers it (_on_factors_changed)."""
+    edit(editor.factor_table)
+    form._factor_rows = [[name, "", levels] for name, levels in _rows(editor.factor_table.table)]
+    form._on_factors_changed()
+
+
+def _remove_genotype(table) -> None:
+    table.table.setCurrentCell(0, 0)
+    table._remove_row()
+
+
+def _rename_genotype(table) -> None:
+    table.table.item(0, 0).setText("Strain")
+
+
+def _swap_by_renaming(table) -> None:
+    ## The two rows' names and levels swapped before the table answers: the
+    ## factors reordered in one change.
+    table.table.blockSignals(True)
+    table.table.item(0, 0).setText("Sex")
+    table.table.item(0, 2).setText("Male, Female")
+    table.table.item(1, 0).setText("Genotype")
+    table.table.item(1, 2).setText("Ctrl, Exp")
+    table.table.blockSignals(False)
+    table.changed.emit()
+
+
+@pytest.mark.parametrize("edit, chambers", [
+    (_remove_genotype, {1: "Male", 2: "Female"}),
+    (_rename_genotype, {1: "Ctrl, Male", 2: "Exp, Female"}),
+    (_swap_by_renaming, {1: "Male, Ctrl", 2: "Female, Exp"}),
+])
+def test_a_factor_edited_in_the_table_keeps_each_chambers_levels_by_name(
+        app, tmp_path, said, edit, chambers):
+    """(Before 2026-12-05 the chamber table kept its cells by column: with
+    Genotype removed, each chamber's Genotype level was read as its Sex.)"""
+    path = _place(tmp_path, TWO_FACTORS)
+    editor, form = _both(path)
+    try:
+        _edit_factors(editor, form, _rows(editor.factor_table.table), edit)
+        for config in (editor.collect(), form.collect()):
+            assert config["dfms"][0]["chambers"] == chambers
+        _same(editor, form)
+    finally:
+        editor.close()

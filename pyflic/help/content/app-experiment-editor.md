@@ -164,7 +164,9 @@ everything but the design.
 
 The DFMs are listed down the left; pick one to see its chamber table, the Config Editor's:
 pick a level of each factor for each chamber, or leave a row blank to leave the chamber
-out. A Progressive Ratio type adds the paired chamber of each group. When a DFM's groups are
+out. When you rename, remove or reorder a design factor, each chamber keeps its levels
+under the factors of their names: remove Genotype and each chamber keeps its Sex; rename
+it and its column keeps its levels. A Progressive Ratio type adds the paired chamber of each group. When a DFM's groups are
 **From Program.txt** and the recording's `Program.txt` gives none for it, **Save** warns:
 the analysis refuses such a DFM. Choose **Pairs** or **Single chambers** there instead.
 

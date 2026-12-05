@@ -58,6 +58,7 @@ from PyQt6.QtWidgets import (
 from . import slices as slices_mod
 from .description import (  # noqa: F401 - each still importable from here
     _LAYOUT_LABELS,
+    _by_name,
     _MANAGED_DFM_KEYS,
     _PARAM_DEFAULTS,
     _PARAM_ORDER,
@@ -1423,8 +1424,12 @@ class DFMWidget(QWidget):
         self._params_form.set_chamber_size(chamber_size)
         self._fit_side(was)
 
-    def update_factors(self, factor_levels: dict[str, list[str]]) -> None:
-        """Restructure the chamber table to show one column per factor."""
+    def update_factors(self, factor_levels: dict[str, list[str]], *,
+                       by_name: bool = False) -> None:
+        """Restructure the chamber table to show one column per factor.
+        *by_name* (the Experiment Editor's) keeps each chamber's levels under
+        the factor of their name, else they are kept by column."""
+        names_before = list(self._factor_levels)
         self._factor_levels = factor_levels
         factor_names = list(factor_levels.keys())
         n_factors = len(factor_names)
@@ -1470,6 +1475,8 @@ class DFMWidget(QWidget):
             ch_item.setFlags(ch_item.flags() & ~Qt.ItemFlag.ItemIsEditable)
             self._chamber_table.setItem(i, 0, ch_item)
             prev = old_data.get(i, [])
+            if by_name:
+                prev = _by_name(prev, names_before, factor_names)
             for c in range(1, n_new_cols):
                 val = prev[c - 1] if c - 1 < len(prev) else ""
                 self._chamber_table.setItem(i, c, QTableWidgetItem(val))

@@ -895,10 +895,12 @@ class ExperimentEditor(QMainWindow):
         self.design_form.setRowVisible(self._well_b_row, two_well)
 
     def _on_factors_changed(self) -> None:
+        """A factor renamed, removed or reordered: each chamber keeps its
+        levels under the factor of their name (``_by_name``)."""
         factors = self.factor_table.factors()
         self.meaning_table.refresh(factors)
         for widget in self._dfm_widgets:
-            widget.update_factors(factors)
+            widget.update_factors(factors, by_name=True)
 
     def _on_sex_toggled(self, value: str, on: bool) -> None:
         if self._filling:
