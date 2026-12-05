@@ -49,6 +49,34 @@ def get_experiment_type(name, where: str | Path | None = None) -> ExperimentType
     return etype
 
 
+def type_home(name, where: str | Path | None = None, places=()) -> tuple[str | None, str]:
+    """Where the Experiment Type *name* is read from: *where* when it is
+    known there (shipped, the copy beside *where*, the lab library), else the
+    first of *places* whose ``experiment_type.yaml`` copy holds it.
+
+    ``(where, "")``, or ``(None, why)`` when it is known nowhere.  *places*
+    are the folders a new Project is made of, which may keep the type beside
+    them before the Project has a copy of its own: its members for ``pyflic
+    project init`` and **Initialize existing directory…**, its recordings for
+    ``pyflic project create``.  One rule for the Jobs and the dialog, so that
+    they find the same type."""
+    if name is None or str(name).strip() == "":
+        return (str(where) if where is not None else None), ""
+    try:
+        get_experiment_type(name, where)
+        return (str(where) if where is not None else None), ""
+    except (TypeError, ValueError) as err:
+        why = str(err)
+    for place in places:
+        try:
+            copy = library.read_copy(place)
+        except ValueError:
+            continue
+        if copy is not None and library.name_key(copy.name) == library.name_key(name):
+            return str(place), ""
+    return None, why
+
+
 def available_experiment_types(where: str | Path | None = None) -> list[ExperimentType]:
     """One instance of each type a config here can name: the shipped ones
     (Custom first), the lab library's, and the copy beside the data at

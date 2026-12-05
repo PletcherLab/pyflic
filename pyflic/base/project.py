@@ -109,6 +109,23 @@ def is_experiment_dir(path) -> bool:
             or os.path.isfile(os.path.join(str(path), MEMBER_FILENAME)))
 
 
+def member_folders(directory) -> tuple[list[str], list[str]]:
+    """The names of the folders in *directory* that are Members (they hold a
+    config or a Member File) and of those that are not, sorted; a hidden
+    folder is neither.  Nothing when *directory* cannot be listed."""
+    try:
+        entries = sorted(os.listdir(str(directory)))
+    except OSError:
+        return [], []
+    members, others = [], []
+    for entry in entries:
+        sub = os.path.join(str(directory), entry)
+        if entry.startswith(".") or not os.path.isdir(sub):
+            continue
+        (members if is_experiment_dir(sub) else others).append(entry)
+    return members, others
+
+
 def _read_config(path) -> dict:
     """A config file as a mapping ({} for an empty one); raises as yaml and
     open do."""

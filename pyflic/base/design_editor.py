@@ -129,6 +129,11 @@ class ProjectDesignDialog(QDialog):
         self.saved_dir: str | None = None
         #: Members whose own ``global:`` was removed on save so they inherit.
         self.adopted: list[str] = []
+        #: The members of a folder that is not a Project yet: a lab type may
+        #: be kept only beside them, as ``pyflic project init`` reads it.
+        self._type_places: list[str] = []
+        #: ``(name, why)`` while the design read names a type found nowhere.
+        self._missing_type: tuple[str, str] | None = None
         self.setWindowTitle("Initialize existing directory"
                             if self._initialize else "Project design")
         self.setMinimumSize(720, 620)
@@ -294,6 +299,14 @@ class ProjectDesignDialog(QDialog):
         self.type_drift_holder.setLayout(drift_row)
         self.type_drift_holder.setVisible(False)
         form.addRow("", self.type_drift_holder)
+        ## A type the design read names but pyFLIC finds nowhere: said here,
+        ## and Save writes nothing until it is found or a person chooses one.
+        self.type_missing_label = QLabel("")
+        self.type_missing_label.setObjectName("PyflicCardSubtitle")
+        self.type_missing_label.setWordWrap(True)
+        self.type_missing_label.setVisible(False)
+        form.addRow("", self.type_missing_label)
+        self.type_combo.activated.connect(self._on_type_chosen)
 
         self.layout_combo = NoWheelComboBox()
         self.layout_combo.addItem("two_well  (6 chambers)", "two_well")
@@ -556,11 +569,25 @@ class ProjectDesignDialog(QDialog):
 
     def _fill_type_combo(self, select: str | None = None) -> None:
         """List the types a design here can name, keeping *select* (or the
-        current choice) selected when it is still there."""
+        current choice) selected when it is still there: those known here,
+        and a lab type kept beside a member of a folder about to become a
+        Project."""
+        from .experiment_types import library
+
         current = select or self.type_combo.currentData()
         self.type_combo.blockSignals(True)
         self.type_combo.clear()
-        for item in experiment_types.available_experiment_types(self._where()):
+        items = experiment_types.available_experiment_types(self._where())
+        known = {library.name_key(item.name) for item in items}
+        for place in self._type_places:
+            try:
+                copy = library.read_copy(place)
+            except ValueError:
+                continue
+            if copy is not None and library.name_key(copy.name) not in known:
+                known.add(library.name_key(copy.name))
+                items.append(experiment_types.ExperimentType(copy))
+        for item in items:
             label = item.display_name if item.is_shipped else f"{item.display_name}  (lab)"
             self.type_combo.addItem(label, item.name)
         index = self.type_combo.findData(current) if current else -1
@@ -569,7 +596,14 @@ class ProjectDesignDialog(QDialog):
 
     def _reload_types(self, select: str | None = None) -> None:
         """Re-read the type list (the Experiment Type Editor saved or deleted
-        one) and refresh what the chosen type decides."""
+        one) and refresh what the chosen type decides.  A type the design
+        named and pyFLIC could not find is chosen once it is found."""
+        if self._missing_type is not None:
+            name = self._missing_type[0]
+            _where, why = experiment_types.type_home(name, self._where(), self._type_places)
+            if not why:
+                self._show_missing_type(None)
+                select = select or name
         self._fill_type_combo(select or None)
         self._on_type_changed()
 
@@ -583,12 +617,37 @@ class ProjectDesignDialog(QDialog):
         editor.closed.connect(lambda: self._reload_types())
         return editor
 
+    def _found_type(self, name):
+        """The Experiment Type *name*, read where ``pyflic project init``
+        reads it (:func:`experiment_types.type_home`): here, else beside a
+        member.  ``ValueError`` saying why when it is known nowhere."""
+        where, why = experiment_types.type_home(name, self._where(), self._type_places)
+        if why:
+            raise ValueError(why)
+        return experiment_types.get_experiment_type(name, where)
+
     def _experiment_type(self):
         try:
-            return experiment_types.get_experiment_type(
-                self.type_combo.currentData(), self._where())
+            return self._found_type(self.type_combo.currentData())
         except ValueError:
             return experiment_types.get_experiment_type(None)
+
+    def _show_missing_type(self, missing: tuple[str, str] | None) -> None:
+        """Say, or stop saying, that the design names a type found nowhere."""
+        self._missing_type = missing
+        if missing is not None:
+            name, why = missing
+            self.type_missing_label.setText(
+                f"The design read here names the Experiment Type '{name}', which pyFLIC "
+                f"cannot find: {why}  Custom is shown in its place, and Save writes "
+                f"nothing until '{name}' is found or you choose a type.  Add it with "
+                "New type…, keep its experiment_type.yaml beside a member, or choose "
+                "another type.")
+        self.type_missing_label.setVisible(missing is not None)
+
+    def _on_type_chosen(self, _index: int) -> None:
+        """A person chose a type: what they chose is the design's."""
+        self._show_missing_type(None)
 
     def _refresh_type_drift(self) -> None:
         """Show whether the copy beside project.yaml differs from the library's."""
@@ -809,6 +868,7 @@ class ProjectDesignDialog(QDialog):
             self.dir_edit.setText(parent)
             self.dir_edit.blockSignals(False)
             self._prefilled_dir = parent
+            self._type_places = self._places_of(parent)
             self.name_edit.setText(os.path.basename(parent))
             path = parent
         return path
@@ -827,6 +887,8 @@ class ProjectDesignDialog(QDialog):
     def _prefill_from_dir(self) -> None:
         directory = self.dir_edit.text().strip()
         self._prefilled_dir = directory
+        self._type_places = self._places_of(directory)
+        self._show_missing_type(None)
         ## What the folder read below states and the form has no field for:
         ## none of the last folder's may reach this one's project.yaml.
         self._loaded_omit = None                # the Selection
@@ -869,6 +931,18 @@ class ProjectDesignDialog(QDialog):
             self._load_design(inferred)
 
     @staticmethod
+    def _places_of(directory) -> list[str]:
+        """The members of a folder about to become a Project: a lab type may
+        be kept only beside them, where ``pyflic project init`` finds it too
+        (:func:`project.member_folders`).  None for a Project, which keeps
+        its type's copy beside project.yaml."""
+        if not directory or not os.path.isdir(directory) \
+                or project_mod.is_project_dir(directory):
+            return []
+        return [os.path.join(directory, name)
+                for name in project_mod.member_folders(directory)[0]]
+
+    @staticmethod
     def _design_from_members(directory) -> dict:
         """The first member's ``global:``, its factors widened to every level
         any member declares — the migration path for a folder of standalone
@@ -880,11 +954,13 @@ class ProjectDesignDialog(QDialog):
 
     def _load_design(self, design_global: dict | None) -> None:
         g = dict(design_global or {})
+        wanted = g.get("experiment_type")
         try:
-            item = experiment_types.get_experiment_type(g.get("experiment_type"),
-                                                        self._where())
-        except ValueError:
+            item = self._found_type(wanted)
+            self._show_missing_type(None)
+        except ValueError as err:
             item = experiment_types.get_experiment_type(None)
+            self._show_missing_type((str(wanted), str(err)))
         index = self.type_combo.findData(item.name)
         self.type_combo.blockSignals(True)
         self.type_combo.setCurrentIndex(max(index, 0))
@@ -1125,10 +1201,25 @@ class ProjectDesignDialog(QDialog):
                 "not a Project.  Choose its parent folder instead — the "
                 "experiment then becomes one of the Project's members.")
             return
+        if self._missing_type is not None:
+            name, why = self._missing_type
+            self._warn(
+                f"The design names the Experiment Type '{name}', which pyFLIC cannot "
+                f"find, so nothing is written: Save would write Custom in its place.\n\n"
+                f"{why}\n\nAdd it with New type…, keep its experiment_type.yaml beside "
+                "a member, or choose the type to use.")
+            return
         design = self._build_design()
         if design is None:
             return
         new_project = not project_mod.is_project_dir(directory)
+        ## The type as it is found now: one kept only beside a member is read
+        ## from its copy, which the Project's own hides once project.yaml is
+        ## written (:func:`experiment_types.library.copy_dir`).
+        try:
+            item = self._found_type(self.type_combo.currentData())
+        except ValueError as err:
+            item = err
         try:
             os.makedirs(directory, exist_ok=True)
             project_mod.create_project_file(
@@ -1144,20 +1235,22 @@ class ProjectDesignDialog(QDialog):
             QMessageBox.critical(self, self.windowTitle(),
                                  f"Could not write project.yaml:\n{err}")
             return
-        self._write_type_copy(directory, new_project=new_project)
+        self._write_type_copy(directory, item, new_project=new_project)
         self._offer_reinforcement(directory)
         self.saved_dir = directory
         self.accept()
 
-    def _write_type_copy(self, directory: str, *, new_project: bool) -> None:
+    def _write_type_copy(self, directory: str, item, *, new_project: bool) -> None:
         """Carry the design's type with the data (ADR-0019): a lab type is
         copied beside project.yaml, a shipped one leaves no copy behind, and
-        a new Project starts with the type's own Plot Specs."""
+        a new Project starts with the type's own Plot Specs.  *item* is the
+        type as found before the save, or the error that says why it could
+        not be read."""
         from .experiment_types import library
 
         try:
-            item = experiment_types.get_experiment_type(
-                self.type_combo.currentData(), directory)
+            if isinstance(item, Exception):
+                raise item
             if item.is_shipped:
                 library.remove_copy(directory)
             else:
