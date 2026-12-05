@@ -339,12 +339,22 @@ def _states_design(design: dict) -> bool:
     return isinstance(params, dict) and params.get("chamber_size") is not None
 
 
+def _table_levels(levels: Any) -> list[str]:
+    """A factor's levels as the factor table shows them once loaded
+    (``FactorTable.load``, then ``factors``): a list's items, or a text split
+    at its commas, each stripped, blanks left out.  So ``"Ctrl, Exp"`` is two
+    levels, as ``[Ctrl, Exp]`` is."""
+    values = [str(v) for v in levels] if isinstance(levels, list) else \
+        [part.strip() for part in str(levels or "").split(",") if part.strip()]
+    return [v.strip() for v in ", ".join(values).split(",") if v.strip()]
+
+
 def _declared(design: dict | None) -> dict[str, list[str]]:
     """The factors *design* declares, as the factor table gives them."""
     factors = (design or {}).get("experimental_design_factors")
     if not isinstance(factors, dict):
         return {}
-    return {str(name).strip(): about_mod.declared_levels(levels)
+    return {str(name).strip(): _table_levels(levels)
             for name, levels in factors.items() if str(name).strip()}
 
 

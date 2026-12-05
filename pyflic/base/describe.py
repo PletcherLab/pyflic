@@ -58,6 +58,7 @@ from .description import (
     SEX_OPTIONS,
     DescriptionError,
     Form,
+    _declared,
     _folder_config,
     _form_params,
     _normalise_layout,
@@ -980,10 +981,8 @@ class _Typing:
 def _design_value(key: str, value: Any) -> Any:
     """A design key's value, compared however it was written."""
     if key == "experimental_design_factors":
-        if not isinstance(value, Mapping):
-            return {}
-        return {str(n).strip(): about_mod.declared_levels(v) for n, v in value.items()
-                if str(n).strip()}
+        ## As the factor table reads them: "Ctrl, Exp" is two levels.
+        return _declared({key: dict(value)}) if isinstance(value, Mapping) else {}
     if key == "well_names":
         value = value if isinstance(value, Mapping) else {}
         return {str(k): about_mod._text(v) for k, v in value.items() if about_mod._text(v)}

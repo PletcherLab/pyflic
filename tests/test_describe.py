@@ -799,3 +799,27 @@ def test_the_editors_paired_chambers_for_a_new_pr_dfm_are_listed_in_defaults(
          commit=True)
     again = _set(folder, {"about": {"title": "X"}})
     assert not [d for d in again["result"]["defaults"] if d["where"].startswith("dfms")]
+
+
+
+# ---------------------------------------------------------------------------
+# A factor's levels written as text are the levels the factor table shows
+# ---------------------------------------------------------------------------
+
+def test_levels_stated_as_text_are_not_said_to_be_written_otherwise(app, tmp_path, said):
+    folder = _recording(tmp_path / "rec", ids=(1,))
+    answer = _set(folder, {"global": {"experimental_design_factors": {"G": "Ctrl, Exp"}}})
+    assert answer["ok"] and answer["problems"] == [], answer["problems"]
+    assert answer["result"]["description"]["global"]["experimental_design_factors"] == {
+        "G": ["Ctrl", "Exp"]}
+
+
+def test_a_member_stating_its_projects_levels_as_text_is_not_refused(app, tmp_path, said):
+    root = tmp_path / "Proj"
+    design = {"experiment_type": "Hedonic", "well_names": {"A": "S5", "B": "S5Y5"},
+              "experimental_design_factors": {"Genotype": ["Ctrl", "Exp"]}}
+    _write(root / "project.yaml", {"name": "Proj", "design": {"global": design}})
+    folder = _recording(root / "rep1")
+    answer = _set(folder, {"global": {"experimental_design_factors": {
+        "Genotype": "Ctrl, Exp"}}})
+    assert answer["ok"], answer["problems"]
