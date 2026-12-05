@@ -71,7 +71,11 @@ The files that go into `data` are the ones LabData counts as the recording when 
 a folder, so LabData files a moved folder with every file it would have filed unmoved.
 
 Each file keeps its name and its dates. Nothing is copied and nothing is overwritten:
-every move is a rename on the same drive. If a move fails, for example because a file is
+every move is a rename on the same drive. Before it moves anything, pyFLIC checks that it
+can change every folder the move touches: this folder, and with **Into a new folder…** the
+folder it sits in, and any `data` or `extra_files` folder already there that files go
+into. If it cannot change one, nothing moves, and a message names that folder, rather
+than moving part of the recording. If a move fails, for example because a file is
 open in another program, the moving stops there: every file not yet moved stays where it
 was, and a message lists what moved and what did not. Nothing is ever deleted, except an
 old folder left empty.
