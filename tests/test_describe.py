@@ -750,3 +750,52 @@ def test_the_editor_warns_of_pr_groups_left_to_a_program_that_gives_none(app, tm
     shown = describe.show(folder, PERSON)
     assert [(p["where"], p["level"], p["message"]) for p in shown["problems"]] == [
         ("dfms[1].paired_chambers", "error", expected[0])]
+
+
+# ---------------------------------------------------------------------------
+# What pyFLIC fills in is listed in defaults, never passed off as stated
+# ---------------------------------------------------------------------------
+
+SEXED = {"global": {"experimental_design_factors": {"Treatment": ["Ctrl", "Exp"],
+                                                    "Sex": ["Male", "Female"]}},
+         "dfms": [{"id": 1, "chambers": {1: "Ctrl, Male", 2: "Exp, Female"}}]}
+
+
+def test_mixed_for_a_sex_factor_is_listed_in_defaults(app, tmp_path, said):
+    folder = _recording(tmp_path / "rec", ids=(1,), config=SEXED)
+    answer = _set(folder, {"about": {"title": "X"}})
+    assert answer["ok"], answer["problems"]
+    assert "about.sex" in answer["result"]["changed"]
+    assert {"where": "about.sex", "value": ["mixed"],
+            "from": "pyFLIC's, since the design has a Sex factor and the recording names no "
+                    "sex: a recording that holds more than one sex is mixed"} \
+        in answer["result"]["defaults"]
+    assert "about.sex" in [d["where"] for d in describe.show(folder, PERSON)["defaults"]]
+    ## Stated, or in the file, it is not pyFLIC's.
+    stated = _set(folder, {"about": {"title": "X", "sex": "mixed"}})
+    assert "about.sex" not in [d["where"] for d in stated["result"]["defaults"]]
+    _write(folder / "flic_config.yaml", {**SEXED, "about": {"sex": ["mixed"]}})
+    filed = _set(folder, {"about": {"title": "X"}})
+    assert "about.sex" not in [d["where"] for d in filed["result"]["defaults"]]
+
+
+def test_the_editors_paired_chambers_for_a_new_pr_dfm_are_listed_in_defaults(
+        app, tmp_path, said):
+    folder = _recording(tmp_path / "rec", ids=(1, 2))
+    answer = _set(folder, {"global": PR_TYPE,
+                           "dfms": [{"id": 1, "paired_chambers": [2, 3, 6], "chambers": SIX}]})
+    assert answer["ok"], answer["problems"]
+    written = {d["id"]: d for d in answer["result"]["description"]["dfms"]}
+    assert written[2]["paired_chambers"] == [1, 3, 5]
+    defaults = [d for d in answer["result"]["defaults"] if d["where"].startswith("dfms")]
+    assert defaults == [{
+        "where": "dfms[1].paired_chambers", "value": [1, 3, 5],
+        "from": "the Experiment Editor's default for a DFM the recording did not describe, "
+                "since neither the recording nor the description says which chamber of "
+                "each group is paired"}]
+    ## Once the file says so, it is the file's.
+    _set(folder, {"global": PR_TYPE,
+                  "dfms": [{"id": 1, "paired_chambers": [2, 3, 6], "chambers": SIX}]},
+         commit=True)
+    again = _set(folder, {"about": {"title": "X"}})
+    assert not [d for d in again["result"]["defaults"] if d["where"].startswith("dfms")]

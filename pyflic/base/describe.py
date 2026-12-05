@@ -274,17 +274,22 @@ def findings(form: Form) -> list[dict]:
 
 
 def defaults_of(form: Form, config: dict, stated: Mapping[str, Any] | None = None,
-                files: list[Mapping[str, Any]] | None = None) -> list[dict]:
-    """The About values the Experiment Editor fills in, which no one stated:
-    the organism's default, and the person's handle as the experimenter.
+                files: list[Mapping[str, Any]] | None = None,
+                grouped: set[int] | frozenset[int] = frozenset()) -> list[dict]:
+    """The values the Experiment Editor fills in, which no one stated: the
+    organism's default, the person's handle as the experimenter, ``mixed``
+    for a design with a Sex factor, and the paired chambers a Progressive
+    Ratio DFM's new tab starts with.
 
-    *files* are the ``about:`` sections of the files the description was read
-    from: the recording's own config as read and, with ``--start-from``, the
-    other recording's.  Without them, the form's own file.  A value one of
-    them states came from a file, not from pyFLIC."""
+    *files* are the configs the description was read from: the recording's
+    own as read and, with ``--start-from``, the other recording's.  Without
+    them, the form's own file.  A value one of them states came from a file,
+    not from pyFLIC.  *stated* is the description's ``about:``; *grouped* the
+    DFMs whose Chamber Groups it states."""
     if files is None:
-        files = [about_mod.read_about(form.raw)
-                 if isinstance(form.raw.get("about"), dict) else {}]
+        files = [form.raw]
+    abouts = [about_mod.read_about(raw) if isinstance(raw.get(about_mod.ABOUT_KEY), dict)
+              else {} for raw in files]
     stated = stated or {}
     written = config.get(about_mod.ABOUT_KEY)
     written = written if isinstance(written, dict) else {}
@@ -294,9 +299,29 @@ def defaults_of(form: Form, config: dict, stated: Mapping[str, Any] | None = Non
              "pyFLIC's default, since the recording names no organism"),
             ("experimenter", form.person,
              "the person pyFLIC was run for, since the recording names no experimenter")):
-        in_a_file = any(about_mod._text(about.get(key)) for about in files)
+        in_a_file = any(about_mod._text(about.get(key)) for about in abouts)
         if value and written.get(key) == value and not in_a_file and key not in stated:
             out.append({"where": f"about.{key}", "value": value, "from": source})
+    sex = about_mod.SEX_KEY
+    if read_sex(about_mod.sex_values(written.get(sex)))[0] == MIXED_SEX \
+            and form.has_sex_factor() and sex not in stated \
+            and not any(about_mod.sex_values(about.get(sex)) for about in abouts):
+        out.append({"where": f"about.{sex}", "value": copy.deepcopy(written[sex]),
+                    "from": "pyFLIC's, since the design has a Sex factor and the recording "
+                            "names no sex: a recording that holds more than one sex is "
+                            "mixed"})
+    ## A DFM's paired chambers are the tab's default unless a file or the
+    ## description says which chamber of each group is paired.
+    said = {node["id"] for raw in files for node in dfm_nodes(raw)
+            if "paired_chambers" in node or "chamber_groups" in node}
+    for index, node in enumerate(config.get("dfms") or []):
+        if node.get("paired_chambers") is not None and node["id"] not in said \
+                and node["id"] not in grouped:
+            out.append({"where": f"dfms[{index}].paired_chambers",
+                        "value": list(node["paired_chambers"]),
+                        "from": "the Experiment Editor's default for a DFM the recording "
+                                "did not describe, since neither the recording nor the "
+                                "description says which chamber of each group is paired"})
     return out
 
 
@@ -444,6 +469,8 @@ class _Typing:
         self.stated: list[tuple[str, Any, str]] = []
         #: DFM ids whose chambers the description states.
         self.mapped: set[int] = set()
+        #: DFM ids whose Chamber Groups the description states.
+        self.grouped: set[int] = set()
         self.losing: list[str] = []
         self.added: list[int] = []
         self.file_about = about_mod.read_about(form.raw) \
@@ -834,6 +861,7 @@ class _Typing:
                     elif item != was.get(key):
                         self.not_ours(f"{where}.params.{key}")
         if "paired_chambers" in node or "chamber_groups" in node:
+            self.grouped.add(dfm_id)
             self.groups(tab, where, node.get("paired_chambers"), node.get("chamber_groups"),
                         "paired_chambers" in node)
         elif dfm_id not in self.in_file and tab._pr_enabled:
@@ -1164,13 +1192,13 @@ def read_description(text: str) -> tuple[dict | None, str]:
     return value, ""
 
 
-def _about_in(config_path: Path) -> dict:
-    """The ``about:`` section of the config at *config_path*, or ``{}``."""
+def _config_in(config_path: Path) -> dict:
+    """The config at *config_path*, read, or ``{}``."""
     try:
         raw = yaml.safe_load(config_path.read_text(encoding="utf-8"))
     except (OSError, UnicodeDecodeError, yaml.YAMLError):
         return {}
-    return about_mod.read_about(raw)
+    return raw if isinstance(raw, dict) else {}
 
 
 def set_description(target, text: str, *, start_from=None, person: str | None = None,
@@ -1202,16 +1230,16 @@ def set_description(target, text: str, *, start_from=None, person: str | None = 
     answer["result"] = result
 
     extra: list[Path] = []
-    ## The About of each file the description is read from, for ``defaults``:
-    ## Start from another recording… folds the form's own defaults into what
-    ## it takes, so the form can no longer tell them apart.
-    file_abouts = [about_mod.read_about(before_raw)]
+    ## Each file the description is read from, for ``defaults``: Start from
+    ## another recording… folds the form's own defaults into what it takes,
+    ## so the form can no longer tell them apart.
+    files = [before_raw]
     if start_from is not None:
         started = form.start_from(start_from)
         if started["config"]:
             extra.append(Path(started["config"]))
             result["started_from"] = _abs(started["config"])
-            file_abouts.append(_about_in(Path(started["config"])))
+            files.append(_config_in(Path(started["config"])))
         if started["refused"]:
             problems.append(_problem("error", None, started["refused"]))
             return answer
@@ -1259,7 +1287,7 @@ def set_description(target, text: str, *, start_from=None, person: str | None = 
         "description": description_of(form, config),
         "defaults": defaults_of(form, config, description.get(about_mod.ABOUT_KEY)
                                 if isinstance(description.get(about_mod.ABOUT_KEY), dict)
-                                else None, files=file_abouts),
+                                else None, files=files, grouped=typing.grouped),
         "changed": _changed(before_raw if before_bytes is not None else {}, config)
         if writes_config else [],
         "diff": "".join(difflib.unified_diff(
