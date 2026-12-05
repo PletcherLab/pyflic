@@ -318,6 +318,76 @@ def test_create_makes_members_that_read_the_recordings_where_they_are(tmp_path, 
     assert project.member_names == ["runA", "runB"] and project.name == "mine"
 
 
+def _geno_panel():
+    """A lab Experiment Type, as the Experiment Type Editor saves one."""
+    from pyflic.base.experiment_types.definition import parse_definition
+
+    definition, problems = parse_definition({
+        "name": "GenoPanel", "chamber_layout": "two_well", "required_wells": ["A", "B"],
+        "factors": ["Genotype"], "control": {"treatment": "Genotype"}})
+    assert not problems, problems
+    return definition
+
+
+TYPED = {**DESIGN, "experiment_type": "GenoPanel", "control_level": "Ctrl"}
+
+
+def test_create_carries_a_lab_type_kept_beside_the_recordings(tmp_path):
+    """The lab library here lacks the type; its copy beside the filed runs,
+    as describe set writes it, is what the Project takes."""
+    from pyflic.base.experiment_types import library
+
+    filed = tmp_path / "filed"
+    for name in ("runA", "runB"):
+        _recording(filed / name, TYPED)
+        library.write_copy(_geno_panel(), filed / name)
+    before = _tree(filed)
+    mine = tmp_path / "mine"
+    runs = [str(filed / "runA"), str(filed / "runB")]
+    dry = project_create(mine, runs)
+    assert dry["ok"], dry["problems"]
+    assert dry["result"]["experiment_type"] == "GenoPanel"
+    assert dry["result"]["design"]["global"]["experiment_type"] == "GenoPanel"
+    assert str(mine / "experiment_type.yaml") in dry["would_write"]
+    assert not [p for p in dry["problems"] if "differently" in p["message"]]
+    answer = project_create(mine, runs, commit=True, if_unchanged=dry["basis"])
+    assert answer["ok"] and answer["wrote"] == dry["would_write"], answer["problems"]
+    assert not [p for p in answer["problems"] if "does not load" in p["message"]]
+    assert library.read_copy(mine).name == "GenoPanel"
+    assert project_mod.Project(mine).member_names == ["runA", "runB"]
+    assert _tree(filed) == before
+
+
+def test_init_carries_a_lab_type_kept_beside_its_members(tmp_path):
+    from pyflic.base.experiment_types import library
+
+    folder = tmp_path / "study"
+    for name in ("rep1", "rep2"):
+        _recording(folder / name, TYPED)
+        library.write_copy(_geno_panel(), folder / name)
+    dry = project_init(folder)
+    assert dry["ok"], dry["problems"]
+    assert dry["result"]["experiment_type"] == "GenoPanel"
+    assert str(folder / "experiment_type.yaml") in dry["would_write"]
+    assert {m["state"] for m in dry["result"]["members"]} == {"write"}
+    answer = project_init(folder, write_design_copy=True, commit=True)
+    assert answer["ok"], answer["problems"]
+    assert not [p for p in answer["problems"] if "does not load" in p["message"]]
+    assert answer["result"]["design_copy"]["written_into"] == ["rep1", "rep2"]
+    assert project_mod.Project(folder).member_names == ["rep1", "rep2"]
+
+
+def test_a_type_pyflic_cannot_find_is_refused(tmp_path):
+    filed = tmp_path / "filed"
+    _recording(filed / "runA", TYPED)
+    for answer in (project_create(tmp_path / "mine", [str(filed / "runA")], commit=True),
+                   project_init(filed, commit=True)):
+        found = [p for p in answer["problems"] if p["where"] == "design.global.experiment_type"]
+        assert not answer["ok"] and found and found[0]["level"] == "error", answer["problems"]
+        assert "GenoPanel" in found[0]["message"]
+    assert not (tmp_path / "mine").exists() and not (filed / "project.yaml").exists()
+
+
 def test_create_takes_a_name_and_notes(tmp_path):
     _recording(tmp_path / "filed" / "runA")
     answer = project_create(tmp_path / "mine", [str(tmp_path / "filed" / "runA")],

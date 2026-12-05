@@ -752,17 +752,19 @@ def _read_member_configs(project_dir, *, whole: bool = False) -> list[tuple[str,
     return out
 
 
-def member_design_states(project_dir, design_global: dict | None = None
-                         ) -> list[MemberDesignState]:
+def member_design_states(project_dir, design_global: dict | None = None, *,
+                         where=None) -> list[MemberDesignState]:
     """Every Member's :class:`MemberDesignState` under the Project's Design;
     empty when the Project declares none.  *design_global*, when given, is
     the Design to judge them by in place of ``project.yaml``'s (a dry run of
-    ``pyflic project init``, before there is one)."""
+    ``pyflic project init``, before there is one), and *where* the folder its
+    lab Experiment Type is read from, when that is not the Project's yet."""
     if design_global is None:
         design_global = dict(read_design(project_dir).get("global") or {})
     if not design_global:
         return []
-    return [_member_state(name, cfg, design_global, str(project_dir), referenced=named)
+    return [_member_state(name, cfg, design_global, str(where or project_dir),
+                          referenced=named)
             for name, cfg, named in _read_member_configs(project_dir)]
 
 

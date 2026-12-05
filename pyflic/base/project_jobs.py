@@ -150,8 +150,10 @@ def _member_folders(folder: Path) -> tuple[list[str], list[str]]:
     return members, others
 
 
-def _member_rows(folder: Path, design_global: dict, names: list[str]) -> list[dict]:
-    states = {s.name: s for s in project_mod.member_design_states(folder, design_global)}
+def _member_rows(folder: Path, design_global: dict, names: list[str],
+                 where: str | None = None) -> list[dict]:
+    states = {s.name: s for s in project_mod.member_design_states(folder, design_global,
+                                                                   where=where)}
     rows = []
     for name in names:
         found = layout.config_location(folder / name)
@@ -171,16 +173,58 @@ def _not_carried(said: Mapping, written: Mapping) -> list[dict]:
             for key in said if said[key] not in (None, "") and key not in written]
 
 
+def _type_home(name: Any, where: str | None, places: list) -> tuple[str | None, str]:
+    """Where the Experiment Type *name* is read from: *where* when it is
+    known there (shipped, the copy beside *where*, the lab library), else the
+    first of *places* (the members or the recordings) whose
+    ``experiment_type.yaml`` copy holds it.  ``(where, "")``, or ``(None,
+    why)`` when it is known nowhere."""
+    from . import experiment_types
+    from .experiment_types import library
+
+    if name is None or str(name).strip() == "":
+        return where, ""
+    try:
+        experiment_types.get_experiment_type(name, where)
+        return where, ""
+    except (TypeError, ValueError) as err:
+        why = str(err)
+    for place in places:
+        try:
+            copy = library.read_copy(place)
+        except ValueError:
+            continue
+        if copy is not None and library.name_key(copy.name) == library.name_key(name):
+            return str(place), ""
+    return None, why
+
+
 def _plan(folder: Path, stated: dict, found_design: dict, where: str | None, *,
-          name: str | None, problems: list[dict]) -> dict | None:
+          name: str | None, problems: list[dict], places: list = ()) -> dict | None:
     """The design, ``project.yaml``'s text, and what the dialog's Save writes
-    beside it, for *folder*; ``None`` when the dialog's Save would refuse."""
+    beside it, for *folder*; ``None`` when the dialog's Save would refuse.
+
+    A lab Experiment Type is read where it is known: at *where* (shipped,
+    the copy beside it, the lab library), or else from the copy kept beside
+    one of *places*, which the Project then carries as its own."""
     from . import experiment_types
     from .experiment_types import library
 
     said = _stated_global(stated)
+    merged = _merged(found_design, said)
+    wanted = merged.get("experiment_type")
+    where, why = _type_home(wanted, where, list(places))
+    if why:
+        problems.append(_problem(
+            "error", "design.global.experiment_type",
+            f"design.global.experiment_type: {wanted!r} is not an Experiment Type pyFLIC can "
+            f"find: {why}",
+            "Add the type to the lab library with the Experiment Type Editor (pyflic-types), "
+            "keep its experiment_type.yaml beside a recording, or state another "
+            "experiment_type with --design."))
+        return None
     try:
-        form = design_form(_merged(found_design, said), where)
+        form = design_form(merged, where)
         design, refused = form.build_design()
     except DesignError as err:
         problems.append(_problem("error", "design.global", str(err)))
@@ -193,7 +237,8 @@ def _plan(folder: Path, stated: dict, found_design: dict, where: str | None, *,
     payload = project_mod.project_file_payload(folder, name, notes, design)
     text = yaml.safe_dump(payload, sort_keys=False, allow_unicode=True)
     plan: dict[str, Any] = {"design": design, "payload": payload, "text": text,
-                            "type": form.type_name(), "copy": None, "specs": None}
+                            "type": form.type_name(), "copy": None, "specs": None,
+                            "where": where}
     try:
         item = experiment_types.get_experiment_type(form.type_name(), where)
     except ValueError as err:
@@ -224,8 +269,10 @@ def _write_beside(folder: Path, plan: dict, problems: list[dict], wrote: list, r
 
     if "item" not in plan:
         return  # the dry run's warning already says why
+    ## The type as the plan found it: a lab type may be known only from the
+    ## copy beside a member or a recording, which this Project now carries.
+    item = plan["item"]
     try:
-        item = experiment_types.get_experiment_type(plan["type"], str(folder))
         if item.is_shipped:
             if library.remove_copy(folder):
                 removed.append(real(library.copy_path(folder)))
@@ -342,11 +389,12 @@ def project_init(target, text: str = "", *, write_design_copy: bool = False,
         found = project_mod.design_from_members(folder)
     except Exception:  # noqa: BLE001 - as the dialog: inference is a convenience
         found = {}
-    plan = _plan(folder, stated, found, str(folder), name=None, problems=problems)
+    plan = _plan(folder, stated, found, str(folder), name=None, problems=problems,
+                 places=[folder / name for name in members])
     if plan is None:
         return _finish(answer)
     design_global = plan["design"]["global"]
-    rows = _member_rows(folder, design_global, members)
+    rows = _member_rows(folder, design_global, members, plan["where"])
     result.update({"design": plan["design"], "experiment_type": plan["type"],
                    "notes": plan["payload"].get("notes", ""), "members": rows,
                    "not_members": others})
@@ -550,7 +598,8 @@ def project_create(target, recordings: list[str], text: str = "", *, commit: boo
                               "project_file": _abs(folder / project_mod.PROJECT_FILENAME),
                               "design_read_from": order[0] if order else None}
     answer["result"] = result
-    plan = _plan(folder, stated, design_found, None, name=name, problems=problems)
+    plan = _plan(folder, stated, design_found, None, name=name, problems=problems,
+                 places=[names[member]["folder"] for member in order])
     if plan is None:
         return _finish(answer)
     members = []
@@ -565,7 +614,7 @@ def project_create(target, recordings: list[str], text: str = "", *, commit: boo
     for member in order:
         cfg = names[member]["read"] or {}
         why = project_mod.description_conflicts(project_mod.named_config_reads(cfg),
-                                                design_global, str(folder))
+                                                design_global, plan["where"] or str(folder))
         if why:
             conflicts.append(f"{member} — {'; '.join(why)}")
     if conflicts:

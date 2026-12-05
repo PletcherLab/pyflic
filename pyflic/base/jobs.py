@@ -384,14 +384,17 @@ shows the design it would write, and each member's state against it.
 
 What it writes: project.yaml, named for the folder; for a lab Experiment
 Type its copy (experiment_type.yaml), and for a shipped one it removes a
-copy; the type's Plot Specs (plot_specs.yaml) when it has some.  With
+copy; the type's Plot Specs (plot_specs.yaml) when it has some.  A lab type
+is read from the lab library, or, when this computer's library lacks it,
+from the copy a member keeps beside its config.  With
 --write-design-copy, also the design's copy into each member whose config
 lacks it, as the dialog's Write the design into the members does: only
 global:, and only for a member whose description agrees with the design.
 
 What it refuses, with the dialog's message: a design the dialog's Save
 refuses, such as cutoffs that are not numbers or a level the design does
-not declare.  It refuses to write a member's config through a shortcut
+not declare.  It refuses an Experiment Type it cannot find, shipped, in the
+lab library or beside a member.  It refuses to write a member's config through a shortcut
 (symlink) to a folder outside this one.  It passes on its warnings, such as
 members that conflict with the design, a member that is such a shortcut, or
 a folder that is not a member.
@@ -436,11 +439,13 @@ recordings.  Nothing is ever written beside a recording: the analysis goes
 into the member folders.
 
 The design: as for project init.  --design takes name: too, the Project's
-name (the folder's name by default).
+name (the folder's name by default).  A lab Experiment Type the lab library
+here lacks is read from the copy kept beside a recording
+(experiment_type.yaml), and the Project gets a copy of its own.
 
 What it refuses: a folder that already holds files, two recordings with one
-name, a recording that is not described or has no DFM data, and a
-recording and the Project inside one another.
+name, a recording that is not described or has no DFM data, a recording and
+the Project inside one another, and an Experiment Type it cannot find.
 
   --recording RECORDING   a recording's folder; give it once for each
   --design FILE | -       the design to state; - reads it from stdin
