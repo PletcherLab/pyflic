@@ -61,6 +61,7 @@ from .design_form import (  # noqa: F401 - each still importable from here
     _PR_KEYS,
     _PR_NUMBER_ROWS,
     _PR_SWITCH_ROWS,
+    _layout_params,
     _number,
     _truthy,
 )
@@ -1125,7 +1126,7 @@ class ProjectDesignDialog(QDialog):
 
         factors = self.factors_widget.get_factors()
         g = item.build_global(
-            params=self.params_form.get_values(),
+            params=_layout_params(self.params_form.get_values(), chamber_size),
             well_names=wells,
             constants=constants,
             factors=factors,

@@ -37,6 +37,7 @@ from typing import Any, Mapping
 import yaml
 
 from . import about as about_mod
+from .utils import ENVIRONMENTAL_MONITOR_ID, ENVIRONMENTAL_MONITOR_MESSAGE
 
 CONFIG_NAME = "flic_config.yaml"
 
@@ -338,12 +339,22 @@ def _states_design(design: dict) -> bool:
     return isinstance(params, dict) and params.get("chamber_size") is not None
 
 
+def _table_levels(levels: Any) -> list[str]:
+    """A factor's levels as the factor table shows them once loaded
+    (``FactorTable.load``, then ``factors``): a list's items, or a text split
+    at its commas, each stripped, blanks left out.  So ``"Ctrl, Exp"`` is two
+    levels, as ``[Ctrl, Exp]`` is."""
+    values = [str(v) for v in levels] if isinstance(levels, list) else \
+        [part.strip() for part in str(levels or "").split(",") if part.strip()]
+    return [v.strip() for v in ", ".join(values).split(",") if v.strip()]
+
+
 def _declared(design: dict | None) -> dict[str, list[str]]:
     """The factors *design* declares, as the factor table gives them."""
     factors = (design or {}).get("experimental_design_factors")
     if not isinstance(factors, dict):
         return {}
-    return {str(name).strip(): about_mod.declared_levels(levels)
+    return {str(name).strip(): _table_levels(levels)
             for name, levels in factors.items() if str(name).strip()}
 
 
@@ -388,8 +399,10 @@ def dfms_without_data(ids: list[int], found: list[int]) -> list[tuple[int, str, 
     analysis skip such a DFM, and the loader warns of it then.  *found* is
     the DFMs the data holds; while it is empty, no DFM files found yet,
     nothing is said, as the line above the Experiment Editor's DFM list says
-    only that.  These are the words of the Editor's Save and of ``describe
-    show`` and ``describe set``."""
+    only that.  DFM 99 is never said here: its files are the Environmental
+    Monitor's, which no DFM search finds, and :func:`dfm_id_problems` says
+    what is wrong with it.  These are the words of the Editor's Save and of
+    ``describe show`` and ``describe set``."""
     if not found:
         return []
     holds = ", ".join(map(str, found))
@@ -398,7 +411,90 @@ def dfms_without_data(ids: list[int], found: list[int]) -> list[tuple[int, str, 
              f"(it holds DFM {holds}): QC and the analysis skip it.",
              f"Put DFM {dfm_id}'s files in the data or, if it was not run, remove it "
              "in the Experiment Editor.")
-            for index, dfm_id in enumerate(ids) if dfm_id not in found]
+            for index, dfm_id in enumerate(ids)
+            if dfm_id not in found and dfm_id != ENVIRONMENTAL_MONITOR_ID]
+
+
+#: What is wrong with a DFM numbered 99, in the Editor's Save and ``describe``.
+ENVIRONMENTAL_MONITOR_PROBLEM = (f"{ENVIRONMENTAL_MONITOR_MESSAGE}: the analysis refuses a "
+                                 "config that describes it")
+ENVIRONMENTAL_MONITOR_FIX = ("Remove DFM 99 in the Experiment Editor: its files are the "
+                             "Environmental Monitor's records, which pyFLIC never reads as a "
+                             "DFM's.")
+
+
+def dfm_id_problems(tabs: list[tuple[int, int]]) -> list[tuple[int, str, str]]:
+    """Each DFM tab whose number cannot be saved as the analysis would read
+    it, as ``(index, message, fix)``, *index* its place in *tabs*.
+
+    *tabs* gives each tab's ``(number, number given)``: the number its box
+    holds, 1 to 99, and the one its file or data gave it.  A number the box
+    could not hold was changed to its nearest, which Save would write: that
+    is said, never done quietly.  DFM 99 is the Environmental Monitor, which
+    the loader refuses.  These are the words of the Editor's Save and of
+    ``describe show`` and ``describe set``."""
+    out: list[tuple[int, str, str]] = []
+    for index, (dfm_id, given) in enumerate(tabs):
+        if given != dfm_id:
+            out.append((index,
+                        f"DFM {given} cannot be kept: the Experiment Editor numbers DFMs "
+                        f"1 to 98, so Save would write it as DFM {dfm_id}",
+                        f"Describe DFM {given} in {CONFIG_NAME} by hand: pyFLIC's editors "
+                        "number DFMs 1 to 98."))
+        elif dfm_id == ENVIRONMENTAL_MONITOR_ID:
+            out.append((index, ENVIRONMENTAL_MONITOR_PROBLEM, ENVIRONMENTAL_MONITOR_FIX))
+    return out
+
+
+def program_group_problems(item, entries: list[dict], program, global_section: Any
+                           ) -> list[tuple[int, str, str]]:
+    """Each Progressive Ratio DFM in *entries* (the ``dfms:`` a save writes)
+    whose Chamber Groups are left to Program.txt that gives none, as
+    ``(index, message, fix)``: the loader refuses such a DFM (*'paired_chambers'
+    is required*), so Save and ``describe`` say so first.
+
+    *item* is the Experiment Type; *program* is called for the recording's
+    Program.txt, read, or ``None``.  As the loader, it is not read when
+    every DFM is ``optogenetics: no`` (*global_section*'s, unless a DFM says
+    otherwise).  These are the words of the Editor's Save and of
+    ``describe show`` and ``describe set``."""
+    if not item.has_module("ratio"):
+        return []
+    from .experiment_types import progressive_ratio as pr
+    from .opto_program import SETTING_KEY, SETTING_NO
+    from .yaml_config import _safe_setting
+
+    left = [(index, entry) for index, entry in enumerate(entries)
+            if entry.get(pr.PAIRED_KEY) is None and entry.get(pr.GROUPS_KEY) is None]
+    if not left:
+        return []
+    g = global_section if isinstance(global_section, dict) else {}
+    read = _safe_setting(g.get(SETTING_KEY)) != SETTING_NO or any(
+        _safe_setting(entry.get(SETTING_KEY)) != SETTING_NO for entry in entries
+        if entry.get(SETTING_KEY) is not None)
+    found = program() if read else None
+    out: list[tuple[int, str, str]] = []
+    for index, entry in left:
+        dfm_id = entry["id"]
+        section = found.section(dfm_id) if found is not None else None
+        side = _stated_side(entry) or _stated_side(g) or "left"
+        result = pr.resolve_chamber_groups(entry, section, pi_direction=side, dfm_id=dfm_id)
+        if result.groups is not None:
+            continue
+        if found is None:
+            why = "the recording has no Program.txt that pyFLIC reads"
+        elif section is None:
+            why = f"its Program.txt has no section for DFM {dfm_id}"
+        else:
+            why = "its Program.txt makes none"
+        out.append((index,
+                    f"DFM {dfm_id}: its chamber groups are left to Program.txt, and {why}; "
+                    "the analysis refuses a Progressive Ratio DFM without chamber groups",
+                    "Choose Pairs, with the paired chamber of each group, or Single "
+                    "chambers, under Groups in the DFM's tab (in a description, "
+                    "paired_chambers or chamber_groups: single), or put the recording's "
+                    "Program.txt in its data."))
+    return out
 
 
 def _levels_for(rows: dict[int, list[str]], before: list[str],
@@ -418,6 +514,17 @@ def _levels_for(rows: dict[int, list[str]], before: list[str],
             parts = [by_factor.get(factor, "") for factor in after]
         out[chamber] = ", ".join(parts)
     return out
+
+
+def _without_side(entry: dict) -> dict:
+    """A DFM's entry with no ``params.pi_direction``: what a tab keeps once
+    its layout has one well, whose chambers have no side (``_fit_side``)."""
+    params = entry.get("params")
+    if not isinstance(params, dict) or "pi_direction" not in params:
+        return entry
+    params = {k: v for k, v in params.items() if k != "pi_direction"}
+    return {**{k: v for k, v in entry.items() if k != "params"},
+            **({"params": params} if params else {})}
 
 
 def _chamber_text(chambers: Any) -> dict[int, str]:
@@ -477,6 +584,9 @@ class ChamberMap:
         from .experiment_types.progressive_ratio import CHAMBER_GROUPS
 
         self.id = _id_box(dfm_id)
+        #: The number the tab was made for, which its box may not hold
+        #: (:func:`dfm_id_problems`).
+        self._given_id = int(dfm_id)
         self._chamber_size = chamber_size
         self._factor_levels: dict[str, list[str]] = {}
         self._unmanaged: dict[str, Any] = {}
@@ -968,21 +1078,41 @@ class Form:
     def _experiment_side(self) -> str:
         return _stated_side(self.design or self.raw.get("global")) or "left"
 
-    def program(self) -> dict | None:
-        """What ``Program.txt`` says the MCU ran, as the About tab shows it:
-        ``path``, ``started``, ``summary`` and ``pymcu`` (the PyMCU that wrote
-        it), or ``None`` when the recording has none that reads."""
+    def _program_path(self) -> Path | None:
+        """The recording's ``Program.txt``: in the folder its config reads
+        (``data/``, or ``data_folder:``), else, with no ``data_folder:``,
+        beside the config (``ExperimentEditor._program_path``)."""
         directory = self.where()
         if directory is None or not directory.is_dir():
             return None
         from . import layout as layout_mod
-        from .opto_program import find_program, program_summary, pymcu_version, read_program
+        from .opto_program import find_program
+
+        location = layout_mod.data_location(str(directory), config=self.raw)
+        found = None if location.problem else find_program(location.path)
+        if found is None and not self.raw.get(layout_mod.DATA_FOLDER_KEY):
+            found = find_program(directory)
+        return found
+
+    def _opto_program(self):
+        """The recording's ``Program.txt``, read, or ``None`` when it has none
+        that reads."""
+        from .opto_program import read_program
 
         try:
-            location = layout_mod.data_location(str(directory), config=self.raw)
-            found = None if location.problem else find_program(location.path)
-            if found is None and not self.raw.get(layout_mod.DATA_FOLDER_KEY):
-                found = find_program(directory)
+            found = self._program_path()
+            return read_program(found) if found is not None else None
+        except Exception:  # noqa: BLE001 - a program that does not read gives nothing
+            return None
+
+    def program(self) -> dict | None:
+        """What ``Program.txt`` says the MCU ran, as the About tab shows it:
+        ``path``, ``started``, ``summary`` and ``pymcu`` (the PyMCU that wrote
+        it), or ``None`` when the recording has none that reads."""
+        from .opto_program import program_summary, pymcu_version, read_program
+
+        try:
+            found = self._program_path()
             if found is None:
                 return None
             program = read_program(found)
@@ -1131,9 +1261,10 @@ class Form:
         ``replaced`` (the lines of its *Replace what this recording says?*
         question, which a Job answers Yes to on the person's behalf only with
         ``--commit``), ``took`` (what was taken) and ``config`` (the other
-        config's path)."""
+        config's path); and, for ``describe``, ``maps``: the DFMs whose
+        chamber map was taken or cleared."""
         answer: dict[str, Any] = {"refused": "", "warnings": [], "replaced": [],
-                                  "took": [], "config": None}
+                                  "took": [], "config": None, "maps": []}
         found = self._find_other_config(source, answer)
         if found is None:
             return answer
@@ -1168,6 +1299,7 @@ class Form:
             took.append("the design")
         self._keep_maps(kept, list(factors_now))
         mapped = self._take_map(load, clear)
+        answer["maps"] = [*mapped, *clear]
         if mapped:
             took.append(f"the chamber map of DFM {', '.join(map(str, mapped))}")
         sided = self._take_sides(sides)
@@ -1383,6 +1515,8 @@ class Form:
         tabs = {m.id: m for m in self.dfms}
         for dfm_id, (entry, rows) in kept.items():
             chambers = _levels_for(rows, factors_before, after)
+            if tabs[dfm_id].pi_direction() is None:
+                entry = _without_side(entry)    # the layout shown took its side away
             tabs[dfm_id].load_dict({**entry, "chambers": chambers}, size)
 
     def _take_map(self, load: dict[int, dict], clear: list[int]) -> list[int]:
@@ -1562,6 +1696,19 @@ class Form:
         (:func:`dfms_without_data`)."""
         return dfms_without_data([m.id for m in self.dfms], self.found_dfms())
 
+    def id_problems(self) -> list[tuple[int, str, str]]:
+        """The DFMs whose number cannot be saved as read, with their fix
+        (:func:`dfm_id_problems`)."""
+        return dfm_id_problems([(m.id, m._given_id) for m in self.dfms])
+
+    def group_problems(self) -> list[tuple[int, str, str]]:
+        """The Progressive Ratio DFMs whose chamber groups are left to a
+        Program.txt that gives none, with their fix
+        (:func:`program_group_problems`)."""
+        return program_group_problems(self.current_type(), [m.get_dict() for m in self.dfms],
+                                      self._opto_program,
+                                      self.design or self.raw.get("global"))
+
     def findings(self) -> list[tuple[str, str | None, str]]:
         """:meth:`problems` as ``(level, where, message)``: ``error`` for what
         makes the analysis wrong (the chambers, a DFM twice, what the
@@ -1577,6 +1724,10 @@ class Form:
         ids = [m.id for m in self.dfms]
         if len(ids) != len(set(ids)):
             found.append(("error", "dfms", "two DFM tabs have the same id"))
+        found += [("error", f"dfms[{index}].id", message)
+                  for index, message, _fix in self.id_problems()]
+        found += [("error", f"dfms[{index}].paired_chambers", message)
+                  for index, message, _fix in self.group_problems()]
         if not self.design:
             found += [("error", "global", message)
                       for message in self.current_type().validate(self.design_section())]

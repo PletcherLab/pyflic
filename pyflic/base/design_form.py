@@ -680,7 +680,7 @@ class DesignForm:
             if name:
                 factors[name] = [lv.strip() for lv in levels.strip().split(",") if lv.strip()]
         g = item.build_global(
-            params=dict(self.params),
+            params=_layout_params(self.params, chamber_size),
             well_names=wells,
             constants=constants,
             factors=factors,
@@ -722,6 +722,20 @@ class DesignForm:
             ## The dialog shows them under one heading; a Job says each.
             return None, [f"This design is not valid: {problem}" for problem in problems]
         return {"global": g}, []
+
+
+#: The params only a two-well chamber has: which well is A, and the
+#: dual-feeding correction.  The dialog hides their rows on a single-well
+#: layout (``ParamsForm.set_chamber_size``).
+TWO_WELL_PARAMS = ("pi_direction", "correct_for_dual_feeding")
+
+
+def _layout_params(params: Mapping[str, Any], chamber_size: int) -> dict:
+    """The params the dialog's Save writes for *chamber_size*: on a
+    single-well layout, none of the two-well ones, whose rows it hides and
+    which neither the loader nor the analysis reads for one well."""
+    return {key: value for key, value in params.items()
+            if chamber_size == 2 or key not in TWO_WELL_PARAMS}
 
 
 def _index(values, value) -> int:

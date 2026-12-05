@@ -71,7 +71,11 @@ The files that go into `data` are the ones LabData counts as the recording when 
 a folder, so LabData files a moved folder with every file it would have filed unmoved.
 
 Each file keeps its name and its dates. Nothing is copied and nothing is overwritten:
-every move is a rename on the same drive. If a move fails, for example because a file is
+every move is a rename on the same drive. Before it moves anything, pyFLIC checks that it
+can change every folder the move touches: this folder, and with **Into a new folder…** the
+folder it sits in, and any `data` or `extra_files` folder already there that files go
+into. If it cannot change one, nothing moves, and a message names that folder, rather
+than moving part of the recording. If a move fails, for example because a file is
 open in another program, the moving stops there: every file not yet moved stays where it
 was, and a message lists what moved and what did not. Nothing is ever deleted, except an
 old folder left empty.
@@ -160,7 +164,9 @@ everything but the design.
 
 The DFMs are listed down the left; pick one to see its chamber table, the Config Editor's:
 pick a level of each factor for each chamber, or leave a row blank to leave the chamber
-out. A Progressive Ratio type adds the paired chamber of each group.
+out. A Progressive Ratio type adds the paired chamber of each group. When a DFM's groups are
+**From Program.txt** and the recording's `Program.txt` gives none for it, **Save** warns:
+the analysis refuses such a DFM. Choose **Pairs** or **Single chambers** there instead.
 
 A DFM's number is what its data files say it is, so there is no box to change it. Under
 the list, **Add DFM** adds the next DFM, in number order: the first the data holds that is
@@ -172,7 +178,9 @@ Above the list, the editor says which DFMs the data holds and which listed DFMs 
 data; **Add the DFMs found in the data** adds every missing one at once. **Save** warns of
 each listed DFM the data does not hold, since QC and the analysis skip it, and says what to
 do: put its files in the data or, if it was not run, remove it. Nothing is said while no DFM
-files are found at all.
+files are found at all. **Save** also warns of a DFM 99, the Environmental Monitor, which
+the analysis refuses, and of a DFM whose number the editor cannot hold (it numbers DFMs 1
+to 98), which it would save under the nearest number. **Add DFM** never adds DFM 99.
 
 On a two-well layout each DFM also has **PI Direction**, **left** or **right**: the side
 well A is on in that DFM's chambers, whose preference index is 1. It is fixed when the
@@ -226,7 +234,9 @@ Three commands do what this editor does, for a script or an assistant, and answe
   It writes nothing.
 - `pyflic describe set <folder> --from FILE` types a description into the form and saves it
   as **Save** would, refusing what **Save** refuses, in the same words. **Start from another
-  recording…** is `--start-from RECORDING`.
+  recording…** is `--start-from RECORDING`. What the description leaves out stays; where the
+  save must still change a chamber it does not state (a factor it drops, or a treatment this
+  editor writes in letters, digits and _ only), it warns of each one.
 - `pyflic move-into-data <folder>` is **Move them into data**, and with `--new-folder NAME`,
   **Into a new folder…**.
 

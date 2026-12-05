@@ -64,7 +64,9 @@ Made in the work, within the request:
   Skill's Lookup.
 - **`basis` and `--if-unchanged`:** a fingerprint of every file a dry run read, given back on
   commit. Since the review of 2026-12-05, `project init`'s and `create`'s also binds what the
-  command states (the design and the options), so a commit with other values is refused.
+  command states (the design and the options), and `describe set`'s binds the description,
+  the person and the recording to start from, so a commit with other values is refused. Each
+  is `v1:<files>+<stated>`.
 - **`writable`** in `inspect` and `cannot_write` in a dry run, so that a read-only folder
   changes one field and nothing else.
 - **Jobs with no dry run:** `run-qc`, `run-analysis` and `report --json` write only their
@@ -204,7 +206,7 @@ every About value), `design`, `questions` and `apps`. pyFLIC's answers give Clau
 | The statement's field | From pyFLIC | How |
 |---|---|---|
 | `values`: the keys | `describe show` and `describe set`: `description.about` | Each key path as pyFLIC writes it, `about.title`, `about.factors.Diet.levels.Ctrl`: the same form as LabData's. In a Project, `project init`'s `members[].name` gives the prefix (`rep1/about.title`) |
-| `{source: default, by: pyFLIC}` | `describe set`'s `result.defaults` (and `describe show`'s `defaults`) | Each `where` is a key; `from` says why. Today: the Organism, and the person as Experimenter when the recording names none |
+| `{source: default, by: pyFLIC}` | `describe set`'s `result.defaults` (and `describe show`'s `defaults`) | Each `where` is a key; `from` says why. Today: the Organism, and the person as Experimenter when the recording names none; `mixed` as the Sex for a design with a Sex factor (`about.sex`), and the paired chambers a Progressive Ratio DFM's new tab starts with (`dfms[i].paired_chambers`), both since 2026-12-05. `value` is the value as written: text, or for these two a list |
 | `{source: person}` | The description Claude gave `describe set --from -` | What it states, the person said. `result.changed` lists every key the commit changed |
 | `{source: file, file: ...}` | `describe set --start-from`'s `result.started_from` and `result.took`; a value already in the recording's own `flic_config.yaml` | `took` says what came from the other recording's config: the About (naming its keys), the design, each DFM's chamber map and PI Direction |
 | `started: {source: file, file: Program.txt}` | `describe show`'s `program`: what `Program.txt` says was run, and when | When a recording has no `Program.txt` (the fixtures have none), the day comes from the person |

@@ -179,3 +179,58 @@ def test_the_model_and_the_project_jobs_import_no_qt():
     done = subprocess.run([sys.executable, "-c", code], cwd=_REPO, env=env,
                           capture_output=True, text=True, timeout=120)
     assert done.returncode == 0, done.stdout + done.stderr
+
+
+#: The params only a two-well chamber has: which well is A, and the
+#: dual-feeding correction.
+TWO_WELL_PARAMS = ("pi_direction", "correct_for_dual_feeding")
+
+
+@pytest.mark.parametrize("design", [
+    {"chamber_layout": "single_well"},
+    {"chamber_layout": "single_well",
+     "params": {"pi_direction": "right", "correct_for_dual_feeding": True,
+                "feeding_threshold": 30}},
+])
+def test_a_single_well_design_has_no_two_well_params(tmp_path, told, design):
+    folder = _folder(tmp_path / "study", design)
+    dialog = _dialog(folder)
+    try:
+        wanted = dialog._build_design()
+    finally:
+        dialog.deleteLater()
+    built, problems = design_form(project_mod.design_from_members(folder),
+                                  str(folder)).build_design()
+    assert problems == [] and built == wanted
+    params = built["global"]["params"]
+    assert not set(TWO_WELL_PARAMS) & set(params)
+    assert params["feeding_threshold"] == design.get("params", {}).get("feeding_threshold", 20)
+
+
+def test_a_single_well_design_without_them_loads_with_the_single_well_defaults(tmp_path):
+    import pandas as pd
+
+    from pyflic.base.yaml_config import load_experiment_yaml
+
+    folder = tmp_path / "rec"
+    (folder / "data").mkdir(parents=True)
+    n = 200
+    columns = {"Sample": list(range(1, n + 1)), "Seconds": [i / 5.0 for i in range(n)]}
+    columns.update({f"W{w}": [0] * n for w in range(1, 13)})
+    pd.DataFrame(columns).to_csv(folder / "data" / "DFM1_0.csv", index=False)
+    built, problems = design_form({"chamber_layout": "single_well"}, None).build_design()
+    assert problems == []
+    (folder / "flic_config.yaml").write_text(yaml.safe_dump(
+        {"global": built["global"], "dfms": [{"id": 1}]}, sort_keys=False))
+    params = load_experiment_yaml(folder, parallel=False, use_disk_cache=False).dfms[1].params
+    assert params.chamber_size == 1
+    assert (params.pi_direction, params.correct_for_dual_feeding) == ("left", False)
+
+
+def test_a_two_well_design_keeps_its_two_well_params(tmp_path, told):
+    folder = _folder(tmp_path / "study", {"params": {"pi_direction": "right"}})
+    built, problems = design_form(project_mod.design_from_members(folder),
+                                  str(folder)).build_design()
+    assert problems == []
+    params = built["global"]["params"]
+    assert params["pi_direction"] == "right" and params["correct_for_dual_feeding"] is True

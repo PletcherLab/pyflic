@@ -309,6 +309,7 @@ SAVED = {
                   "dfms": [{"id": 1, "params": {"pi_direction": "right"},
                             "chambers": {1: "a, x", 2: "b, y"}},
                            {"id": 2, "chambers": {6: "a, y"}}]},
+    ## DFM 3 states neither key: its groups are Program.txt's (SAVED_PROGRAMS).
     "progressive ratio": {"about": {"experimenter": "bo", "sex": "mixed"},
                           "global": {"experiment_type": "ProgressiveRatio",
                                      "well_names": {"A": "Sucrose", "B": "Yeast"}},
@@ -322,15 +323,24 @@ SAVED = {
 }
 
 
+#: The Program.txt a SAVED recording's data holds: each DFM's paired chambers.
+SAVED_PROGRAMS = {"progressive ratio": {3: (1, 4, 5)}}
+
+
 @pytest.mark.parametrize("name", list(SAVED))
 def test_a_config_the_editor_saved_is_written_again_by_show_and_set(app, tmp_path, said, name):
     """To a fresh copy of the recording, with no config: every key of these
     configs is one the Editor edits."""
+    from opto_fixtures import pr_program
+
     config = SAVED[name]
     ids = sorted(n["id"] if isinstance(n, dict) and "id" in n else n
                  for n in (config["dfms"] if isinstance(config["dfms"], list)
                            else config["dfms"]))
     original = _recording(tmp_path / "original", ids=ids, config=config)
+    if name in SAVED_PROGRAMS:
+        (original / "data" / "Program.txt").write_text(pr_program(SAVED_PROGRAMS[name]),
+                                                       encoding="utf-8")
     editor = ExperimentEditor(initial_path=original, person=PERSON)
     try:
         assert editor.write(original / "flic_config.yaml", confirm=False)
@@ -607,3 +617,558 @@ def test_a_sex_that_is_not_female_male_or_mixed_is_refused(app, tmp_path, stated
     answer = _set(folder, {"about": {"sex": stated}})
     assert not answer["ok"]
     assert [p["where"] for p in answer["problems"]] == ["about.sex"]
+
+
+# ---------------------------------------------------------------------------
+# DFM numbers: 99 is the Environmental Monitor, and a number the Editor
+# cannot hold is said, never changed quietly
+# ---------------------------------------------------------------------------
+
+def test_dfm_99_is_refused_as_the_environmental_monitor(app, tmp_path, said):
+    from pyflic.base.utils import ENVIRONMENTAL_MONITOR_MESSAGE
+
+    folder = _recording(tmp_path / "rec", ids=(1, 2, 99))
+    before = sorted(p.name for p in folder.iterdir())
+    answer = _set(folder, {"dfms": [{"id": 99, "chambers": {1: "Ctrl", 2: "Exp"}}]},
+                  commit=True)
+    assert not answer["ok"] and answer["wrote"] == []
+    assert [(p["where"], p["level"]) for p in answer["problems"]] == [("dfms[0]", "error")]
+    assert answer["problems"][0]["message"].startswith(ENVIRONMENTAL_MONITOR_MESSAGE)
+    assert sorted(p.name for p in folder.iterdir()) == before
+
+
+def test_a_config_describing_dfm_99_is_refused_as_the_editor_warns(app, tmp_path, said):
+    from pyflic.base.utils import ENVIRONMENTAL_MONITOR_MESSAGE
+
+    config = {"dfms": [{"id": 1, "chambers": {1: "a"}}, {"id": 99, "chambers": {1: "a"}}]}
+    folder = _recording(tmp_path / "rec", ids=(1, 99), config=config)
+    editor = ExperimentEditor(initial_path=folder, person=PERSON)
+    try:
+        expected = editor.problems()
+    finally:
+        editor.close()
+    assert len(expected) == 1 and expected[0].startswith(ENVIRONMENTAL_MONITOR_MESSAGE)
+    ## Not "the data holds no DFM 99": its files are there, and the loader refuses it.
+    shown = describe.show(folder, PERSON)
+    assert [(p["where"], p["level"], p["message"]) for p in shown["problems"]] == [
+        ("dfms[1].id", "error", expected[0])]
+    assert shown["problems"][0]["fix"]
+    answer = _set(folder, {}, commit=True)
+    assert not answer["ok"] and _messages(answer) == expected
+
+
+@pytest.mark.parametrize("given, kept", [(0, 1), (150, 99)])
+def test_a_dfm_the_editor_cannot_number_is_refused_not_renumbered(
+        app, tmp_path, said, given, kept):
+    config = {"dfms": [{"id": given, "chambers": {1: "a"}}, {"id": 2, "chambers": {1: "a"}}]}
+    folder = _recording(tmp_path / "rec", ids=(given, 2), config=config)
+    path = folder / "flic_config.yaml"
+    before = path.read_bytes()
+    editor = ExperimentEditor(initial_path=folder, person=PERSON)
+    try:
+        expected = editor.problems()
+    finally:
+        editor.close()
+    said_of_it = [p for p in expected if p.startswith(f"DFM {given} ")]
+    assert said_of_it and f"DFM {kept}" in said_of_it[0]
+    answer = _set(folder, {"about": {"title": "T"}}, commit=True)
+    assert not answer["ok"] and answer["wrote"] == []
+    assert _messages(answer) == expected
+    assert ("dfms[0].id", "error") in [(p["where"], p["level"]) for p in answer["problems"]]
+    assert path.read_bytes() == before
+
+
+@pytest.mark.parametrize("dfm_id", [0, 100, -1])
+def test_a_description_naming_a_dfm_outside_1_to_98_is_refused(app, tmp_path, dfm_id):
+    folder = _recording(tmp_path / "rec", ids=(1,))
+    answer = _set(folder, {"dfms": [{"id": dfm_id, "chambers": {1: "a"}}]})
+    assert not answer["ok"]
+    assert _messages(answer, "error") == [f"A DFM's id is a number from 1 to 98, not {dfm_id}."]
+
+
+def test_add_dfm_never_adds_dfm_99(app, tmp_path, said):
+    folder = _recording(tmp_path / "rec", ids=(98,), config={"dfms": [{"id": 98}]})
+    editor = ExperimentEditor(initial_path=folder, person=PERSON)
+    try:
+        assert editor._next_dfm() == 1
+    finally:
+        editor.close()
+
+
+# ---------------------------------------------------------------------------
+# Progressive Ratio: chamber groups left to a Program.txt that gives none
+# ---------------------------------------------------------------------------
+
+PR_TYPE = {"experiment_type": "ProgressiveRatio", "well_names": {"A": "s", "B": "w"}}
+
+
+def test_a_pr_dfm_added_with_no_groups_and_no_program_is_refused(app, tmp_path, said):
+    """The loader refuses a Progressive Ratio DFM with neither paired_chambers
+    nor chamber_groups when Program.txt gives it no groups."""
+    folder = _recording(tmp_path / "rec", ids=(1,), config={"dfms": []})
+    path = folder / "flic_config.yaml"
+    before = path.read_bytes()
+    answer = _set(folder, {"global": PR_TYPE, "dfms": [{"id": 1, "chambers": SIX}]},
+                  commit=True)
+    assert not answer["ok"] and answer["wrote"] == []
+    errors = [p for p in answer["problems"] if p["level"] == "error"]
+    assert [p["where"] for p in errors] == ["dfms[0].paired_chambers"]
+    assert "Program.txt" in errors[0]["message"] and errors[0]["fix"]
+    assert path.read_bytes() == before
+    ## Stating the groups is enough.
+    answer = _set(folder, {"global": PR_TYPE,
+                           "dfms": [{"id": 1, "paired_chambers": [1, 3, 5], "chambers": SIX}]},
+                  commit=True)
+    assert answer["ok"], answer["problems"]
+    from pyflic.base.yaml_lint import lint_flic_config
+
+    assert [i for i in lint_flic_config(path) if i.level == "error"] == []
+
+
+def test_a_pr_dfm_whose_program_gives_its_groups_is_written(app, tmp_path, said):
+    from opto_fixtures import pr_program
+
+    folder = _recording(tmp_path / "rec", ids=(1,), config={"dfms": []})
+    (folder / "data" / "Program.txt").write_text(pr_program({1: (1, 4, 5)}), encoding="utf-8")
+    answer = _set(folder, {"global": PR_TYPE, "dfms": [{"id": 1, "chambers": SIX}]},
+                  commit=True)
+    assert answer["ok"], answer["problems"]
+    saved = yaml.safe_load((folder / "flic_config.yaml").read_text(encoding="utf-8"))
+    assert "paired_chambers" not in saved["dfms"][0]
+
+
+def test_the_editor_warns_of_pr_groups_left_to_a_program_that_gives_none(app, tmp_path, said):
+    config = {"global": PR_TYPE, "dfms": [{"id": 1, "paired_chambers": [1, 3, 5]},
+                                          {"id": 2, "chambers": {1: "Ctrl"}}]}
+    folder = _recording(tmp_path / "rec", ids=(1, 2), config=config)
+    editor = ExperimentEditor(initial_path=folder, person=PERSON)
+    try:
+        expected = editor.problems()
+    finally:
+        editor.close()
+    assert len(expected) == 1 and expected[0].startswith("DFM 2:")
+    shown = describe.show(folder, PERSON)
+    assert [(p["where"], p["level"], p["message"]) for p in shown["problems"]] == [
+        ("dfms[1].paired_chambers", "error", expected[0])]
+
+
+# ---------------------------------------------------------------------------
+# What pyFLIC fills in is listed in defaults, never passed off as stated
+# ---------------------------------------------------------------------------
+
+SEXED = {"global": {"experimental_design_factors": {"Treatment": ["Ctrl", "Exp"],
+                                                    "Sex": ["Male", "Female"]}},
+         "dfms": [{"id": 1, "chambers": {1: "Ctrl, Male", 2: "Exp, Female"}}]}
+
+
+def test_mixed_for_a_sex_factor_is_listed_in_defaults(app, tmp_path, said):
+    folder = _recording(tmp_path / "rec", ids=(1,), config=SEXED)
+    answer = _set(folder, {"about": {"title": "X"}})
+    assert answer["ok"], answer["problems"]
+    assert "about.sex" in answer["result"]["changed"]
+    assert {"where": "about.sex", "value": ["mixed"],
+            "from": "pyFLIC's, since the design has a Sex factor and the recording names no "
+                    "sex: a recording that holds more than one sex is mixed"} \
+        in answer["result"]["defaults"]
+    assert "about.sex" in [d["where"] for d in describe.show(folder, PERSON)["defaults"]]
+    ## Stated, or in the file, it is not pyFLIC's.
+    stated = _set(folder, {"about": {"title": "X", "sex": "mixed"}})
+    assert "about.sex" not in [d["where"] for d in stated["result"]["defaults"]]
+    _write(folder / "flic_config.yaml", {**SEXED, "about": {"sex": ["mixed"]}})
+    filed = _set(folder, {"about": {"title": "X"}})
+    assert "about.sex" not in [d["where"] for d in filed["result"]["defaults"]]
+
+
+def test_the_editors_paired_chambers_for_a_new_pr_dfm_are_listed_in_defaults(
+        app, tmp_path, said):
+    folder = _recording(tmp_path / "rec", ids=(1, 2))
+    answer = _set(folder, {"global": PR_TYPE,
+                           "dfms": [{"id": 1, "paired_chambers": [2, 3, 6], "chambers": SIX}]})
+    assert answer["ok"], answer["problems"]
+    written = {d["id"]: d for d in answer["result"]["description"]["dfms"]}
+    assert written[2]["paired_chambers"] == [1, 3, 5]
+    defaults = [d for d in answer["result"]["defaults"] if d["where"].startswith("dfms")]
+    assert defaults == [{
+        "where": "dfms[1].paired_chambers", "value": [1, 3, 5],
+        "from": "the Experiment Editor's default for a DFM the recording did not describe, "
+                "since neither the recording nor the description says which chamber of "
+                "each group is paired"}]
+    ## Once the file says so, it is the file's.
+    _set(folder, {"global": PR_TYPE,
+                  "dfms": [{"id": 1, "paired_chambers": [2, 3, 6], "chambers": SIX}]},
+         commit=True)
+    again = _set(folder, {"about": {"title": "X"}})
+    assert not [d for d in again["result"]["defaults"] if d["where"].startswith("dfms")]
+
+
+
+# ---------------------------------------------------------------------------
+# A factor's levels written as text are the levels the factor table shows
+# ---------------------------------------------------------------------------
+
+def test_levels_stated_as_text_are_not_said_to_be_written_otherwise(app, tmp_path, said):
+    folder = _recording(tmp_path / "rec", ids=(1,))
+    answer = _set(folder, {"global": {"experimental_design_factors": {"G": "Ctrl, Exp"}}})
+    assert answer["ok"] and answer["problems"] == [], answer["problems"]
+    assert answer["result"]["description"]["global"]["experimental_design_factors"] == {
+        "G": ["Ctrl", "Exp"]}
+
+
+def test_a_member_stating_its_projects_levels_as_text_is_not_refused(app, tmp_path, said):
+    root = tmp_path / "Proj"
+    design = {"experiment_type": "Hedonic", "well_names": {"A": "S5", "B": "S5Y5"},
+              "experimental_design_factors": {"Genotype": ["Ctrl", "Exp"]}}
+    _write(root / "project.yaml", {"name": "Proj", "design": {"global": design}})
+    folder = _recording(root / "rep1")
+    answer = _set(folder, {"global": {"experimental_design_factors": {
+        "Genotype": "Ctrl, Exp"}}})
+    assert answer["ok"], answer["problems"]
+
+
+# ---------------------------------------------------------------------------
+# What describe show gives, describe set takes back as it is
+# ---------------------------------------------------------------------------
+
+def _corpus():
+    from test_description_editor import CONFIGS
+
+    return CONFIGS
+
+
+@pytest.mark.parametrize("name", list(_corpus()))
+def test_shows_description_is_taken_back_as_an_empty_one_is(app, tmp_path, said, name):
+    """Fed back to describe set, the description show gives changes nothing
+    and is refused for nothing: the answer is the one an empty description
+    gets.  (Before 2026-12-05 a single-well DFM's side, a sex such as
+    [female, virgin] and a factor's kind such as strain were refused.)"""
+    folder = tmp_path / "rec"
+    _write(folder / "flic_config.yaml", _corpus()[name])
+    shown = json.loads(json.dumps(describe.show(folder, PERSON)["description"]))
+    plain = _set(folder, {})
+    again = _set(folder, shown, json_text=True)
+    if not plain["ok"]:
+        assert not again["ok"]
+        return
+    assert again["ok"], again["problems"]
+    ## Show's description states every chamber as it is written; {} states
+    ## none, and is told of each one the write changes.
+    assert _messages(again) == [m for m in _messages(plain)
+                                if "does not state this chamber" not in m]
+    assert again["result"]["diff"] == plain["result"]["diff"]
+
+
+@pytest.mark.parametrize("description, where", [
+    ({"dfms": [{"id": 1, "params": {"pi_direction": "left"}}]}, "dfms[0].params.pi_direction"),
+    ({"about": {"sex": ["female", "virgin"]}}, "about.sex"),
+    ({"about": {"factors": {"G": {"kind": "breed"}}}}, "about.factors.G.kind"),
+])
+def test_a_value_the_editor_cannot_take_is_still_refused_when_it_changes(
+        app, tmp_path, description, where):
+    config = {"about": {"sex": ["female", "unmated"], "factors": {"G": {"kind": "strain"}}},
+              "global": {"chamber_layout": "single_well",
+                         "experimental_design_factors": {"G": ["a"]}},
+              "dfms": [{"id": 1, "params": {"pi_direction": "right"}, "chambers": {1: "a"}}]}
+    folder = _recording(tmp_path / "rec", ids=(1,), config=config)
+    answer = _set(folder, description)
+    assert not answer["ok"]
+    assert [p["where"] for p in answer["problems"] if p["level"] == "error"] == [where]
+
+
+def test_a_dfm_kept_by_start_from_loses_its_side_on_one_well(app, tmp_path, said):
+    """Started from a single-well recording with the same factors, a DFM the
+    other does not map keeps its chambers, and has no side: single-well
+    chambers have none.  describe show's description of the result is taken
+    back by describe set."""
+    from test_description_editor import _same
+
+    mine = {"global": {"experimental_design_factors": {"G": ["Ctrl", "Exp"], "S": ["M", "F"]},
+                       "well_names": {"A": "x", "B": "y"}},
+            "dfms": [{"id": 1, "params": {"pi_direction": "right"},
+                      "chambers": {1: "Ctrl, M", 2: "Exp, F"}},
+                     {"id": 2, "chambers": {1: "Exp, M", 2: "Ctrl, F", 3: "Exp, F"}}]}
+    theirs = {"global": {"chamber_layout": "single_well",
+                         "experimental_design_factors": {"S": ["M", "F"], "G": ["Ctrl", "Exp"]}},
+              "dfms": [{"id": 1, "chambers": {1: "M, Exp", 9: "F, Ctrl"}}]}
+    other = _write(tmp_path / "there" / "flic_config.yaml", theirs)
+    folder = _recording(tmp_path / "here", ids=(1, 2), config=mine)
+    editor = ExperimentEditor(initial_path=folder, person=PERSON)
+    try:
+        assert editor.start_from(other)
+        form = describe.Form(person=PERSON).open(folder)
+        form.start_from(other)
+        _same(editor, form)
+        for config in (editor.collect(), form.collect()):
+            [dfm2] = [d for d in config["dfms"] if d["id"] == 2]
+            assert "params" not in dfm2
+            assert dfm2["chambers"] == {1: "M, Exp", 2: "F, Ctrl", 3: "F, Exp"}
+    finally:
+        editor.close()
+    answer = _set(folder, {}, start_from=other, commit=True)
+    assert answer["ok"], answer["problems"]
+    shown = json.loads(json.dumps(describe.show(folder, PERSON)["description"]))
+    again = _set(folder, shown, json_text=True)
+    assert again["ok"] and again["result"]["diff"] == "", again["problems"]
+
+
+# ---------------------------------------------------------------------------
+# What the description stated is checked where it is written
+# ---------------------------------------------------------------------------
+
+def test_a_dfm_added_below_one_typed_before_it_is_checked_in_its_own_place(
+        app, tmp_path, said):
+    config = {"dfms": [{"id": 1, "chambers": {1: "Ctrl"}}, {"id": 5, "chambers": {1: "Ctrl"}}]}
+    folder = _recording(tmp_path / "rec", ids=(1, 3, 5), config=config)
+    answer = _set(folder, {"dfms": [{"id": 5, "chambers": {1: "Exp", 2: "Exp", 3: "Ctrl"}},
+                                    {"id": 3, "chambers": {1: "Ctrl"}}]})
+    assert answer["ok"] and answer["problems"] == [], answer["problems"]
+    written = answer["result"]["description"]["dfms"]
+    assert [d["id"] for d in written] == [1, 3, 5]
+    assert written[2]["chambers"] == {1: "Exp", 2: "Exp", 3: "Ctrl"}
+    ## A problem with DFM 5 names the place DFM 5 is written in.
+    answer = _set(folder, {"dfms": [{"id": 5, "chambers": {9: "Exp"}},
+                                    {"id": 3, "chambers": {1: "Ctrl"}}]})
+    assert [p["where"] for p in answer["problems"]] == ["dfms[2].chambers.9"]
+
+
+@pytest.mark.parametrize("factor, levels, meaning", [
+    ("Dose", ["0", "0.5"], "0.5"),
+    ("Dose.mM", ["0", "1"], "1"),
+])
+def test_a_level_or_factor_with_a_dot_is_checked_where_it_is_written(
+        app, tmp_path, factor, levels, meaning):
+    folder = _recording(tmp_path / "rec", ids=(1,))
+    answer = _set(folder, {
+        "about": {"factors": {factor: {"kind": "treatment",
+                                       "levels": {meaning: "half a millimolar"}}}},
+        "global": {"experimental_design_factors": {factor: levels}}})
+    assert answer["ok"] and answer["problems"] == [], answer["problems"]
+    about = answer["result"]["description"]["about"]["factors"][factor]
+    assert about == {"kind": "treatment", "levels": {meaning: "half a millimolar"}}
+
+
+# ---------------------------------------------------------------------------
+# A chamber the description does not state, but the write changes, is said
+# ---------------------------------------------------------------------------
+
+SMALL = {"global": {"well_names": {"A": "S5", "B": "S5Y5"},
+                    "experimental_design_factors": {"TreatmentNew": ["Ctrl", "Exp"],
+                                                    "Sex": ["Male", "Female"]}},
+         "dfms": [{"id": i, "params": {"pi_direction": "left"},
+                   "chambers": {1: "Ctrl, Male", 2: "Ctrl, Male", 3: "Exp, Male"}}
+                  for i in (1, 2)]}
+
+
+def _unsaid(answer: dict) -> list[str]:
+    return [p["where"] for p in answer["problems"]
+            if p["level"] == "warning" and "does not state" in p["message"]]
+
+
+def test_chambers_a_factor_change_rewrites_are_said(app, tmp_path, said):
+    """The description drops the Sex factor and states no chamber: every
+    chamber loses its Sex level, and each is said."""
+    folder = _recording(tmp_path / "rec", ids=(1, 2), config=SMALL)
+    answer = _set(folder, {"global": {"experimental_design_factors": {
+        "TreatmentNew": ["Ctrl", "Exp"]}}}, commit=True)
+    assert answer["ok"], answer["problems"]
+    assert _unsaid(answer) == [f"dfms[{d}].chambers.{c}" for d in (0, 1) for c in (1, 2, 3)]
+    (first,) = [p for p in answer["problems"] if p["where"] == "dfms[0].chambers.1"]
+    assert first["message"] == (
+        "DFM 1 chamber 1: 'Ctrl, Male' is written 'Ctrl', though the description does not "
+        "state this chamber: the design's factors changed.")
+    assert first["fix"] == "State DFM 1's chambers in the description, as they should be written."
+    saved = yaml.safe_load((folder / "flic_config.yaml").read_text(encoding="utf-8"))
+    assert saved["dfms"][0]["chambers"] == {1: "Ctrl", 2: "Ctrl", 3: "Exp"}
+
+
+def test_chambers_the_table_cleans_are_said(app, tmp_path, said):
+    config = {"dfms": [{"id": 1, "chambers": {1: "0.5 mM", 2: "Ctrl-1", 3: "Exp (high)",
+                                              4: "Ctrl"}}]}
+    folder = _recording(tmp_path / "rec", ids=(1,), config=config)
+    answer = _set(folder, {"about": {"title": "T"}})
+    assert answer["ok"]
+    assert _unsaid(answer) == ["dfms[0].chambers.1", "dfms[0].chambers.2", "dfms[0].chambers.3"]
+    (first,) = [p for p in answer["problems"] if p["where"] == "dfms[0].chambers.1"]
+    assert first["message"] == (
+        "DFM 1 chamber 1: '0.5 mM' is written '05_mM', though the description does not "
+        "state this chamber: the chamber table writes a treatment that is not a declared "
+        "level in letters, digits and _ only.")
+
+
+def test_dropping_a_factor_keeps_each_chamber_its_other_levels_by_name(app, tmp_path, said):
+    config = {"global": {"experimental_design_factors": {"G": ["a", "b"], "D": ["x", "y"]}},
+              "dfms": [{"id": 1, "chambers": {1: "a, x", 2: "b, y"}}]}
+    folder = _recording(tmp_path / "rec", ids=(1,), config=config)
+    answer = _set(folder, {"global": {"experimental_design_factors": {"D": ["x", "y"]}}})
+    assert answer["ok"], answer["problems"]
+    assert answer["result"]["description"]["dfms"][0]["chambers"] == {1: "x", 2: "y"}
+    assert _unsaid(answer) == ["dfms[0].chambers.1", "dfms[0].chambers.2"]
+    ## The same factors in another order: each level under its factor, and
+    ## nothing said, since no chamber's levels change.
+    answer = _set(folder, {"global": {"experimental_design_factors": {
+        "D": ["x", "y"], "G": ["a", "b"]}}})
+    assert answer["ok"] and answer["problems"] == [], answer["problems"]
+    assert answer["result"]["description"]["dfms"][0]["chambers"] == {1: "x, a", 2: "y, b"}
+
+
+def test_chambers_the_description_or_start_from_states_are_not_said(app, tmp_path, said):
+    folder = _recording(tmp_path / "rec", ids=(1, 2), config=SMALL)
+    answer = _set(folder, {"global": {"experimental_design_factors": {
+        "TreatmentNew": ["Ctrl", "Exp"]}},
+        "dfms": [{"id": 1, "chambers": {1: "Ctrl"}}, {"id": 2, "chambers": {1: "Exp"}}]})
+    assert answer["ok"] and _unsaid(answer) == [], answer["problems"]
+    earlier = _recording(tmp_path / "earlier", ids=(1, 2), config={
+        "global": {"experimental_design_factors": {"TreatmentNew": ["Ctrl", "Exp"]}},
+        "dfms": [{"id": 1, "chambers": {1: "Exp"}}, {"id": 2, "chambers": {2: "Ctrl"}}]})
+    answer = _set(folder, {}, start_from=earlier)
+    assert answer["ok"] and _unsaid(answer) == [], answer["problems"]
+
+
+# ---------------------------------------------------------------------------
+# --if-unchanged binds a commit to its dry run
+# ---------------------------------------------------------------------------
+
+def _commit_with(folder: Path, description, basis: str, **kwargs) -> dict:
+    return _set(folder, description, commit=True, if_unchanged=basis, **kwargs)
+
+
+def _stale(answer: dict) -> bool:
+    return not answer["ok"] and answer["wrote"] == [] and any(
+        "changed since the dry run" in m for m in _messages(answer, "error"))
+
+
+def test_a_lab_type_changed_in_the_library_after_the_dry_run_writes_nothing(
+        app, tmp_path, monkeypatch):
+    from pyflic.base.experiment_types import library
+    from pyflic.base.experiment_types.definition import parse_definition
+
+    monkeypatch.setenv(library.ENV_LIBRARY, str(tmp_path / "library"))
+
+    def save(layout: str) -> None:
+        definition, problems = parse_definition(
+            {"name": "GenoPanel", "chamber_layout": layout, "factors": ["Genotype"]})
+        assert problems == []
+        library.save_to_library(definition)
+
+    save("two_well")
+    folder = _recording(tmp_path / "rec", ids=(1,))
+    description = {"global": {"experiment_type": "GenoPanel",
+                              "well_names": {"A": "Sucrose", "B": "Yeast"},
+                              "experimental_design_factors": {"Genotype": ["a", "b"]}},
+                   "dfms": [{"id": 1, "chambers": {1: "a", 2: "b"}}]}
+    dry = _set(folder, description)
+    assert dry["ok"], dry["problems"]
+    save("single_well")
+    assert _stale(_commit_with(folder, description, dry["basis"]))
+    assert not (folder / "flic_config.yaml").exists()
+    assert not (folder / "experiment_type.yaml").exists()
+
+
+def test_the_start_from_recordings_project_changed_after_the_dry_run_writes_nothing(
+        app, tmp_path):
+    root = tmp_path / "Proj"
+    design = {"experimental_design_factors": {"Genotype": ["Ctrl", "Exp"]},
+              "well_names": {"A": "S5", "B": "S5Y5"}}
+    _write(root / "project.yaml", {"name": "Proj", "design": {"global": design}})
+    earlier = _recording(root / "rep1", ids=(1,),
+                         config={"dfms": [{"id": 1, "chambers": {1: "Ctrl"}}]})
+    folder = _recording(tmp_path / "rec", ids=(1,))
+    dry = _set(folder, {}, start_from=earlier)
+    assert dry["ok"], dry["problems"]
+    _write(root / "project.yaml", {"name": "Proj", "design": {"global": {
+        **design, "experimental_design_factors": {"Genotype": ["Ctrl", "Mut"]}}}})
+    assert _stale(_commit_with(folder, {}, dry["basis"], start_from=earlier))
+    assert not (folder / "flic_config.yaml").exists()
+
+
+def test_another_description_or_person_than_the_dry_runs_writes_nothing(app, tmp_path):
+    folder = _recording(tmp_path / "rec", ids=(1,))
+    dry = _set(folder, {"about": {"title": "Shown"}})
+    assert _stale(_commit_with(folder, {"about": {"title": "Not shown"}}, dry["basis"]))
+    assert _stale(describe.set_description(
+        folder, yaml.safe_dump({"about": {"title": "Shown"}}), person="someone-else",
+        commit=True, if_unchanged=dry["basis"]))
+    assert not (folder / "flic_config.yaml").exists()
+    ## The same description, as JSON this time, is the dry run's.
+    answer = _commit_with(folder, {"about": {"title": "Shown"}}, dry["basis"], json_text=True)
+    assert answer["ok"] and answer["wrote"] == [str(folder / "flic_config.yaml")]
+
+
+def test_the_basis_binds_what_is_stated_even_where_it_would_write_the_same(app, tmp_path):
+    folder = _recording(tmp_path / "rec", ids=(1,), config={
+        "about": {"title": "Kept", "experimenter": "ann"}, "dfms": [{"id": 1}]})
+    dry = _set(folder, {})
+    assert dry["ok"], dry["problems"]
+    files, stated = dry["basis"].split("+")
+    assert files.startswith("v1:") and len(stated) == 32
+    before = (folder / "flic_config.yaml").read_bytes()
+    ## Each writes what the dry run would, but is not what it was given.
+    again = _set(folder, {"about": {"title": "Kept"}})
+    assert again["result"]["diff"] == dry["result"]["diff"]
+    assert again["basis"] != dry["basis"]
+    assert _stale(_commit_with(folder, {"about": {"title": "Kept"}}, dry["basis"]))
+    assert _stale(describe.set_description(folder, "", person="someone-else", commit=True,
+                                           if_unchanged=dry["basis"]))
+    assert (folder / "flic_config.yaml").read_bytes() == before
+    answer = describe.set_description(folder, "", person=PERSON, commit=True,
+                                      if_unchanged=dry["basis"])
+    assert answer["ok"], answer["problems"]
+
+
+# ---------------------------------------------------------------------------
+# A config that is a link is written through, as the Editor writes it
+# ---------------------------------------------------------------------------
+
+symlinks = pytest.mark.skipif(os.name == "nt", reason="a link needs privileges on Windows")
+
+
+@symlinks
+def test_a_linked_config_in_the_recording_is_written_through_its_link(app, tmp_path, said):
+    folder = _recording(tmp_path / "rec", ids=(1,))
+    kept = _write(folder / "configs" / "v1.yaml", {"dfms": [{"id": 1}]})
+    link = folder / "flic_config.yaml"
+    link.symlink_to(os.path.relpath(kept, folder))
+    dry = _set(folder, {"about": {"title": "T"}})
+    assert dry["ok"], dry["problems"]
+    assert dry["would_write"] == [str(kept.resolve())]          # where it really is
+    answer = _set(folder, {"about": {"title": "T"}}, commit=True,
+                  if_unchanged=dry["basis"])
+    assert answer["ok"], answer["problems"]
+    assert answer["wrote"] == [str(kept.resolve())]
+    assert link.is_symlink() and link.resolve() == kept.resolve()
+    assert yaml.safe_load(kept.read_text(encoding="utf-8"))["about"]["title"] == "T"
+    assert sorted(p.name for p in kept.parent.iterdir()) == ["v1.yaml"]
+    assert sorted(p.name for p in folder.iterdir()) == ["configs", "data", "flic_config.yaml"]
+    ## The Editor writes through it too.
+    _editor_keeps_it(link)
+    assert link.is_symlink()
+
+
+@symlinks
+def test_a_config_linked_from_outside_the_recording_is_refused(tmp_path):
+    shared = _write(tmp_path / "shared" / "flic_config.yaml", {"dfms": [{"id": 1}]})
+    before = shared.read_bytes()
+    folder = _recording(tmp_path / "rec", ids=(1,))
+    link = folder / "flic_config.yaml"
+    link.symlink_to(os.path.relpath(shared, folder))
+    for commit in (False, True):
+        answer = _set(folder, {"about": {"title": "T"}}, commit=commit)
+        assert not answer["ok"] and answer["wrote"] == []
+        (error,) = [p for p in answer["problems"] if p["level"] == "error"]
+        assert error["where"] == "flic_config.yaml"
+        assert "shortcut (symlink)" in error["message"]
+        assert str(shared.resolve()) in error["message"] and error["fix"]
+    assert link.is_symlink() and shared.read_bytes() == before
+
+
+@symlinks
+def test_write_atomically_writes_through_a_link_and_keeps_its_mode(tmp_path):
+    target = tmp_path / "shared" / "a.yaml"
+    target.parent.mkdir()
+    target.write_text("old\n", encoding="utf-8")
+    os.chmod(target, 0o640)
+    link = tmp_path / "a.yaml"
+    link.symlink_to(target)
+    describe.write_atomically(link, "new\n")
+    assert link.is_symlink() and target.read_text(encoding="utf-8") == "new\n"
+    assert os.stat(target).st_mode & 0o777 == 0o640
+    assert sorted(p.name for p in target.parent.iterdir()) == ["a.yaml"]

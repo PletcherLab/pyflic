@@ -50,20 +50,25 @@ from .description import (
     _LAYOUT_LABELS,
     CONFIG_NAME,
     DEFAULT_ORGANISM,
+    ENVIRONMENTAL_MONITOR_PROBLEM,
     MIXED_SEX,
     PR_GROUPS_PAIRED,
     PR_GROUPS_PROGRAM,
     PR_GROUPS_SINGLE,
     SEX_OPTIONS,
+    ChamberMap,
     DescriptionError,
     Form,
+    _declared,
     _folder_config,
     _form_params,
+    _chamber_text,
     _normalise_layout,
     config_text,
     dfm_nodes,
     read_sex,
 )
+from .utils import ENVIRONMENTAL_MONITOR_ID
 
 #: The keys of a description, at its top.
 DESCRIPTION_KEYS = (about_mod.ABOUT_KEY, "global", "dfms")
@@ -92,6 +97,12 @@ def _problem(level: str, where: str | None, message: str, fix: str | None = None
 
 def _abs(path) -> str:
     return str(Path(os.path.abspath(str(path))))
+
+
+def _real(path) -> str:
+    """*path* made absolute and followed through every shortcut (symlink):
+    where a file written there lands."""
+    return os.path.realpath(_abs(path))
 
 
 def _flat(value: Any, prefix: str = "") -> dict[str, Any]:
@@ -265,23 +276,29 @@ def _fix_for(where: str | None, message: str) -> str | None:
 
 def findings(form: Form) -> list[dict]:
     """The Editor's problems, as the Standard's problems."""
-    fixes = {message: fix for _index, message, fix in form.without_data()}
+    fixes = {message: fix for _index, message, fix
+             in [*form.id_problems(), *form.group_problems(), *form.without_data()]}
     return [_problem(level, where, message, fixes.get(message) or _fix_for(where, message))
             for level, where, message in form.findings()]
 
 
 def defaults_of(form: Form, config: dict, stated: Mapping[str, Any] | None = None,
-                files: list[Mapping[str, Any]] | None = None) -> list[dict]:
-    """The About values the Experiment Editor fills in, which no one stated:
-    the organism's default, and the person's handle as the experimenter.
+                files: list[Mapping[str, Any]] | None = None,
+                grouped: set[int] | frozenset[int] = frozenset()) -> list[dict]:
+    """The values the Experiment Editor fills in, which no one stated: the
+    organism's default, the person's handle as the experimenter, ``mixed``
+    for a design with a Sex factor, and the paired chambers a Progressive
+    Ratio DFM's new tab starts with.
 
-    *files* are the ``about:`` sections of the files the description was read
-    from: the recording's own config as read and, with ``--start-from``, the
-    other recording's.  Without them, the form's own file.  A value one of
-    them states came from a file, not from pyFLIC."""
+    *files* are the configs the description was read from: the recording's
+    own as read and, with ``--start-from``, the other recording's.  Without
+    them, the form's own file.  A value one of them states came from a file,
+    not from pyFLIC.  *stated* is the description's ``about:``; *grouped* the
+    DFMs whose Chamber Groups it states."""
     if files is None:
-        files = [about_mod.read_about(form.raw)
-                 if isinstance(form.raw.get("about"), dict) else {}]
+        files = [form.raw]
+    abouts = [about_mod.read_about(raw) if isinstance(raw.get(about_mod.ABOUT_KEY), dict)
+              else {} for raw in files]
     stated = stated or {}
     written = config.get(about_mod.ABOUT_KEY)
     written = written if isinstance(written, dict) else {}
@@ -291,9 +308,29 @@ def defaults_of(form: Form, config: dict, stated: Mapping[str, Any] | None = Non
              "pyFLIC's default, since the recording names no organism"),
             ("experimenter", form.person,
              "the person pyFLIC was run for, since the recording names no experimenter")):
-        in_a_file = any(about_mod._text(about.get(key)) for about in files)
+        in_a_file = any(about_mod._text(about.get(key)) for about in abouts)
         if value and written.get(key) == value and not in_a_file and key not in stated:
             out.append({"where": f"about.{key}", "value": value, "from": source})
+    sex = about_mod.SEX_KEY
+    if read_sex(about_mod.sex_values(written.get(sex)))[0] == MIXED_SEX \
+            and form.has_sex_factor() and sex not in stated \
+            and not any(about_mod.sex_values(about.get(sex)) for about in abouts):
+        out.append({"where": f"about.{sex}", "value": copy.deepcopy(written[sex]),
+                    "from": "pyFLIC's, since the design has a Sex factor and the recording "
+                            "names no sex: a recording that holds more than one sex is "
+                            "mixed"})
+    ## A DFM's paired chambers are the tab's default unless a file or the
+    ## description says which chamber of each group is paired.
+    said = {node["id"] for raw in files for node in dfm_nodes(raw)
+            if "paired_chambers" in node or "chamber_groups" in node}
+    for index, node in enumerate(config.get("dfms") or []):
+        if node.get("paired_chambers") is not None and node["id"] not in said \
+                and node["id"] not in grouped:
+            out.append({"where": f"dfms[{index}].paired_chambers",
+                        "value": list(node["paired_chambers"]),
+                        "from": "the Experiment Editor's default for a DFM the recording "
+                                "did not describe, since neither the recording nor the "
+                                "description says which chamber of each group is paired"})
     return out
 
 
@@ -437,10 +474,17 @@ class _Typing:
     def __init__(self, form: Form) -> None:
         self.form = form
         self.problems: list[dict] = []
-        #: (where, what was stated, kind of value) to check against what is written.
-        self.stated: list[tuple[str, Any, str]] = []
+        #: (where, what was stated, kind of value) to check against what is
+        #: written.  *where* is a tuple of keys, a DFM by its tab, so that a key
+        #: holding a dot, or a DFM added in front of one, is found where it is
+        #: written (:func:`_where`).
+        self.stated: list[tuple[tuple, Any, str]] = []
         #: DFM ids whose chambers the description states.
         self.mapped: set[int] = set()
+        #: DFM ids whose Chamber Groups the description states.
+        self.grouped: set[int] = set()
+        #: Whether the description changed the design's factors.
+        self.refactored = False
         self.losing: list[str] = []
         self.added: list[int] = []
         self.file_about = about_mod.read_about(form.raw) \
@@ -500,7 +544,7 @@ class _Typing:
                     self.error(where, f"about.{key} should be text")
                     continue
                 setattr(form, fields[key], about_mod._text(value))
-                self.stated.append((where, value, "text"))
+                self.stated.append((("about", key), value, "text"))
             elif key == about_mod.SEX_KEY:
                 self.sex(value)
             elif key == about_mod.PROTOCOL_KEY:
@@ -517,13 +561,16 @@ class _Typing:
             return
         words = about_mod.sex_values(value)
         unknown = [w for w in words if w.lower() not in SEX_OPTIONS]
+        if unknown and words == about_mod.sex_values(
+                self.form.about_section().get(about_mod.SEX_KEY)):
+            return                              # as the form holds it: nothing to type
         if unknown:
             self.error(where, f"about.sex is {', '.join(map(repr, unknown))}: a recording's "
                               f"sex is one word, {', '.join(SEX_OPTIONS)}.",
                        f"Use {MIXED_SEX} for a recording that holds more than one sex.")
             return
         self.form.sex = read_sex(words)[0]
-        self.stated.append((where, value, "sex"))
+        self.stated.append((("about", about_mod.SEX_KEY), value, "sex"))
 
     def protocol(self, value: Any) -> None:
         where = "about.protocol"
@@ -542,7 +589,7 @@ class _Typing:
                     self.error(f"{where}.{key}", f"about.protocol.{key} should be text")
                     continue
                 self.form.protocol[key] = about_mod._text(item)
-                self.stated.append((f"{where}.{key}", item, "text"))
+                self.stated.append((("about", about_mod.PROTOCOL_KEY, key), item, "text"))
             elif item != file_protocol.get(key):
                 self.not_ours(f"{where}.{key}", "a field the Experiment Editor has none for")
 
@@ -587,6 +634,9 @@ class _Typing:
     def kind(self, name: str, value: Any) -> None:
         where = f"about.factors.{name}.kind"
         kind = about_mod._text(value).lower()
+        held = next((row[1] for row in self.form._factor_rows if row[0].strip() == name), "")
+        if kind and kind not in about_mod.FACTOR_KINDS and kind == str(held or "").lower():
+            return                              # as the form holds it: nothing to type
         if kind and kind not in about_mod.FACTOR_KINDS:
             self.error(where, f"about.factors.{name}.kind is {kind!r}; expected one of "
                               f"{', '.join(about_mod.FACTOR_KINDS)}")
@@ -594,7 +644,7 @@ class _Typing:
         for row in self.form._factor_rows:
             if row[0].strip() == name:
                 row[1] = kind
-        self.stated.append((where, kind, "text"))
+        self.stated.append((("about", about_mod.FACTORS_KEY, name, "kind"), kind, "text"))
 
     def meanings(self, name: str, declared: list[str], value: Any, file_levels: Any) -> None:
         where = f"about.factors.{name}.levels"
@@ -638,7 +688,8 @@ class _Typing:
                 self.error(here, f"{here} should be text: what the level means")
                 continue
             rows[(name, level)][2] = about_mod._text(meaning)
-            self.stated.append((here, meaning, "text"))
+            self.stated.append((("about", about_mod.FACTORS_KEY, name, "levels", level),
+                                meaning, "text"))
 
     # ---- the design ------------------------------------------------------------
 
@@ -679,7 +730,7 @@ class _Typing:
                 self.error("global.control_level", "global.control_level is one level")
             else:
                 form.control = about_mod._text(item)
-                self.stated.append(("global.control_level", item, "text"))
+                self.stated.append((("global", "control_level"), item, "text"))
 
     def experiment_type(self, value: Any) -> None:
         from . import experiment_types
@@ -700,7 +751,7 @@ class _Typing:
             return
         form.type_name = item.name
         self.losing += form._on_type_changed()
-        self.stated.append((where, item.name, "type"))
+        self.stated.append((("global", "experiment_type"), item.name, "type"))
 
     def layout(self, value: Any) -> None:
         form = self.form
@@ -718,7 +769,7 @@ class _Typing:
                            "Leave chamber_layout out, or choose another Experiment Type.")
             return
         self.losing += form._set_layout(layout)
-        self.stated.append((where, layout, "layout"))
+        self.stated.append((("global", "chamber_layout"), layout, "layout"))
 
     def wells(self, value: Any) -> None:
         form = self.form
@@ -736,7 +787,7 @@ class _Typing:
                 self.error(f"{where}.{well}", f"{where}.{well} should be text")
                 continue
             setattr(form, "well_a" if str(well) == "A" else "well_b", about_mod._text(item))
-            self.stated.append((f"{where}.{well}", item, "text"))
+            self.stated.append((("global", "well_names", str(well)), item, "text"))
 
     def design_factors(self, value: Any) -> None:
         form = self.form
@@ -747,6 +798,9 @@ class _Typing:
             self.error(where, "experimental_design_factors maps each factor to its levels")
             return
         kinds = {row[0].strip(): row[1] for row in form._factor_rows}
+        before = list(form.factors())
+        declared = form.factors()
+        cells = {tab: [list(row) for row in tab._cells] for tab in form.dfms}
         rows = []
         for name, levels in value.items():
             if isinstance(levels, Mapping):
@@ -759,7 +813,14 @@ class _Typing:
             rows.append([str(name), kind, ", ".join(values)])
         form._factor_rows = rows
         form._on_factors_changed()
-        self.stated.append((where, value, "factors"))
+        self.refactored = form.factors() != declared
+        after = list(form.factors())
+        if after != before:
+            ## The description states the factors whole, so each chamber keeps
+            ## its levels by factor name, not by column (_by_name).
+            for tab, old in cells.items():
+                tab._cells = [_by_name(row, before, after) for row in old]
+        self.stated.append((("global", "experimental_design_factors"), value, "factors"))
 
     # ---- dfms: -----------------------------------------------------------------
 
@@ -774,6 +835,7 @@ class _Typing:
             self.error("dfms", "dfms: lists the DFMs, each with its id")
             return
         seen: set[int] = set()
+        listed: list[tuple[int, Mapping[str, Any]]] = []
         for where, node in entries:
             if not isinstance(node, Mapping) or "" in node:
                 self.error(where, "Each DFM is a mapping with its id, such as {id: 1, "
@@ -785,25 +847,37 @@ class _Typing:
                 if dfm_id != raw_id and str(dfm_id) != str(raw_id).strip():
                     raise ValueError
             except (TypeError, ValueError):
-                self.error(where, f"A DFM's id is a number from 1 to 99, not {raw_id!r}.")
+                self.error(where, f"A DFM's id is a number from 1 to 98, not {raw_id!r}.")
                 continue
-            if not 1 <= dfm_id <= 99:
-                self.error(where, f"A DFM's id is a number from 1 to 99, not {dfm_id}.")
+            if dfm_id == ENVIRONMENTAL_MONITOR_ID:
+                self.error(where, ENVIRONMENTAL_MONITOR_PROBLEM,
+                           "Leave DFM 99 out of the description: its files are the "
+                           "Environmental Monitor's records, which pyFLIC never reads as a "
+                           "DFM's.")
+                continue
+            if not 1 <= dfm_id < ENVIRONMENTAL_MONITOR_ID:
+                self.error(where, f"A DFM's id is a number from 1 to 98, not {dfm_id}.")
                 continue
             if dfm_id in seen:
                 self.error(where, f"The description lists DFM {dfm_id} twice.")
                 continue
             seen.add(dfm_id)
+            listed.append((dfm_id, node))
+        ## Each DFM the description adds is added first, as Add DFM adds it, in
+        ## number order: then a DFM's place in the list, which its problems
+        ## name, no longer moves while the description is typed.
+        for dfm_id, _node in listed:
+            if not any(m.id == dfm_id for m in self.form.dfms):
+                self.form.add_dfm(dfm_id)
+                self.added.append(dfm_id)
+        for dfm_id, node in listed:
             self.dfm(dfm_id, node)
 
     def dfm(self, dfm_id: int, node: Mapping[str, Any]) -> None:
         form = self.form
-        tab = next((m for m in form.dfms if m.id == dfm_id), None)
-        before = tab.get_dict() if tab is not None else {"id": dfm_id}
+        tab = next(m for m in form.dfms if m.id == dfm_id)
+        before = {"id": dfm_id} if dfm_id in self.added else tab.get_dict()
         name = f"DFM {dfm_id}"
-        if tab is None:
-            tab = form.add_dfm(dfm_id)
-            self.added.append(dfm_id)
         index = form.dfms.index(tab)
         where = f"dfms[{index}]"
         for key, item in node.items():
@@ -825,6 +899,7 @@ class _Typing:
                     elif item != was.get(key):
                         self.not_ours(f"{where}.params.{key}")
         if "paired_chambers" in node or "chamber_groups" in node:
+            self.grouped.add(dfm_id)
             self.groups(tab, where, node.get("paired_chambers"), node.get("chamber_groups"),
                         "paired_chambers" in node)
         elif dfm_id not in self.in_file and tab._pr_enabled:
@@ -839,6 +914,10 @@ class _Typing:
     def side(self, tab, where: str, value: Any) -> None:
         here = f"{where}.params.pi_direction"
         side = str(value).strip().lower() if isinstance(value, str) else value
+        if tab._chamber_size != 2 and tab.pi_direction() is not None \
+                and _form_params({"pi_direction": value}).get("pi_direction") \
+                == tab.pi_direction():
+            return                              # as the form holds it: nothing to type
         if tab._chamber_size != 2:
             self.error(here, f"DFM {tab.id} is on a single-well layout, whose chambers have "
                              "no side: pi_direction is for two wells.",
@@ -850,7 +929,7 @@ class _Typing:
                              f"cannot be {value!r}.")
             return
         tab.set_pi_direction(side)
-        self.stated.append((here, side, "text"))
+        self.stated.append((("dfms", tab, "params", "pi_direction"), side, "text"))
 
     def groups(self, tab, where: str, paired: Any, groups: Any, paired_stated: bool) -> None:
         from .experiment_types.progressive_ratio import CHAMBER_GROUPS
@@ -877,7 +956,7 @@ class _Typing:
                                        in sorted(CHAMBER_GROUPS.items())) + ".")
                 return
             tab.set_groups(PR_GROUPS_PAIRED, chambers)
-            self.stated.append((f"{where}.paired_chambers", sorted(chambers), "list"))
+            self.stated.append((("dfms", tab, "paired_chambers"), sorted(chambers), "list"))
         elif groups is not None:
             if str(groups).strip().lower() != PR_GROUPS_SINGLE:
                 self.error(f"{where}.chamber_groups",
@@ -885,7 +964,7 @@ class _Typing:
                            "for pairs or Program.txt's groups.")
                 return
             tab.set_groups(PR_GROUPS_SINGLE)
-            self.stated.append((f"{where}.chamber_groups", PR_GROUPS_SINGLE, "text"))
+            self.stated.append((("dfms", tab, "chamber_groups"), PR_GROUPS_SINGLE, "text"))
         else:
             tab.set_groups(PR_GROUPS_PROGRAM)
 
@@ -934,19 +1013,81 @@ class _Typing:
                            f"the design has {n_cols} factors: one level of each.")
                 continue
             assignments[chamber] = text
-            self.stated.append((f"{here}.{chamber}", text, "chamber"))
+            self.stated.append((("dfms", tab, "chambers", chamber), text, "chamber"))
         for chamber in range(1, tab.rows + 1):
             tab.set_chamber(chamber, assignments.get(chamber, ""))
         self.mapped.add(tab.id)
 
 
+def _by_name(row: list[str], before: list[str], after: list[str]) -> list[str]:
+    """One chamber's cells, one per factor of *before* (with none, one cell:
+    the treatment), under the factors *after*: each level under the factor
+    of its name.  A factor of *after* that *before* does not name takes the
+    level in its column when the factor that was there is gone, as a factor
+    renamed would; else none."""
+    out: list[str] = []
+    for column, name in enumerate(after or [None]):
+        if name in before:
+            at = before.index(name)
+            out.append(row[at].strip() if at < len(row) else "")
+        elif column < len(row) and (column >= len(before) or before[column] not in after):
+            out.append(row[column].strip())
+        else:
+            out.append("")
+    return out
+
+
+def _by_factor(text: str, names: list[str]) -> dict:
+    """A chamber's text as ``{factor: level}``, or ``{None: text}`` when it
+    does not name one level of each of *names*."""
+    parts = [part.strip() for part in text.split(",")]
+    return dict(zip(names, parts)) if names and len(parts) == len(names) else {None: text}
+
+
+def _chambers_unsaid(form: Form, typing: _Typing, before: dict, config: dict,
+                     factors_read: list[str], taken: set[int]) -> list[dict]:
+    """A warning for each chamber the file maps, and the description does not
+    state, that is written otherwise: what the description leaves out stays,
+    unless the design it states, or the chamber table, cannot keep it.
+
+    Not said: a DFM whose chambers the description states, or whose map
+    Start from another recording took or cleared (``replaced`` and ``took``
+    say so), a chamber a layout of fewer chambers leaves out (warned of on
+    its own), and the same levels written in another order of factors."""
+    was = {node["id"]: _chamber_text(node.get("chambers", node.get("Chambers")))
+           for node in dfm_nodes(before)}
+    factors_now = list(form.factors())
+    out: list[dict] = []
+    for index, node in enumerate(config.get("dfms") or []):
+        dfm_id = node["id"]
+        if dfm_id in typing.mapped or dfm_id in taken or dfm_id not in was:
+            continue
+        now = _chamber_text(node.get("chambers"))
+        rows = form.dfms[index].rows
+        for chamber, old in sorted(was[dfm_id].items()):
+            new = now.get(chamber, "")
+            if chamber > rows or _by_factor(old, factors_read) == _by_factor(new, factors_now):
+                continue
+            ## Short of a layout with fewer chambers (left out above), only a
+            ## change of factors, or the table's cleaning, rewrites a chamber.
+            why = ("the design's factors changed" if typing.refactored else
+                   "the chamber table writes a treatment that is not a declared level in "
+                   "letters, digits and _ only")
+            said = f"is written {new!r}" if new else "is cleared"
+            out.append(_problem(
+                "warning", f"dfms[{index}].chambers.{chamber}",
+                f"DFM {dfm_id} chamber {chamber}: {old!r} {said}, though the description "
+                f"does not state this chamber: {why}.",
+                f"State DFM {dfm_id}'s chambers in the description, as they should be "
+                "written."))
+    return out
+
+
 def _design_value(key: str, value: Any) -> Any:
     """A design key's value, compared however it was written."""
     if key == "experimental_design_factors":
-        if not isinstance(value, Mapping):
-            return {}
-        return {str(n).strip(): about_mod.declared_levels(v) for n, v in value.items()
-                if str(n).strip()}
+        ## As the factor table reads them: "Ctrl, Exp" is two levels.
+        return _declared({key: dict(value)}) if isinstance(value, Mapping) else {}
     if key == "well_names":
         value = value if isinstance(value, Mapping) else {}
         return {str(k): about_mod._text(v) for k, v in value.items() if about_mod._text(v)}
@@ -970,49 +1111,61 @@ def _canonical(kind: str, value: Any) -> Any:
     return about_mod._text(value)
 
 
-def _written_value(where: str, kind: str, form: Form, config: dict) -> Any:
-    """What *config* (the form's save) says at *where*, for comparing with
+def _where(keys: tuple, form: Form) -> str:
+    """*keys*, a stated value's place, as a key path: ``dfms[2].chambers.4``,
+    a DFM's index its place in the list as written."""
+    out = ""
+    for key in keys:
+        if isinstance(key, ChamberMap):
+            out += f"[{form.dfms.index(key)}]"
+        else:
+            out += f".{key}" if out else str(key)
+    return out
+
+
+def _written_value(keys: tuple, kind: str, form: Form, config: dict) -> Any:
+    """What *config* (the form's save) says at *keys*, for comparing with
     what the description stated there."""
     about = config.get(about_mod.ABOUT_KEY)
     about = about if isinstance(about, dict) else {}
-    parts = where.split(".")
-    if parts[0] == "about":
+    if keys[0] == "about":
         node: Any = about
-        for part in parts[1:]:
-            if isinstance(node, dict) and part == "protocol" and isinstance(node.get(part), str):
+        for part in keys[1:]:
+            if isinstance(node, dict) and part == about_mod.PROTOCOL_KEY \
+                    and isinstance(node.get(part), str):
                 node = {"name": node[part]}
                 continue
             node = node.get(part) if isinstance(node, dict) else None
-        if len(parts) == 5 and parts[1] == about_mod.FACTORS_KEY:
+        if len(keys) == 5 and keys[1] == about_mod.FACTORS_KEY:
             node = about_mod.level_meaning(node) if node is not None else ""
         return node
-    if parts[0] == "global":
+    if keys[0] == "global":
         design = form.design_section()
-        if parts[1] == "experiment_type":
+        if keys[1] == "experiment_type":
             return form.current_type().name
-        if parts[1] == "chamber_layout":
+        if keys[1] == "chamber_layout":
             return form.chamber_layout()
-        value = design.get(parts[1])
-        if parts[1] == "well_names" and len(parts) > 2:
-            return (value or {}).get(parts[2])
+        value = design.get(keys[1])
+        if keys[1] == "well_names" and len(keys) > 2:
+            return (value or {}).get(keys[2])
         return value
-    head, _, rest = where.partition(".")
-    index = int(head[len("dfms["):-1])
+    index = form.dfms.index(keys[1])
     node = config["dfms"][index] if index < len(config.get("dfms") or []) else {}
-    if rest.startswith("chambers."):
-        chambers = node.get("chambers") or {}
-        return chambers.get(int(rest.split(".")[1]), "")
-    if rest == "params.pi_direction":
+    rest = keys[2:]
+    if rest[0] == "chambers":
+        return (node.get("chambers") or {}).get(rest[1], "")
+    if rest == ("params", "pi_direction"):
         return (node.get("params") or {}).get("pi_direction")
-    return node.get(rest)
+    return node.get(rest[0])
 
 
 def _said_differently(typing: _Typing, form: Form, config: dict) -> list[dict]:
     """A warning for each value the description stated that is written
     otherwise, as the Experiment Editor writes it."""
     out = []
-    for where, stated, kind in typing.stated:
-        written = _written_value(where, kind, form, config)
+    for keys, stated, kind in typing.stated:
+        where = _where(keys, form)
+        written = _written_value(keys, kind, form, config)
         if _canonical(kind, stated) == _canonical(kind, written):
             continue
         if written in (None, "", [], {}):
@@ -1056,8 +1209,9 @@ def _type_copy(form: Form) -> tuple[str, Path | None, str | None]:
 
 def basis_of(form: Form, extra: list[Path] = ()) -> str:
     """A fingerprint of every file the answer was worked out from: the
-    config, the type copy, the Project and Member files, the other
-    recording's config, and the DFMs found in the data."""
+    config, the type copy, the lab library's definition of the type, the
+    Project and Member files, the other recording's config with its own, and
+    the DFMs found in the data."""
     from .experiment_types import library
 
     folder = form.where()
@@ -1065,6 +1219,9 @@ def basis_of(form: Form, extra: list[Path] = ()) -> str:
     if folder is not None:
         paths += [library.copy_path(folder), folder / "project.yaml",
                   folder.parent / "project.yaml", folder / "flic_member.yaml"]
+    definition = form.current_type().definition
+    if definition is not None and definition.source is not None:
+        paths.append(Path(definition.source))
     paths += list(extra)
     digest = hashlib.sha256()
     for path in paths:
@@ -1079,8 +1236,34 @@ def basis_of(form: Form, extra: list[Path] = ()) -> str:
     return f"{BASIS_VERSION}:{digest.hexdigest()[:32]}"
 
 
+def _one_form(value: Any) -> Any:
+    """*value* in one form whatever its order or notation: YAML and JSON of
+    the same values give the same."""
+    if isinstance(value, Mapping):
+        return ("{}", sorted((repr(k), _one_form(v)) for k, v in value.items()))
+    if isinstance(value, (list, tuple)):
+        return [_one_form(v) for v in value]
+    return repr(value)
+
+
+def stated_digest(description: Mapping, person: str | None, start_from: Any,
+                  writes: tuple = ()) -> str:
+    """What the command states, and what the dry run would write with it, for
+    the basis: a commit given another description, ``--person`` or
+    ``--start-from`` than its dry run's is not that dry run, even where it
+    would write the same.  Joined to the files' basis with ``+``, as
+    ``project init`` and ``create`` join theirs."""
+    digest = hashlib.sha256()
+    given = _real(Path(start_from).expanduser()) if start_from is not None else ""
+    for part in (repr(_one_form(description)), repr(person or ""), given, *writes):
+        data = part if isinstance(part, bytes) else str(part if part is not None else "")
+        digest.update(hashlib.sha256(
+            data if isinstance(data, bytes) else data.encode("utf-8")).digest())
+    return "+" + digest.hexdigest()[:32]
+
+
 def _cannot_write(config: Path, copy_action: str, copy_path: Path | None) -> str | None:
-    folder = config.parent
+    folder = Path(os.path.realpath(config)).parent       # through a link, as it is written
     if not os.access(folder, os.W_OK):
         return (f"pyFLIC cannot change {folder}, so it cannot write {config.name} there.")
     if config.exists() and not os.access(config, os.W_OK):
@@ -1088,13 +1271,37 @@ def _cannot_write(config: Path, copy_action: str, copy_path: Path | None) -> str
     if copy_action == "write" and copy_path is not None and copy_path.exists() \
             and not os.access(copy_path, os.W_OK):
         return f"{copy_path} is read-only, so pyFLIC cannot write the type's copy there."
+    if copy_action == "write" and copy_path is not None \
+            and not os.access(Path(os.path.realpath(copy_path)).parent, os.W_OK):
+        return (f"pyFLIC cannot change {Path(os.path.realpath(copy_path)).parent}, so it "
+                "cannot write the type's copy there.")
     return None
+
+
+def _through_shortcuts(folder: Path, paths: list[Path]) -> list[dict]:
+    """An error for each of *paths* that a shortcut (symlink) leads out of
+    *folder*, the recording's: like every Job, ``describe set`` writes only
+    inside the folder it is given, which is all the Lab Hub checks."""
+    out = []
+    for path in paths:
+        landing, home = _real(path), _real(folder)
+        if landing == home or landing.startswith(home.rstrip(os.sep) + os.sep):
+            continue
+        out.append(_problem(
+            "error", path.name,
+            f"{path.name} is a shortcut (symlink) to {landing}, outside {home}: pyFLIC "
+            f"would write {landing} through it, so it writes nothing.",
+            "Put the recording's own file there in place of the shortcut, or describe the "
+            "recording the shortcut leads to."))
+    return out
 
 
 def write_atomically(path: Path, text: str) -> None:
     """Write *text* to *path* as the Experiment Editor writes it, but whole or
-    not at all: into a new file beside it, then renamed over it."""
-    path = Path(path)
+    not at all: into a new file beside it, then renamed over it.  A link is
+    written through, as the Editor's ``write_text`` writes it: the file it
+    names changes, and the link stays."""
+    path = Path(os.path.realpath(path))
     fd, temporary = tempfile.mkstemp(prefix=f".{path.name}.", suffix=".tmp", dir=path.parent)
     try:
         with os.fdopen(fd, "w", encoding="utf-8") as handle:
@@ -1155,13 +1362,13 @@ def read_description(text: str) -> tuple[dict | None, str]:
     return value, ""
 
 
-def _about_in(config_path: Path) -> dict:
-    """The ``about:`` section of the config at *config_path*, or ``{}``."""
+def _config_in(config_path: Path) -> dict:
+    """The config at *config_path*, read, or ``{}``."""
     try:
         raw = yaml.safe_load(config_path.read_text(encoding="utf-8"))
     except (OSError, UnicodeDecodeError, yaml.YAMLError):
         return {}
-    return about_mod.read_about(raw)
+    return raw if isinstance(raw, dict) else {}
 
 
 def set_description(target, text: str, *, start_from=None, person: str | None = None,
@@ -1188,25 +1395,35 @@ def set_description(target, text: str, *, start_from=None, person: str | None = 
         return answer
     config_path = form.path
     before_raw = copy.deepcopy(form.raw)
+    factors_read = list(form.factors())
+    taken: set[int] = set()
     before_bytes = form.read_bytes
     result: dict[str, Any] = {"config": _abs(config_path), "created": before_bytes is None}
     answer["result"] = result
 
     extra: list[Path] = []
-    ## The About of each file the description is read from, for ``defaults``:
-    ## Start from another recording… folds the form's own defaults into what
-    ## it takes, so the form can no longer tell them apart.
-    file_abouts = [about_mod.read_about(before_raw)]
+    ## Each file the description is read from, for ``defaults``: Start from
+    ## another recording… folds the form's own defaults into what it takes,
+    ## so the form can no longer tell them apart.
+    files = [before_raw]
     if start_from is not None:
         started = form.start_from(start_from)
+        given = Path(start_from).expanduser()
+        if given.is_dir():
+            extra.append(given / "flic_member.yaml")      # it may name the config
         if started["config"]:
-            extra.append(Path(started["config"]))
+            ## The other config, and the Project and Member files beside it,
+            ## which give its design (project.design_for_member).
+            other = Path(started["config"])
+            extra += [other, other.parent / "flic_member.yaml",
+                      other.parent.parent / "project.yaml"]
             result["started_from"] = _abs(started["config"])
-            file_abouts.append(_about_in(Path(started["config"])))
+            files.append(_config_in(Path(started["config"])))
         if started["refused"]:
             problems.append(_problem("error", None, started["refused"]))
             return answer
         problems += [_problem("warning", "global", message) for message in started["warnings"]]
+        taken = set(started["maps"])
         result["replaced"] = started["replaced"]
         result["took"] = started["took"]
 
@@ -1231,6 +1448,8 @@ def set_description(target, text: str, *, start_from=None, person: str | None = 
     problems += findings(form)
     judged = {p["where"] for p in problems if p["level"] == "error"}
     problems += [p for p in _said_differently(typing, form, config) if p["where"] not in judged]
+    problems += [p for p in _chambers_unsaid(form, typing, before_raw, config, factors_read, taken)
+                 if p["where"] not in judged]
     again = Form(person=person)
     again.path, again.read_bytes = config_path, new_bytes
     again.load_config(yaml.safe_load(new_text) or {})
@@ -1250,7 +1469,7 @@ def set_description(target, text: str, *, start_from=None, person: str | None = 
         "description": description_of(form, config),
         "defaults": defaults_of(form, config, description.get(about_mod.ABOUT_KEY)
                                 if isinstance(description.get(about_mod.ABOUT_KEY), dict)
-                                else None, files=file_abouts),
+                                else None, files=files, grouped=typing.grouped),
         "changed": _changed(before_raw if before_bytes is not None else {}, config)
         if writes_config else [],
         "diff": "".join(difflib.unified_diff(
@@ -1259,12 +1478,20 @@ def set_description(target, text: str, *, start_from=None, person: str | None = 
         if writes_config else "",
         "kept": kept_paths(form, config),
     })
+    ## Like every Job, it writes only inside the folder it is given: a file
+    ## written through a shortcut is named where it really is, and one that
+    ## leads out of the recording's folder is refused (_through_shortcuts).
+    written = ([config_path] if writes_config else []) + \
+        ([copy_path] if copy_action == "write" else [])
+    problems += _through_shortcuts(config_path.parent, written)
     ok = not any(p["level"] == "error" for p in problems)
     answer["ok"] = ok
-    writes = ([_abs(config_path)] if writes_config else []) + \
-        ([_abs(copy_path)] if copy_action == "write" else [])
-    removes = [_abs(copy_path)] if copy_action == "remove" else []
-    basis = basis_of(form, extra)
+    writes = [_real(path) for path in written]
+    removes = [os.path.join(_real(copy_path.parent), copy_path.name)] \
+        if copy_action == "remove" else []          # a shortcut removed is the shortcut
+    basis = basis_of(form, extra) + stated_digest(
+        description, person, start_from,
+        (new_bytes, copy_action, _abs(copy_path) if copy_path is not None else "", copy_text))
     try:
         still = config_path.read_bytes() if config_path.exists() else None
     except OSError:
@@ -1286,9 +1513,11 @@ def set_description(target, text: str, *, start_from=None, person: str | None = 
     if if_unchanged is not None and if_unchanged != basis:
         answer["ok"] = False
         problems.append(_problem(
-            "error", None, f"{config_path.name}, or a file it depends on, changed since the "
-            "dry run that gave this basis.  Nothing was written.",
-            "Run the dry run again, read what it would change, and commit with its basis."))
+            "error", None, f"{config_path.name} or a file it depends on, or the description, "
+            "person or recording to start from given, has changed since the dry run that gave "
+            "this basis.  Nothing was written.",
+            "Run the dry run again with what this commit gives, read what it would change, "
+            "and commit with its basis."))
         return answer
     if cannot:
         answer["ok"] = False
@@ -1307,11 +1536,11 @@ def set_description(target, text: str, *, start_from=None, person: str | None = 
         return answer
     if writes_config:
         write_atomically(config_path, new_text)
-        answer["wrote"].append(_abs(config_path))
+        answer["wrote"].append(_real(config_path))
     if copy_action == "write":
         write_atomically(copy_path, copy_text)
-        answer["wrote"].append(_abs(copy_path))
+        answer["wrote"].append(_real(copy_path))
     elif copy_action == "remove":
         os.unlink(copy_path)
-        answer["removed"].append(_abs(copy_path))
+        answer["removed"].append(removes[0])
     return answer

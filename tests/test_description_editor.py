@@ -447,6 +447,15 @@ STARTS = {
                     "experimental_design_factors": {"D": ["x", "y"], "G": ["a", "b"]}},
          "dfms": [{"id": 1, "chambers": {2: "x, b"}}]},
         (1, 4)),
+    "factor levels written as text": (
+        {"global": {"experimental_design_factors": {"G": ["Ctrl", "Exp"]},
+                    "well_names": {"A": "x", "B": "y"}},
+         "dfms": [{"id": 1, "chambers": {1: "Ctrl", 2: "Exp"}},
+                  {"id": 2, "chambers": {1: "Exp", 2: "Ctrl", 3: "Exp"}}]},
+        {"global": {"experimental_design_factors": {"G": "Ctrl, Exp"},
+                    "well_names": {"A": "x", "B": "y"}},
+         "dfms": [{"id": 1, "chambers": {1: "Exp", 2: "Exp"}}]},
+        (1, 2)),
     "about only": ({"about": {"title": "Here", "sex": "female"}},
                    {"about": {"title": "There", "sex": ["female", "male"],
                               "run": "R-x", "x_new": 3}},
@@ -592,3 +601,35 @@ def test_the_moved_helpers_are_still_importable_from_the_editors():
                  "_factors_text", "_chamber_text"):
         assert getattr(experiment_editor, name) is getattr(description, name), name
     assert experiment_editor.ExperimentEditor.read_sex(["female", "male"]) == ("mixed", [])
+
+
+def test_factor_levels_written_as_text_are_the_factors_the_table_shows(app, tmp_path, said):
+    """The other recording writes ``G: "Ctrl, Exp"``, which the factor table
+    reads as two levels, as this recording's ``G: [Ctrl, Exp]``.  The factors
+    do not change: DFM 2, which it does not map, keeps its chambers, and the
+    question names no change of design.  (Before 2026-12-05 the text was
+    compared as one level, and DFM 2 was cleared.)"""
+    mine, theirs, data = STARTS["factor levels written as text"]
+    folder = tmp_path / "here"
+    for dfm_id in data:
+        _dfm_csv(folder / "data", dfm_id)
+    _write(folder / "flic_config.yaml", mine)
+    other = _write(tmp_path / "there" / "flic_config.yaml", theirs)
+    editor, form = _both(folder)
+    try:
+        assert editor.start_from(other)
+        answer = form.start_from(other)
+        assert not [line for line in answer["replaced"]
+                    if line.startswith("Design factors") or "cleared" in line]
+        for config in (editor.collect(), form.collect()):
+            [dfm2] = [d for d in config["dfms"] if d["id"] == 2]
+            assert dfm2["chambers"] == {1: "Exp", 2: "Ctrl", 3: "Exp"}
+        _same(editor, form)
+    finally:
+        editor.close()
+
+
+def test_declared_reads_levels_as_the_factor_table_does():
+    assert description._declared({"experimental_design_factors": {
+        "G": "Ctrl, Exp", "D": ["a", "b, c", " "], "N": None, " ": ["x"], "One": 2}}) == {
+        "G": ["Ctrl", "Exp"], "D": ["a", "b", "c"], "N": [], "One": ["2"]}
