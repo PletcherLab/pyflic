@@ -208,7 +208,11 @@ What `describe set` will not do, and where it is done instead:
   `pyflic run-analysis <project folder>` does what the Analysis Hub's
   **Analyze all members** and then **Build combined analysis** do.
 - **The report:** `pyflic report <folder> --json` writes the PDF, the same
-  document as Markdown, and its figures, and names each.
+  document as Markdown, and its figures, and names each. A recording's or a
+  member's report is the one `pyflic run-analysis` writes last, worked out
+  again (a member's with its Project's design), so after `run-analysis` it
+  is needed only to write it again. On a Project it writes the Project's
+  report.
 
 QC and the analysis take minutes on a large recording or a Project. Let
 each run to its end, in the background if a command may take longer than

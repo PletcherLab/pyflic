@@ -532,7 +532,8 @@ def report_job(target) -> dict:
 
 
 def _write_report(folder: Path, kind: str, problems: list[dict]) -> Path:
-    """What ``pyflic report <folder>`` writes; its path."""
+    """What ``pyflic report <folder>`` writes; its path.  A member's report
+    is written with its Project's design, as run-analysis writes it last."""
     try:
         if kind == "project":
             from .project_report import write_project_report
@@ -540,9 +541,8 @@ def _write_report(folder: Path, kind: str, problems: list[dict]) -> Path:
             project = _project(folder, problems)
             return Path(write_project_report(project))
         from .pdf_report import write_experiment_report
-        from .yaml_config import load_experiment_yaml
 
-        return Path(write_experiment_report(load_experiment_yaml(str(folder))))
+        return Path(write_experiment_report(_load(folder, kind, problems)))
     except RunFailure:
         raise
     except Exception as err:  # noqa: BLE001 - the writer's words are the answer

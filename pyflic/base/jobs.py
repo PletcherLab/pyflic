@@ -316,20 +316,23 @@ Project.  With --json it is a Job, and says what it wrote.
 What it is for: the report as a PDF, with the same document as Markdown
 beside it and the Markdown's figures in a folder beside that.
 
-What it needs: a recording's folder (flic_config.yaml) or a Project's
-(project.yaml).  A recording's report reads the analysis already written,
-so run `pyflic run-analysis` first; a Project's builds the Combined
-Analysis first when it is missing.
+What it needs: a recording's folder (flic_config.yaml), a member's, or a
+Project's (project.yaml).  A recording's report is worked out again from
+the recording, as `pyflic run-analysis` writes it last: it applies the
+design's auto-removal again.  A member loads through its Project, with the
+Project's design, as run-analysis loads it, so its report agrees with the
+analysis written there.  A Project's report builds the Combined Analysis
+first when it is missing.
 
-What it writes: on a recording, analysis/experiment_report.pdf; on a
-Project, <name>_report.pdf in the Project's folder.  Beside each,
-<same name>.md and <same name>_figures/.
+What it writes: on a recording or a member, analysis/experiment_report.pdf,
+and analysis/removed_chambers.csv again; on a Project, <name>_report.pdf in
+the Project's folder.  Beside each, <same name>.md and <same name>_figures/.
 
   --json          answer as a Job, in JSON; without it pyflic report prints
                   one line naming the PDF
 
 {_RUN_ANSWER}
-result holds: folder, kind (experiment or project), pdf, markdown,
+result holds: folder, kind (experiment, member or project), pdf, markdown,
 figures_folder, figures (the files in it written), and the files written,
 sorted into tables, figures, reports and other.
 

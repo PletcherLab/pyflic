@@ -154,4 +154,4 @@ help = "With commit: the basis of the dry run the commit follows. Nothing is wri
 
 [jobs.report]
 run  = ["pyflic", "report", "{folder}", "--json"]
-help = "Write the report of a recording (analysis/experiment_report.pdf, from the analysis already written) or of a Project (<name>_report.pdf, building the Combined Analysis first when it is missing), as pyflic report does: the PDF, the same document as Markdown beside it, and the Markdown's figures. Names each. No dry run: it writes each time."
+help = "Write the report of a recording or a member (analysis/experiment_report.pdf, worked out again from the recording as run-analysis writes it last; a member's with its Project's design) or of a Project (<name>_report.pdf, building the Combined Analysis first when it is missing), as pyflic report does: the PDF, the same document as Markdown beside it, and the Markdown's figures. Names each. No dry run: it writes each time."

@@ -264,6 +264,37 @@ def test_report_names_the_pdf_the_markdown_and_the_figures(tmp_path):
     assert result["pdf"] in answer["wrote"] and result["markdown"] in answer["wrote"]
 
 
+def test_a_members_report_is_written_with_its_projects_design(tmp_path):
+    """As run-analysis runs a member: through its Project, whose design is
+    the authority, so the report agrees with the analysis already written."""
+    filed = tmp_path / "filed"
+    write_csv(filed / "runA" / "data")
+    (filed / "runA" / "flic_config.yaml").write_text(yaml.safe_dump(
+        {"global": design(), "dfms": [{"id": 1, "chambers": dict(CHAMBERS)}]},
+        sort_keys=False))
+    mine = tmp_path / "mine"
+    made = project_create(mine, [str(filed / "runA")], yaml.safe_dump(
+        {"design": {"global": {"constants": {"max_events_cutoff": 98765}}}}), commit=True)
+    assert made["ok"], made["problems"]
+    member = mine / "runA"
+    assert quiet(run_analysis_job, member)["ok"]
+    removed = (member / "analysis" / "removed_chambers.csv").read_bytes()
+    report = member / "analysis" / "experiment_report.md"
+    assert "98765" in report.read_text(encoding="utf-8")
+    answer = quiet(report_job, member)
+    assert answer["ok"], errors(answer)
+    assert answer["result"]["kind"] == "member"
+    assert answer["result"]["markdown"] == str(report)
+    ## The Project's cutoff, as run-analysis's report has it.
+    assert "98765" in report.read_text(encoding="utf-8")
+    assert (member / "analysis" / "removed_chambers.csv").read_bytes() == removed
+    ## pyflic report without --json writes the same.
+    report.unlink()
+    done = _run("report", str(member))
+    assert done.returncode == 0, done.stderr[-2000:]
+    assert "98765" in report.read_text(encoding="utf-8")
+
+
 # --------------------------------------------------------------------------- refusals
 
 
