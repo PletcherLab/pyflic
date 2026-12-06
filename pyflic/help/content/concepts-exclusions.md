@@ -15,7 +15,13 @@ filtered by the same rule. Each [Slice](concepts-slices.md#exclusions) has its o
 `also_exclude:` names groups an analysis excludes as well, such as one for flies dead from
 the start. That file is the audit trail, and everything below only ever
 writes into it — as does the QC Viewer's **Save Exclusions…**, for one member at a time
-(see [Saving exclusions](app-qc-viewer.md#saving-exclusions)).
+(see [Saving exclusions](app-qc-viewer.md#saving-exclusions)). The `note` is the reason:
+both reports print it beside the chamber, and a save that keeps a chamber keeps its note.
+
+A member's exclusions are applied when it is loaded. When the file changes while the Hub
+has the member loaded (a QC Viewer save, or an edit in a spreadsheet), the Hub's next run
+on it loads it again first and says what changed in the log, so a run always excludes
+what `remove_chambers.csv` says at that moment.
 
 ## The problem this solves
 

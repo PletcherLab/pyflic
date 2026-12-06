@@ -18,6 +18,7 @@ from __future__ import annotations
 
 import csv
 import io
+from collections.abc import Sequence
 from pathlib import Path
 
 _FILENAME = "remove_chambers.csv"
@@ -107,6 +108,27 @@ def read_exclusion_notes(
     return result
 
 
+def read_applied(
+    experiment_dir: str | Path, groups: Sequence[str],
+) -> tuple[dict[int, list[int]], dict[tuple[int, int], str]]:
+    """What a load applies: the chambers *groups* exclude together, and each
+    one's note.
+
+    Returns ``({dfm_id: [chamber, ...]}, {(dfm_id, chamber): note})``.  Only
+    chambers with a note are in the second mapping; a chamber two groups name
+    takes the note of the first group that gives one.
+    """
+    by_group = read_exclusion_notes(experiment_dir)
+    chambers: dict[int, set[int]] = {}
+    notes: dict[tuple[int, int], str] = {}
+    for group in groups:
+        for (dfm_id, chamber), note in (by_group.get(group) or {}).items():
+            chambers.setdefault(dfm_id, set()).add(chamber)
+            if note and not notes.get((dfm_id, chamber)):
+                notes[(dfm_id, chamber)] = note
+    return {d: sorted(c) for d, c in sorted(chambers.items())}, notes
+
+
 def write_exclusions(
     experiment_dir: str | Path,
     group: str,
@@ -119,6 +141,11 @@ def write_exclusions(
     Rows for all other groups are preserved unchanged.  If *exclusions_by_dfm*
     is empty, all rows for *group* are removed.
 
+    A chamber the group already excluded keeps the note the file gave it
+    unless *notes* names that chamber.  The QC Viewer's ticks carry no
+    notes, and a save from it used to erase every reason in the group
+    ("fly died", "drifting baseline").
+
     Parameters
     ----------
     experiment_dir:
@@ -129,7 +156,9 @@ def write_exclusions(
         ``{dfm_id: [chamber, ...]}`` — the complete desired exclusion set for
         this group.  Pass an empty dict to clear the group entirely.
     notes:
-        Optional ``{(dfm_id, chamber): note_text}`` for per-entry notes.
+        Optional ``{(dfm_id, chamber): note_text}`` for per-entry notes.  A
+        chamber named here takes this note, even a blank one; any other
+        keeps the note it has.
 
     Returns
     -------
@@ -143,21 +172,31 @@ def write_exclusions(
     # raises rather than being replaced by this one group: the rows it holds
     # are other analyses' declarations, and the audit trail besides.
     existing_rows: list[dict] = []
+    kept_notes: dict[tuple[int, int], str] = {}
     if path.exists():
         reader = csv.DictReader(io.StringIO(read_csv_text(path), newline=""))
         for row in reader:
             if str(row.get("group", "") or "").strip() != group:
                 existing_rows.append(dict(row))
+                continue
+            try:
+                key = (int(row["dfm_id"]), int(row["chamber"]))
+            except (KeyError, ValueError, TypeError):
+                continue
+            note = str(row.get("note", "") or "").strip()
+            if note:
+                kept_notes.setdefault(key, note)
 
     # Build new rows for the updated group
     new_rows: list[dict] = []
     for dfm_id in sorted(exclusions_by_dfm):
         for chamber in sorted(exclusions_by_dfm[dfm_id]):
+            key = (int(dfm_id), int(chamber))
             new_rows.append({
                 "group": group,
                 "dfm_id": dfm_id,
                 "chamber": chamber,
-                "note": notes.get((dfm_id, chamber), ""),
+                "note": notes[key] if key in notes else kept_notes.get(key, ""),
             })
 
     with path.open("w", newline="", encoding="utf-8") as f:

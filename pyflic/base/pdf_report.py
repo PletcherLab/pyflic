@@ -385,11 +385,19 @@ def _integrity_callout(experiment: Experiment, qc: dict) -> rl.Callout:
 def _exclusion_frame(experiment: Experiment) -> pd.DataFrame:
     rows = []
     group = experiment.exclusion_groups_label()
+    where = f"remove_chambers.csv, group {group}"
+    ## The note the row gives ("fly died") is the reason; the treatment was
+    ## taken at load, before the exclusion removed the chamber from the design.
+    notes = getattr(experiment, "exclusion_notes", None) or {}
+    treatments = getattr(experiment, "excluded_treatments", None) or {}
     for dfm_id, chambers in sorted((experiment.excluded_chambers or {}).items()):
         for chamber in chambers:
-            rows.append({"DFM": int(dfm_id), "Chamber": int(chamber), "Treatment": "",
+            key = (int(dfm_id), int(chamber))
+            note = notes.get(key, "")
+            rows.append({"DFM": key[0], "Chamber": key[1],
+                         "Treatment": treatments.get(key, ""),
                          "Source": "by hand",
-                         "Reason": f"remove_chambers.csv, group {group}"})
+                         "Reason": f"{note} ({where})" if note else where})
     filtered = experiment.filtered_chambers
     if filtered is not None and not filtered.empty:
         for _, r in filtered.iterrows():
@@ -558,7 +566,8 @@ def _qc_blocks(experiment: Experiment, qc: dict) -> list[Any]:
         blocks.append(rl.Callout("No chamber was excluded.", tone="ok"))
     else:
         blocks.append(rl.Paragraph(
-            "By hand: the member's remove_chambers.csv for the active exclusion group.  "
+            "By hand: the member's remove_chambers.csv for the active exclusion group, "
+            "with the note its row gives.  "
             "Automatic: the design's constants: cutoffs, applied once before any result "
             "was computed."))
         blocks.append(rl.Table(exclusions, caption="Chambers left out of the results"))

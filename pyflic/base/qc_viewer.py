@@ -2477,8 +2477,8 @@ class MainWindow(QtWidgets.QMainWindow):
     def _apply_exclusions(self, excluded_by_dfm: dict[int, list[int]]) -> None:
         """
         Silently set the exclusion state for all chambers to match *excluded_by_dfm*
-        (a mapping of dfm_id → list of excluded chamber numbers), then trigger
-        one auto-save.  No signals are emitted — updates are applied directly.
+        (a mapping of dfm_id → list of excluded chamber numbers).  No signals are
+        emitted — updates are applied directly — and nothing is saved.
         """
         # Clear all checkboxes in feeding summary and DFM tabs silently
         if self._feeding_tab is not None and self._feeding_tab._table is not None:
@@ -2558,30 +2558,45 @@ class MainWindow(QtWidgets.QMainWindow):
             self.statusBar().showMessage(f"Auto filter failed: {exc}")
             return
 
-        # Build excluded_by_dfm from the returned DataFrame
-        excluded_by_dfm: dict[int, list[int]] = {}
+        # The chambers the cutoffs remove, from the returned DataFrame
+        found: set[tuple[int, int]] = set()
         if removed is not None and not removed.empty:
             for _, row in removed.iterrows():
-                dfm_id  = int(row["DFM"])
-                chamber = int(row["Chamber"])
-                excluded_by_dfm.setdefault(dfm_id, []).append(chamber)
+                found.add((int(row["DFM"]), int(row["Chamber"])))
 
-        self._apply_exclusions(excluded_by_dfm)
+        ## Added to the ticks already there, never in place of them: a
+        ## chamber excluded by hand (a fly found dead) is not let back in
+        ## because the cutoffs pass it.  Replacing them dropped every hand
+        ## exclusion from the next save without a word.
+        ticked = {(dfm_id, chamber)
+                  for dfm_id, chambers in self._excluded_chambers_by_dfm().items()
+                  for chamber in chambers}
+        combined: dict[int, list[int]] = {}
+        for dfm_id, chamber in sorted(ticked | found):
+            combined.setdefault(dfm_id, []).append(chamber)
+        self._apply_exclusions(combined)
 
-        n = sum(len(v) for v in excluded_by_dfm.values())
-        if n == 0:
+        added = len(found - ticked)
+        kept = (f"  The {len(ticked)} chamber(s) already ticked stay ticked."
+                if ticked else "")
+        if added == 0:
             constants = (self._exp.global_constants or {})
             if not constants:
                 self.statusBar().showMessage(
                     "Auto filter: no cutoffs under global.constants in flic_config.yaml — "
-                    "no chambers removed."
+                    "no chambers removed." + kept
                 )
+            elif found:
+                self.statusBar().showMessage(
+                    "Auto filter: every chamber the cutoffs remove is already ticked."
+                    + kept)
             else:
-                self.statusBar().showMessage("Auto filter: all chambers passed — none excluded.")
+                self.statusBar().showMessage(
+                    "Auto filter: all chambers passed — none excluded." + kept)
         else:
             self.statusBar().showMessage(
-                f"Auto filter: {n} chamber(s) marked excluded. "
-                f"Click 'Save Exclusions…' to keep them."
+                f"Auto filter: {added} chamber(s) marked excluded." + kept
+                + "  Click 'Save Exclusions…' to keep them."
             )
 
     # ------------------------------------------------------------------

@@ -2053,22 +2053,23 @@ class Project:
         this view excludes (its own and ``also_exclude``), and the
         auto-removal table saved by a run.  A Slice reads its own.
         """
-        from .exclusions import read_exclusions
+        from .exclusions import read_exclusion_notes
 
         rows: list[dict] = []
         for name in self._pooled_members():
             directory = self.member_dir(name)
-            groups = read_exclusions(directory)
+            groups = read_exclusion_notes(directory)
             seen: set[tuple[int, int]] = set()
             for group in self.exclusion_groups:
-                for dfm_id, chambers in (groups.get(group) or {}).items():
-                    for chamber in chambers:
-                        if (int(dfm_id), int(chamber)) in seen:
-                            continue
-                        seen.add((int(dfm_id), int(chamber)))
-                        rows.append({"Experiment": name, "DFM": int(dfm_id),
-                                     "Chamber": int(chamber), "Source": "manual",
-                                     "Note": f"group '{group}'"})
+                for (dfm_id, chamber), note in sorted((groups.get(group) or {}).items()):
+                    if (int(dfm_id), int(chamber)) in seen:
+                        continue
+                    seen.add((int(dfm_id), int(chamber)))
+                    ## The row's own note ("fly died") first: why, then where.
+                    rows.append({"Experiment": name, "DFM": int(dfm_id),
+                                 "Chamber": int(chamber), "Source": "manual",
+                                 "Note": (f"{note} (group '{group}')" if note
+                                          else f"group '{group}'")})
             auto = os.path.join(self.member_output_dir(name), "analysis",
                                 "removed_chambers.csv")
             if os.path.isfile(auto):

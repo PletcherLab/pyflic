@@ -174,7 +174,11 @@ row to load it — once the load finishes, the Experiment group expands to its s
 something with it. No panel is opened: the sub-strip is the menu of what you can now do,
 and which of those you want is your call.
 
-Right-click a member for Edit config…, QC viewer… and Open folder.
+Right-click a member for **Edit…**, **All settings…**, **QC viewer…** and **Open folder**.
+**Edit…** opens its config in the **Experiment Editor**: its About, design and chamber map.
+**All settings…** opens the same file in the **Config Editor**, which has every other
+setting and no About. They are the two buttons of
+[Member configs…](concepts-project.md#the-member-configs-dialog), with the same words.
 
 **Red rows are blocked members** — folders a run cannot use as they stand, including ones
 the Project cannot even see yet because they have no config. Hover for the reason. These

@@ -1,5 +1,5 @@
-"""The Hub's members table: right-click a member for Edit config…, QC viewer…
-and Open folder.  Headless, on tiny synthetic recordings."""
+"""The Hub's members table: right-click a member for Edit…, All settings…,
+QC viewer… and Open folder.  Headless, on tiny synthetic recordings."""
 
 from __future__ import annotations
 
@@ -89,10 +89,11 @@ def _right_click(hub, monkeypatch, name: str, choose: str | None = None):
     return seen
 
 
-def test_the_menu_has_three_items_in_order(hub, monkeypatch):
+def test_the_menu_has_four_items_in_order(hub, monkeypatch):
     items = _right_click(hub, monkeypatch, "alpha")
     assert items == [
-        ("Edit config…", True),
+        ("Edit…", True),
+        ("All settings…", True),
         ("QC viewer…", True),
         ("Open folder", True),
     ]
@@ -105,14 +106,29 @@ def test_empty_space_shows_no_menu(hub, monkeypatch):
     assert called == []
 
 
-def test_edit_config_opens_the_editor_on_that_row(hub, monkeypatch):
-    opened = []
-    monkeypatch.setattr(hub, "_open_config_editor_on", opened.append)
+def test_edit_opens_the_experiment_editor_on_that_row(hub, monkeypatch):
+    """Its About, design and chamber map: the Member configs dialog's Edit…,
+    and what Create member's Edit config… opens."""
+    opened, settings = [], []
+    monkeypatch.setattr(hub, "_open_experiment_editor_on", opened.append)
+    monkeypatch.setattr(hub, "_open_config_editor_on", settings.append)
     ## beta is neither selected nor loaded.
-    _right_click(hub, monkeypatch, "beta", choose="Edit config…")
+    _right_click(hub, monkeypatch, "beta", choose="Edit…")
     assert [Path(p) for p in opened] == [
         Path(hub.project.member_dir("beta")) / "flic_config.yaml"
     ]
+    assert settings == []
+
+
+def test_all_settings_opens_the_config_editor_on_that_row(hub, monkeypatch):
+    opened, about = [], []
+    monkeypatch.setattr(hub, "_open_config_editor_on", opened.append)
+    monkeypatch.setattr(hub, "_open_experiment_editor_on", about.append)
+    _right_click(hub, monkeypatch, "beta", choose="All settings…")
+    assert [Path(p) for p in opened] == [
+        Path(hub.project.member_dir("beta")) / "flic_config.yaml"
+    ]
+    assert about == []
 
 
 def test_open_folder_opens_the_rows_folder(hub, monkeypatch):
@@ -149,4 +165,5 @@ def test_qc_viewer_for_the_loaded_member_hands_it_over(hub, monkeypatch):
 
 def test_a_blocked_row_disables_the_qc_viewer_and_a_missing_config(hub, monkeypatch):
     items = dict(_right_click(hub, monkeypatch, "gamma"))
-    assert items == {"Edit config…": False, "QC viewer…": False, "Open folder": True}
+    assert items == {"Edit…": False, "All settings…": False, "QC viewer…": False,
+                     "Open folder": True}

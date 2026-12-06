@@ -301,7 +301,9 @@ On the **Feeding Summary** tab, tick the chambers to exclude — or the wells, o
 Exclude Wells panel. **Save Exclusions…** asks for a group name, offering the experiment's
 own exclusion group (its design's `exclusion_group:`, `general` when it names none; a
 Slice's own group when a Slice is loaded), and writes your current selection to that group
-in `remove_chambers.csv`, replacing the group's rows. Naming the own group of another
+in `remove_chambers.csv`, replacing the group's rows. A chamber the group already listed
+keeps its `note` (“fly died”), which the reports show as its reason; a chamber you untick
+is gone from the group, note and all. Naming the own group of another
 analysis — the whole recording's, or another Slice's — asks first, saying how many of its
 rows would be replaced. That is the intended path from
 "this chamber looks wrong" to a recorded, reusable exclusion set — see
@@ -310,10 +312,20 @@ rows would be replaced. That is the intended path from
 Name the group after the analysis it belongs to. A script's bare `remove_chambers` step
 looks for a group named after the script.
 
+Opened from the Hub on the loaded member, the viewer works on the Hub's copy, and
+exclusions are applied when a member is loaded. You need not reload it after a save: the
+Hub's next **Run QC**, **Run analysis**, **Generate plots** or Experiment Script sees that
+`remove_chambers.csv` names other chambers now, loads the member again and says so in the
+log, so the run excludes what you saved. On the Feeding Summary tab of that copy, a
+chamber the file already excluded at load is not a row at all; its tick is on the DFM
+tab's Exclude Wells panel.
+
 ## Auto Filter
 
 **Auto Filter** applies the automatic cutoffs — those under `global.constants`, or the
-Experiment Type's defaults — and ticks the chambers they would remove. For a Progressive
+Experiment Type's defaults — and ticks the chambers they would remove, beside the ones
+already ticked: a chamber you excluded by hand stays ticked even when the cutoffs pass
+it, and with no cutoffs the ticks are left as they are. For a Progressive
 Ratio experiment that includes the chamber groups whose training never completed or whose
 light QC failed. **View Criteria** shows what the last run used and why each chamber was
 selected; its window opens this section with **F1**. Review the selection before saving —

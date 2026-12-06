@@ -43,6 +43,34 @@ def _fmt_min(v: float) -> str:
     return str(int(v))
 
 
+def _chambers_phrase(pairs) -> str:
+    """``DFM 2 chamber 12, DFM 3 chambers 4, 7, 9`` for ``{(dfm, chamber)}``."""
+    by_dfm: dict[int, list[int]] = {}
+    for dfm_id, chamber in sorted(pairs):
+        by_dfm.setdefault(int(dfm_id), []).append(int(chamber))
+    return ", ".join(
+        f"DFM {d} chamber{'s' if len(cs) > 1 else ''} {', '.join(map(str, cs))}"
+        for d, cs in by_dfm.items())
+
+
+def _exclusion_change(before: dict, after: dict, dfms: set) -> str | None:
+    """What *after* excludes that *before* does not, and the reverse, among
+    the DFMs in *dfms*; ``None`` when they agree (ADR-0033)."""
+    def pairs(by_dfm: dict) -> set[tuple[int, int]]:
+        return {(int(d), int(c)) for d, cs in by_dfm.items() if int(d) in dfms
+                for c in cs}
+
+    was, now = pairs(before), pairs(after)
+    if was == now:
+        return None
+    parts = []
+    if now - was:
+        parts.append("now excluded: " + _chambers_phrase(now - was))
+    if was - now:
+        parts.append("no longer excluded: " + _chambers_phrase(was - now))
+    return "; ".join(parts)
+
+
 @dataclass(slots=True)
 class Experiment:
     """
@@ -86,6 +114,15 @@ class Experiment:
     filter_criteria_summary: str = field(default="")
     excluded_chambers: dict[int, list[int]] = field(default_factory=dict)
     exclusion_group: str | None = None
+    #: The chambers ``remove_chambers.csv`` excluded, its groups merged, when
+    #: the loader read it: what :meth:`exclusions_changed` compares the file
+    #: with (ADR-0033).  ``None``: the load applied no group.
+    exclusions_read: dict[int, list[int]] | None = None
+    #: ``{(dfm, chamber): note}`` from the same file, for the report's Reason.
+    exclusion_notes: dict[tuple[int, int], str] = field(default_factory=dict)
+    #: ``{(dfm, chamber): treatment}`` of each chamber excluded at load,
+    #: taken before the exclusion removed it from the design.
+    excluded_treatments: dict[tuple[int, int], str] = field(default_factory=dict)
     #: The Slice this experiment is (ADR-0020), or ``None`` for the whole
     #: recording; its outputs then go to ``slices/<name>/``.
     slice: Slice | None = None
@@ -153,6 +190,54 @@ class Experiment:
 
         return slices.groups_label(slices.exclusion_groups(self.exclusion_group,
                                                            self.also_exclude))
+
+    def _exclusions_on_disk(self):
+        """``(chambers, notes)`` for this experiment's groups as
+        ``remove_chambers.csv`` holds them now, or ``None`` when its load
+        applied no group.  An experiment the loader did not build (a test's
+        stand-in, which may skip ``__init__``) applied none."""
+        if (getattr(self, "exclusions_read", None) is None
+                or getattr(self, "experiment_dir", None) is None):
+            return None
+        from . import slices
+        from .exclusions import read_applied
+
+        return read_applied(self.experiment_dir,
+                            slices.exclusion_groups(self.exclusion_group,
+                                                    self.also_exclude))
+
+    def exclusions_changed(self) -> str | None:
+        """What ``remove_chambers.csv`` excludes now and did not when this
+        experiment was loaded, and the reverse, as a phrase: ``"now
+        excluded: DFM 3 chamber 8; no longer excluded: DFM 2 chamber 12"``.
+        ``None`` when its groups still name the same chambers of its DFMs,
+        or when its load applied no group (ADR-0033)."""
+        on_disk = self._exclusions_on_disk()
+        if on_disk is None:
+            return None
+        return _exclusion_change(self.exclusions_read or {}, on_disk[0],
+                                 set(self.dfms))
+
+    def with_exclusions_as_saved(self) -> tuple["Experiment", str | None]:
+        """This experiment as ``remove_chambers.csv`` stands now (ADR-0033).
+
+        Exclusions are applied when an experiment is loaded, so one held
+        open (the Hub's loaded member) keeps the chambers the file named
+        then.  Returns ``(self, None)`` when the file still names the same
+        chambers (their notes re-read), and otherwise this experiment loaded
+        again the way it was loaded, with what changed
+        (:meth:`exclusions_changed`).
+        """
+        on_disk = self._exclusions_on_disk()
+        if on_disk is None:
+            return self, None
+        chambers, notes = on_disk
+        changed = _exclusion_change(self.exclusions_read or {}, chambers,
+                                    set(self.dfms))
+        if changed is None:
+            self.exclusion_notes = notes
+            return self, None
+        return self.load_slice(self.slice_name), changed
 
     def get_dfm(self, dfm_id: int) -> DFM | None:
         """Return the DFM with the given id, or None if it does not exist."""

@@ -523,16 +523,14 @@ def load_experiment_yaml(
     # Read file-based exclusions once before the DFM loop: the own group and
     # every group it also excludes.  No group at all (exclusion_group=None)
     # loads the design as written.
-    from .exclusions import read_exclusions as _read_exclusions
+    from .exclusions import read_applied as _read_applied
     file_excl_for_group: dict[int, list[int]] = {}
+    file_excl_notes: dict[tuple[int, int], str] = {}
     applied_groups: list[str] = []
     if apply_exclusions:
         applied_groups = list(_slices.exclusion_groups(exclusion_group, also_groups))
-        _all_file_excl = _read_exclusions(resolved_experiment_dir)
-        for group in applied_groups:
-            for dfm_id_, chambers_ in (_all_file_excl.get(group) or {}).items():
-                merged_ = set(file_excl_for_group.get(dfm_id_, [])) | set(chambers_)
-                file_excl_for_group[dfm_id_] = sorted(merged_)
+        file_excl_for_group, file_excl_notes = _read_applied(
+            resolved_experiment_dir, applied_groups)
         if file_excl_for_group:
             print(
                 f"\nApplying exclusion group(s) {_slices.groups_label(applied_groups)} from "
@@ -543,6 +541,9 @@ def load_experiment_yaml(
     # First pass: compute parameters and capture chamber assignments, but don't load data yet.
     dfm_specs: list[tuple[int, Parameters, dict[int, str], dict[str, str], dict[int, dict[str, str]]]] = []
     excluded_by_dfm: dict[int, list[int]] = {}
+    ## Each excluded chamber's treatment, taken before the exclusion thins
+    ## the assignments: the report names it beside the reason.
+    excluded_treatments: dict[tuple[int, int], str] = {}
     for node in dfm_nodes:
         if not isinstance(node, Mapping):
             raise ValueError("Each dfms[] entry must be an object/mapping.")
@@ -634,6 +635,8 @@ def load_experiment_yaml(
         # Apply file-based exclusions for this DFM.
         excl_set = set(file_excl_for_group.get(dfm_id, []))
         if excl_set:
+            excluded_treatments.update(
+                {(dfm_id, k): str(v) for k, v in chamber_assignments.items() if k in excl_set})
             chamber_assignments = {k: v for k, v in chamber_assignments.items() if k not in excl_set}
             chamber_factor_levels = {k: v for k, v in chamber_factor_levels.items() if k not in excl_set}
             excluded_by_dfm[dfm_id] = sorted(excl_set)
@@ -835,6 +838,11 @@ def load_experiment_yaml(
     if excluded_by_dfm:
         exp.excluded_chambers = excluded_by_dfm
     exp.exclusion_group = exclusion_group
+    ## What remove_chambers.csv said when this load read it, so a run on
+    ## this experiment can tell the file has changed since (ADR-0033).
+    exp.exclusions_read = file_excl_for_group if apply_exclusions else None
+    exp.exclusion_notes = file_excl_notes
+    exp.excluded_treatments = excluded_treatments
     ## What Experiment.load_slice needs to load a sibling Slice the same way.
     exp.load_options = {
         "config_name": config_name, "parallel": parallel, "max_workers": max_workers,

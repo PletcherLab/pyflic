@@ -1969,7 +1969,14 @@ class AnalysisHubWindow(QMainWindow):
         return keys
 
     def _project_table_menu(self, point) -> None:
-        """Right-click a member: Edit config…, QC viewer… and Open folder.
+        """Right-click a member: Edit…, All settings…, QC viewer… and Open
+        folder.
+
+        Edit… and All settings… are the Member configs dialog's two buttons,
+        with its words: the Experiment Editor (About, design, chamber map)
+        and the Config Editor (every other setting).  One "Edit config…"
+        here opened the Config Editor, which has no About, while the same
+        words after Create member opened the Experiment Editor.
 
         The row under the pointer is the member, selected or loaded or not;
         empty space shows no menu.
@@ -1987,10 +1994,17 @@ class AnalysisHubWindow(QMainWindow):
         blocked = name in {m.name for m in self.project.blocked_members()}
         config = self._config_to_open(directory)
         menu = QMenu(self)
-        edit = menu.addAction("Edit config…")
-        edit.setEnabled(config is not None)
-        if config is None:
-            edit.setToolTip(f"{name} has no flic_config.yaml to open.")
+        menu.setToolTipsVisible(True)
+        edit = menu.addAction("Edit…")
+        settings = menu.addAction("All settings…")
+        for action, tip in (
+                (edit, "Its About, design and chamber map, in the Experiment Editor."),
+                (settings, "Every setting in its flic_config.yaml, in the Config "
+                           "Editor: a DFM's optogenetics and other overrides, its "
+                           "scripts:.")):
+            action.setEnabled(config is not None)
+            action.setToolTip(tip if config is not None
+                              else f"{name} has no flic_config.yaml to open.")
         viewer = menu.addAction("QC viewer…")
         viewer.setEnabled(not blocked)
         if blocked:
@@ -1998,6 +2012,8 @@ class AnalysisHubWindow(QMainWindow):
         folder = menu.addAction("Open folder")
         chosen = menu.exec(self.project_table.viewport().mapToGlobal(point))
         if chosen is edit:
+            self._open_experiment_editor_on(config)
+        elif chosen is settings:
             self._open_config_editor_on(config)
         elif chosen is viewer:
             self._open_member_qc_viewer(name)
@@ -2500,8 +2516,8 @@ class AnalysisHubWindow(QMainWindow):
         unticked = (shown_slice_only and shown is not None
                     and shown not in sel.selected_slices(exp))
 
-        def task():
-            return run_experiment_script(exp, script, context=context)
+        def run(member):
+            return run_experiment_script(member, script, context=context)
 
         on_done = None
         if replace_tabs or shown_slice_only:
@@ -2517,7 +2533,48 @@ class AnalysisHubWindow(QMainWindow):
                 self._show_figures(result, replace=replace_tabs)
                 self.refresh()
 
-        self._start(task, label or step["action"], on_done)
+        self._start_on_member(run, label or step["action"], on_done)
+
+    def _start_on_member(self, run, label: str, on_done=None) -> bool:
+        """Start ``run(member)`` in the worker on the loaded member as its
+        ``remove_chambers.csv`` stands now (ADR-0033).
+
+        Exclusions are applied when a member is loaded.  The QC Viewer is
+        handed the Hub's loaded member and saves to the file, and so does
+        an edit outside pyFLIC, and a run on the copy loaded before the save
+        used to apply the old list, in the results and in the report alike.
+        When the file names other chambers now, the member is loaded again
+        in the worker, the log says what changed, and the run and the Hub
+        both use the new one.  *on_done* is ``_start``'s.
+        """
+        from .experiment import Experiment
+
+        exp = self.experiment
+        name = self.experiment_name
+        reloaded: dict[str, Any] = {}
+
+        def task():
+            member = exp
+            if isinstance(exp, Experiment):
+                member, changed = exp.with_exclusions_as_saved()
+                if changed is not None:
+                    print(f"[exclusions] {name}: remove_chambers.csv has changed "
+                          f"since it was loaded ({changed}).  Loaded it again, "
+                          "so this run excludes what the file says now.",
+                          flush=True)
+                    reloaded["member"] = member
+            return run(member)
+
+        def done(result):
+            if "member" in reloaded and self.experiment is exp:
+                self.experiment = reloaded["member"]
+            if on_done is not None:
+                on_done(result)
+            else:
+                self._show_figures(result)
+                self.refresh()
+
+        return self._start(task, label, done)
 
     @staticmethod
     def _figures_of_slice(result: list, shown: str | None) -> list:
@@ -2550,13 +2607,12 @@ class AnalysisHubWindow(QMainWindow):
             return
         from .script_editor.runner import ScriptContext, run_experiment_script
 
-        exp = self.experiment
         context = ScriptContext(binsize=self.spin_binsize.value())
 
-        def task():
-            return run_experiment_script(exp, recipe, context=context)
+        def run(member):
+            return run_experiment_script(member, recipe, context=context)
 
-        self._start(task, f"Experiment Script '{name}'")
+        self._start_on_member(run, f"Experiment Script '{name}'")
 
     def _find_experiment_script(self, name: str) -> dict | None:
         if self.project is not None:
