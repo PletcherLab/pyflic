@@ -34,6 +34,13 @@ SINGLE_WELL_BINNED: list[tuple[str, str, str]] = [
     ("Median Int",    "MedianInt",    "total"),
 ]
 
+#: The metrics a single-well layout's treatment comparisons test: a member's
+#: report and its Project's Combined Analysis test the same ones.  Intensity
+#: stays in the feeding summary and the report's appendix, untested.
+SINGLE_WELL_TESTED: tuple[str, ...] = (
+    "Licks", "Events", "MedDuration", "MeanDuration", "MedTimeBtw", "MeanTimeBtw",
+)
+
 #: Base metric names for the well A vs B comparison.
 WELL_CMP_METRICS: list[str] = [
     "MedDuration", "MeanDuration", "Licks", "MedTimeBtw", "MeanTimeBtw",

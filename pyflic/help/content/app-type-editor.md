@@ -14,8 +14,8 @@ Closing it refreshes those lists, so a type you have just saved can be chosen at
 
 ## The list of types
 
-On the left, every type you can use: the three that ship with pyFLIC (Custom, Hedonic,
-Progressive Ratio), then your lab's. A shipped type opens **read-only**; to change one,
+On the left, every type you can use: the four that ship with pyFLIC (Custom, Hedonic,
+Progressive Ratio, Simple 12-well), then your lab's. A shipped type opens **read-only**; to change one,
 start a type of your own from it. A file in the library that cannot be used is counted
 under the list, with the reasons in its tooltip.
 

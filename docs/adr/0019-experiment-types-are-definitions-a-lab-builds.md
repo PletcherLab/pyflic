@@ -2,6 +2,9 @@
 status: accepted
 ---
 
+> Extended by ADR-0032: pyflic ships a fourth type, Simple12Well
+> (*Simple 12-well*), for a single-well consumption assay without light.
+
 # Experiment Types are definitions a lab builds, not classes
 
 pyflic shipped three Experiment Types as code: Custom, Hedonic and

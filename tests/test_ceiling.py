@@ -110,7 +110,8 @@ def test_the_cutoff_is_validated():
     assert ceiling.ceiling_problems({"max_ceiling_minutes": "long"})
 
 
-@pytest.mark.parametrize("name", ["Custom", "Hedonic", "ProgressiveRatio"])
+@pytest.mark.parametrize("name", ["Custom", "Hedonic", "ProgressiveRatio",
+                                  "Simple12Well"])
 def test_every_type_defaults_the_cutoff(name):
     t = et.get_experiment_type(name)
     assert t.default_constants["max_ceiling_minutes"] == ceiling.DEFAULT_MAX_MINUTES

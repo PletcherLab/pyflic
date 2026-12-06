@@ -614,7 +614,7 @@ intervals and anything ending `_sec` or `Sec`; milliseconds for anything ending
 | `Licks` (single-well) | lick samples | **fourth-root transformed** when `transform_licks` is true |
 | `Events` | feeding events (bouts) | depends on `feeding_event_link_gap` |
 | `MeanDuration`, `MedDuration` | mean and median event duration, seconds | `NA` when the chamber had no events; the median is the more robust |
-| `MeanTimeBtw`, `MedTimeBtw` | mean and median length, seconds, of the stretches without feeding, including before the first event and after the last | meaningless for a chamber that never fed (it reads as the whole window, then 0) |
+| `MeanTimeBtw`, `MedTimeBtw` | mean and median length, seconds, of the stretches without feeding, including before the first event and after the last | meaningless for a chamber that never fed: it reads as the whole window. The treatment comparisons and the report's figures leave such a chamber out (ADR-0032); the CSV keeps the value |
 | `MeanInt`, `MedianInt`, `MinInt`, `MaxInt` | baselined signal inside events (contact strength, arbitrary units) | can be negative at the minimum; describe, do not over-interpret |
 | `OptoOn_sec` | seconds the well's light was on | `OnMs` sums on generation 3, sampled `OptoCol1` before |
 | `StartMin`, `EndMin` | the window the row covers | `0, 0` means the whole recording |
@@ -752,7 +752,7 @@ When `transform_licks` is true (check `summary.txt` or the Design):
 
 | Design | Lead with | Secondary |
 |---|---|---|
-| single-well consumption | `Licks`, `Events`, `MedDuration` | `MeanDuration`, intervals, time courses |
+| single-well consumption (`Simple12Well`, or Custom single-well) | `Licks`, `Events`, `MedDuration` | `MeanDuration`, `MedTimeBtw`, `MeanTimeBtw`, time courses |
 | two-well choice | `PI` (and `EventPI`) | per-well licks and events, `MedDurationA/B`, preference over time |
 | Hedonic | median bout duration at each well, plain and event-weighted (`treatment_means.csv`) | PI, licks |
 | Progressive Ratio, paired design | Test-phase `dLicksA`, `dPI`, `dPersistA`; the breaking point; the cumulative difference curve | the other `d` metrics; per-chamber metrics |
@@ -1091,7 +1091,7 @@ Facets):
 | Layout | Metrics | How a two-well metric is formed |
 |---|---|---|
 | two-well | `PI`, `EventPI`, `Licks`, `Events`, `MedDuration` | `Licks` = `LicksA + LicksB` (a sum of **fourth roots** when transformed, not the root of the total); `Events` = `EventsA + EventsB`; `MedDuration` = **well A only** |
-| single-well | `Licks`, `Events`, `MedDuration`, `MeanDuration` | as stored |
+| single-well | `Licks`, `Events`, `MedDuration`, `MeanDuration`, `MedTimeBtw`, `MeanTimeBtw` | as stored |
 
 The reports label these "Licks (A + B)" and "Median duration, A (s)" with the
 well names substituted.
@@ -1374,13 +1374,14 @@ is on the fourth-root scale.
 
 ## 10. Playbooks
 
-### 10.1 Single-well consumption (Custom, `chamber_layout: single_well`)
+### 10.1 Single-well consumption (`Simple12Well`, or Custom with `chamber_layout: single_well`)
 
 - Treatments and n per treatment, DFM and Member.
 - QC: integrity, breaks, dead wells, exclusions by treatment. No crosstalk checks
   apply.
-- Results: `Licks` (transformed), `Events`, `MedDuration`, `MeanDuration` by
-  treatment and Facet; time courses from the binned summary.
+- Results: `Licks` (transformed), `Events`, `MedDuration`, `MeanDuration`,
+  `MedTimeBtw`, `MeanTimeBtw` by treatment and Facet; time courses from the binned
+  summary. `MeanInt` and `MedianInt` are reported, not tested.
 - Statistics: per-chamber Welch or Tukey; mixed model in a Project.
 - Caveats: lick transform; empty chambers; recording length per DFM.
 

@@ -17,7 +17,7 @@ def test_custom_is_the_absence_of_a_type():
 def test_registry_lists_the_shipped_types():
     names = [t.name for t in et.available_experiment_types()]
     assert names[0] == "Custom"          # Custom always first
-    assert set(names) == {"Custom", "Hedonic", "ProgressiveRatio"}
+    assert set(names) == {"Custom", "Hedonic", "ProgressiveRatio", "Simple12Well"}
 
 
 @pytest.mark.parametrize("retired,layout", [

@@ -46,6 +46,8 @@ METRIC_LABELS: dict[str, str] = {
 SINGLE_WELL_LABELS: dict[str, str] = {
     "Licks": "Licks", "Events": "Events",
     "MedDuration": "Median duration (s)", "MeanDuration": "Mean duration (s)",
+    "MedTimeBtw": "Median time between events (s)",
+    "MeanTimeBtw": "Mean time between events (s)",
 }
 
 #: How a label says its licks are on the fourth-root scale

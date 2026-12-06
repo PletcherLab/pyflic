@@ -420,7 +420,11 @@ def _qc_blocks(project) -> list[Any]:
 
 def _results_blocks(project, summary: pd.DataFrame, facet) -> list[Any]:
     specs = pubfigures.load_project_specs(project.project_directory)
-    _facet_frame, binned = pubfigures.project_frames(project)
+    pooled, binned = pubfigures.project_frames(project)
+    ## A Project with no Facets has no facet table: its faceted figures draw
+    ## from the pooled summary, as the Plot Editor's do (project_frames).
+    ## The statistics below still take the facet table as it is.
+    figures_from = facet if facet is not None and not facet.empty else pooled
     report_set = project.experiment_type.report_set(project.chamber_layout)
     names = project.design_global.get("well_names") or {}
     two_well = project.chamber_layout == "two_well"
@@ -439,7 +443,7 @@ def _results_blocks(project, summary: pd.DataFrame, facet) -> list[Any]:
             continue
         info = pubfigures.PLOT_TYPES[plot_id]
         try:
-            figure = _pooled_figure(project, plot_id, facet, binned, specs)
+            figure = _pooled_figure(project, plot_id, figures_from, binned, specs)
         except Exception as exc:  # noqa: BLE001
             blocks.append(rl.Callout(f"{info['display']}: could not be drawn ({exc}).",
                                      tone="failed"))

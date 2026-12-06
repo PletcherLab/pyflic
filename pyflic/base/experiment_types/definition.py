@@ -3,9 +3,9 @@
 An Experiment Type is data, not a class: a reusable definition of an assay's
 shape that combines the **Analysis Modules** pyflic provides
 (:mod:`pyflic.base.analysis_modules`) and never creates one.  The shipped
-types (Custom, Hedonic, ProgressiveRatio) are definitions too, read-only, in
-``experiment_types/shipped/``; a lab's own are built in the Experiment Type
-Editor, kept in the lab library and copied beside the data that uses them
+types (Custom, Hedonic, ProgressiveRatio, Simple12Well) are definitions too,
+read-only, in ``experiment_types/shipped/``; a lab's own are built in the
+Experiment Type Editor, kept in the lab library and copied beside the data that uses them
 (:mod:`pyflic.base.experiment_types.library`).
 
 The file, every key but ``name`` optional::

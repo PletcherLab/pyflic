@@ -2,8 +2,8 @@
 
 Three places, read in this order for a name:
 
-* **Shipped**: ``experiment_types/shipped/*.yaml`` — Custom, Hedonic and
-  ProgressiveRatio, read-only and referenced by name.
+* **Shipped**: ``experiment_types/shipped/*.yaml`` — Custom, Hedonic,
+  ProgressiveRatio and Simple12Well, read-only and referenced by name.
 * **The copy**: ``experiment_type.yaml`` beside ``project.yaml`` (for a
   Project and every Member) or beside a standalone ``flic_config.yaml``.  A
   lab type travels with the data this way, so the data analyses the same on

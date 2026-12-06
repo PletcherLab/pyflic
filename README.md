@@ -293,7 +293,7 @@ plans removed once they were built.
 
 The Experiment Type (`experiment_type:`) names the assay; the chamber layout
 (`chamber_layout:`, `single_well` or `two_well`) is set apart from it (ADR-0007). A type is
-a definition, not code (ADR-0019). pyflic ships three, read-only, and a lab builds its own
+a definition, not code (ADR-0019). pyflic ships four, read-only, and a lab builds its own
 in the Experiment Type Editor (`pyflic-types`, or the Hub's Tools panel) by combining
 Analysis Modules — Progressive Ratio, Hedonic, Paired and yoked, Light and dark — with its
 layout, the light it expects, and the Control Comparison its report leads with. The lab's
@@ -307,6 +307,7 @@ editor, the Hub and `pyflic lint` say when that copy differs from the library's.
 | `Custom` (the default) | `single_well` or `two_well` | any, or none | Paired and yoked, Light and dark | Any design: feeding summary, preference index on two wells, and for an optogenetic recording the light QC and light behaviour of whatever Paradigms it ran |
 | `Hedonic` | `two_well` | none | Hedonic | Hedonic feeding with weighted duration analysis, without light |
 | `ProgressiveRatio` | `two_well` | ProgressiveRatio, FixedRatio (OpenLoop beside them) | Progressive Ratio, Light and dark | Progressive or fixed ratio training and test, with breaking point detection, with or without yoked controls |
+| `Simple12Well` | `single_well` | none | none | One fly per chamber, twelve chambers per DFM, one food, no light: licks, events, bout durations and time between events by treatment (ADR-0032) |
 
 A recording whose `Program.txt` runs a Paradigm type its Experiment Type does not expect
 stops loading and names it. A Progressive Ratio program with a ClosedLoop Training

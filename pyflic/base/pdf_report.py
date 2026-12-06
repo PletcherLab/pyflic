@@ -591,10 +591,14 @@ def _summary_frames(experiment: Experiment, options: ReportOptions
 
 
 def _value(frame: pd.DataFrame, metric: str, *, transformed: bool = False) -> pd.Series:
-    from .analytics import _resolve_metric_col
+    """*metric* per row, as the treatment comparisons read it: a time between
+    events is left out where a chamber has no feeding event, so a figure's
+    mean is the table's (``analytics._measured_between_events``)."""
+    from .analytics import _measured_between_events, _resolve_metric_col
 
-    return pd.to_numeric(_resolve_metric_col(frame, metric, transformed=transformed),
-                         errors="coerce")
+    value = pd.to_numeric(_resolve_metric_col(frame, metric, transformed=transformed),
+                          errors="coerce")
+    return _measured_between_events(frame, metric, value)
 
 
 #: Metrics measured on feeding events (bout durations and the gaps between
@@ -707,11 +711,12 @@ def _generic_results(experiment: Experiment, options: ReportOptions) -> list[Any
                               title="Preference over time",
                               caption=f"Mean ± SEM PI per treatment in "
                                       f"{options.binsize_min:g}-minute bins."))
+    timed = ("median bout duration in seconds" if two_well else
+             "bout durations and the time between feeding events in seconds")
     blocks += [
         rl.Heading("Consumption", level=2),
-        rl.Paragraph(f"Licks and feeding events per chamber{tx}, {per}; median bout "
-                     f"duration in seconds.  The diamond and bars are the treatment "
-                     f"mean ± SEM."),
+        rl.Paragraph(f"Licks and feeding events per chamber{tx}, {per}; {timed}.  The "
+                     f"diamond and bars are the treatment mean ± SEM."),
         rl.PlotRow([
             rl.Plot(_dot(experiment, frame, "Licks", label("Licks") + tx, facet_col,
                          transformed=options.transform_licks),
@@ -735,7 +740,17 @@ def _generic_results(experiment: Experiment, options: ReportOptions) -> list[Any
             rl.Plot(_dot(experiment, frame, "MeanDuration", label("MeanDuration"),
                          facet_col), title=label("MeanDuration")),
         ], height=3.0))
-        stat_metrics = ["Licks", "Events", "MedDuration", "MeanDuration"]
+        ## Every metric the comparisons test has its figure, as the Project's
+        ## statistics test the same ones (SINGLE_WELL_TESTED).
+        blocks.append(rl.PlotRow([
+            rl.Plot(_dot(experiment, frame, "MedTimeBtw", label("MedTimeBtw"), facet_col),
+                    title=label("MedTimeBtw")),
+            rl.Plot(_dot(experiment, frame, "MeanTimeBtw", label("MeanTimeBtw"),
+                         facet_col), title=label("MeanTimeBtw")),
+        ], height=3.0))
+        from .metrics import SINGLE_WELL_TESTED
+
+        stat_metrics = list(SINGLE_WELL_TESTED)
     if compare:
         blocks += rc.stats_table(treatment_comparisons(frames, stat_metrics,
                                                        transformed=options.transform_licks),

@@ -189,7 +189,7 @@ names, its **Analysis Modules**, the Plot Specs it brings, the default
 standalone config names with `experiment_type:`. It combines analyses pyflic
 provides and never creates one, and it is complete in itself, never built on
 another type. pyflic ships some, read-only (Custom, Hedonic,
-ProgressiveRatio); a lab builds the rest in the **Experiment Type Editor**,
+ProgressiveRatio, Simple12Well); a lab builds the rest in the **Experiment Type Editor**,
 and the data that uses one carries its own copy. What changes from study to
 study (factor levels, `well_names`, detection `params:`) stays in the Design.
 The Opto Program is checked against the light the type expects; how that
@@ -202,11 +202,21 @@ Linear / Repeating / Circadian / Constant).
 **Custom Experiment**:
 The Experiment Type that accepts any light or none: the permissive freeform
 mode, where the config is driven directly by `chamber_layout:` with no
-constraints. It is the type for a recording with no optogenetics, and it
-takes any light it does find from the Opto Program without constraint. A
-config with no `experiment_type` key IS a Custom Experiment. Selectable
-explicitly too.
+constraints. It is the type for a recording with no optogenetics that no
+other type describes, and it takes any light it does find from the Opto
+Program without constraint. A config with no `experiment_type` key IS a
+Custom Experiment. Selectable explicitly too.
 _Avoid_: generic, freeform, none.
+
+**Simple 12-well**:
+The shipped Experiment Type `Simple12Well` (ADR-0032): one fly in each chamber
+of a single-well DFM, twelve to a DFM, each chamber offering one food, and no
+light. It owns the `single_well` layout, expects no light, includes no
+Analysis Module and draws no preference figure; the Design names its factors
+and levels. Its results are the single-well feeding summary, compared across
+treatments like any other type's.
+_Avoid_: single-well type (`single_well` is the layout, and a retired type
+name), consumption type, no-choice.
 
 **Analysis Module**:
 One analysis pyflic provides that an Experiment Type may include — the

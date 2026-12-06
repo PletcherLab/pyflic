@@ -1,0 +1,18 @@
+format: 1
+name: Simple12Well
+display_name: Simple 12-well
+description: >-
+  A simple feeding assay: one fly in each chamber of a single-well DFM, twelve
+  chambers per DFM, each chamber offering one food. There is no choice and no
+  light, so there is no preference index and no Opto Program. Each chamber's
+  licks, feeding events, bout durations and time between events are compared
+  across the design's treatments, and its signal intensity is reported.
+chamber_layout: single_well
+## No light (ADR-0019, ADR-0032): a recording whose program lights a well is
+## not this assay and fails to load. A program whose wells are all Off runs
+## nothing, so PyMCU's Program.txt for an unlit run is welcome.
+light: none
+## No Analysis Module: no paired and yoked chambers, no light and dark, no
+## hedonic durations. The single-well layout's feeding summary is the result.
+plots: [faceted_licks, faceted_events, faceted_medduration, timecourse_licks,
+        timecourse_events]

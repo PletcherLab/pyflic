@@ -559,6 +559,7 @@ def treatment_comparisons(
                 continue
             value = pd.to_numeric(_resolve_metric_col(frame, metric, transformed=transformed),
                                   errors="coerce")
+            value = _measured_between_events(frame, metric, value)
             if value.isna().all():
                 continue
             data = pd.DataFrame({
@@ -615,6 +616,26 @@ def treatment_comparisons(
                     "test": test,
                 })
     return rows
+
+
+#: Metrics measured between feeding events.  A chamber with no feeding event
+#: has no time between events, yet R's ``Get.Intervals`` rule, which the
+#: feeding summary keeps, gives it one interval: the whole window.
+BETWEEN_EVENT_METRICS: tuple[str, ...] = ("MedTimeBtw", "MeanTimeBtw")
+
+
+def _measured_between_events(frame: pd.DataFrame, metric: str,
+                             value: pd.Series) -> pd.Series:
+    """*value* with a time between events left out (NaN) in each row of
+    *frame* that has no feeding event, as its bout durations already are
+    (ADR-0032).  Every other metric, and a frame with no ``Events``, as it
+    is."""
+    if metric not in BETWEEN_EVENT_METRICS:
+        return value
+    events = pd.to_numeric(_resolve_metric_col(frame, "Events"), errors="coerce")
+    if events.isna().all():
+        return value
+    return value.where(events > 0)
 
 
 def _resolve_metric_col(df: pd.DataFrame, metric: str, *,

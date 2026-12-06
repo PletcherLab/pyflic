@@ -2213,10 +2213,14 @@ class Project:
     # ------------------------------------------------------------------
 
     def metrics(self) -> list[str]:
-        """The metrics the pooled statistics report, by Chamber Layout."""
+        """The metrics the pooled statistics report, by Chamber Layout: on
+        one well, those a member's report tests too
+        (:data:`~pyflic.base.metrics.SINGLE_WELL_TESTED`)."""
         if self.chamber_layout == "two_well":
             return ["PI", "EventPI", "Licks", "Events", "MedDuration"]
-        return ["Licks", "Events", "MedDuration", "MeanDuration"]
+        from .metrics import SINGLE_WELL_TESTED
+
+        return list(SINGLE_WELL_TESTED)
 
     def comparison_rows(self, summary: pd.DataFrame,
                         facet: pd.DataFrame | None) -> list[dict]:

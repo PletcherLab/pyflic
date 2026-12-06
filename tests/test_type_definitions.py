@@ -148,7 +148,7 @@ def test_a_lab_type_is_saved_listed_and_resolved(lab):
     library.save_to_library(definition)
     assert (lab / "HedonicClosedLoop.yaml").is_file()
     names = [t.name for t in et.available_experiment_types()]
-    assert names[:3] == ["Custom", "Hedonic", "ProgressiveRatio"]
+    assert names[:4] == ["Custom", "Hedonic", "ProgressiveRatio", "Simple12Well"]
     assert "HedonicClosedLoop" in names
     etype = et.get_experiment_type("hedonic_closed_loop")
     assert etype.name == "HedonicClosedLoop" and etype.resolved_from == "library"

@@ -87,7 +87,7 @@ def test_type_menu_offers_the_registry_and_not_the_retired_layouts(editor):
     """
     names = {editor._experiment_type_combo.itemData(i)
              for i in range(editor._experiment_type_combo.count())}
-    assert names == {"Custom", "Hedonic", "ProgressiveRatio"}
+    assert names == {"Custom", "Hedonic", "ProgressiveRatio", "Simple12Well"}
     assert "two_well" not in names and "single_well" not in names
 
 

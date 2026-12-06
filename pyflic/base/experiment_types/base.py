@@ -11,8 +11,8 @@ module that carries maths of its own names its subclass.
 
 Since ADR-0019 a type is data: one instance of this class built from a
 :class:`~pyflic.base.experiment_types.definition.TypeDefinition` — a
-shipped one (Custom, Hedonic, ProgressiveRatio) or a lab's own — whose
-modules supply the behaviour that used to be subclass code.  Per ADR-0007 a
+shipped one (Custom, Hedonic, ProgressiveRatio, Simple12Well) or a lab's
+own — whose modules supply the behaviour that used to be subclass code.  Per ADR-0007 a
 type **owns** its fixed fields — a typed ``flic_config.yaml`` omits
 ``chamber_layout`` and ``params.chamber_size`` and they are derived here,
 never written to disk.  Built from no definition, the class is the

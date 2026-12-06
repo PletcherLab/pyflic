@@ -14,7 +14,7 @@ config is written.
 `two_well` was never an assay. It described a plate, which is why a hedonic experiment had
 to be "a kind of two-well experiment" to exist at all. Now it is what it always was.
 
-pyFLIC ships three types. A lab defines the rest itself, in the
+pyFLIC ships four types. A lab defines the rest itself, in the
 [Experiment Type Editor](app-type-editor.md), from the analyses pyFLIC provides.
 
 ## What a config says
@@ -50,10 +50,11 @@ the layout open (`chamber_layout: either`) states it the same way, beside its
 | *(omitted)* / `Custom` | as stated | any, or none | No type-level constraints wanted: a recording with no light, or any light program you do not want to declare |
 | `Hedonic` | `two_well` | none | A two-well hedonic design, where bout duration matters, recorded without light |
 | `ProgressiveRatio` | `two_well` | ProgressiveRatio or FixedRatio | A ratio program, with or without yoked controls: a light earned by feeding, and a breaking point |
+| `Simple12Well` (*Simple 12-well*) | `single_well` | none | One fly in each of a DFM's twelve chambers, one food, no light: how much each treatment eats |
 
 Custom includes the Paired and yoked and the Light and dark modules, Hedonic the Hedonic
-module, and ProgressiveRatio the Progressive Ratio and Light and dark modules (see
-[Analysis Modules](#analysis-modules)). Hedonic and ProgressiveRatio also set default
+module, ProgressiveRatio the Progressive Ratio and Light and dark modules, and
+Simple12Well none (see [Analysis Modules](#analysis-modules)). Hedonic and ProgressiveRatio also set default
 quality cutoffs: `min_untransformed_licks_cutoff: 20`, `max_med_duration_cutoff: 13` and
 `max_events_cutoff: 150000`.
 
@@ -207,7 +208,18 @@ treatment, giving 12 chambers per DFM. There is no preference index — with one
 there is nothing to prefer — and `correct_for_dual_feeding` defaults to `false`, since
 there is no neighbouring well to bleed in.
 
-Use it for consumption assays: how much did each treatment group eat.
+Use it for consumption assays: how much did each treatment group eat. The shipped
+[Simple 12-well](#simple-12-well) type is this layout with no light.
+
+The treatment comparisons test `Licks`, `Events`, `MedDuration`, `MeanDuration`,
+`MedTimeBtw` and `MeanTimeBtw`, in an experiment's report and in a Project's Combined
+Analysis alike. Signal intensity (`MeanInt`, `MedianInt`) is in the feeding summary and
+the report's *All feeding metrics* figure, and is not tested.
+
+A chamber whose fly never fed has no time between events, yet the feeding summary gives it
+the whole window, the way the R pipeline counts intervals. The comparisons and the
+report's time-between figures leave such a chamber out, as they already leave out its bout
+durations; `feeding_summary.csv` keeps the value.
 
 ### `two_well`
 
@@ -220,6 +232,38 @@ shipped Hedonic and Progressive Ratio types set them by default.
 The details that matter here — `pi_direction`, counterbalancing, and dual-feeding
 correction — are covered in
 [Two-well choice and the preference index](concepts-two-well-pi.md).
+
+### Simple 12-well
+
+`experiment_type: Simple12Well`. One fly in each chamber of a single-well DFM, twelve to a
+DFM, every chamber offering one food. There is no choice, so no preference index and no
+Well A or Well B, and no light, so no Opto Program to judge:
+
+```yaml
+global:
+  experiment_type: Simple12Well
+  experimental_design_factors:
+    Treatment: [Fed, Starved]
+```
+
+The type owns the layout, so the config states neither `chamber_layout` nor
+`params.chamber_size`. It names no factors of its own: the design declares its factors and
+levels as usual, and each chamber's treatment comes from them. A program that lights a well
+fails to load; the `Program.txt` PyMCU writes for an unlit run, every well `Off`, is
+welcome. Under `optogenetics: auto` a firmware-4 `Program.txt` still puts its DFMs under
+the light QC, which then checks that no LED was ever lit; `optogenetics: no` in the design
+turns that off.
+
+Its results are the single-well layout's: each chamber's licks, feeding events, bout
+durations, time between events and signal intensity in the feeding summary, the per-well QC,
+and the [comparisons](#single-well) every single-well experiment makes. Its report shows
+licks, events and median duration by treatment, and licks and events over time. A Project
+pools its members' chambers by treatment, as for any type.
+
+To move a Custom single-well Project to it, name `experiment_type: Simple12Well` in the
+design in place of `chamber_layout: single_well`, in the Project design editor. Saving
+there drops `pi_direction` and `correct_for_dual_feeding`, which an older single-well design
+may still carry and which one well never reads.
 
 ### Hedonic
 
