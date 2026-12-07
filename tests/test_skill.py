@@ -317,7 +317,9 @@ def test_the_plugin_is_laid_out_as_claude_code_loads_one():
 
 def test_the_skill_head_is_what_claude_code_reads():
     text = _skill_text()
-    assert text.startswith("---\n")
+    ## Claude Code finds the head with /^---\s*\n([\s\S]*?)---\s*\n?/, so a
+    ## checkout with Windows line ends (core.autocrlf) reads the same.
+    assert re.match(r"---\r?\n", text)
     head = lookups._skill_head(text)
     assert head["name"] == _SKILL.parent.name == "pyflic"
     ## Claude Code cuts description and when_to_use at 1,536 characters.

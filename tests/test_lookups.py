@@ -41,16 +41,23 @@ DFM_TEXT = "Date,Time,MSec,Sample,W1\n1/1/2026,10:00:00,0,1,0\n"
 
 #: A folder name and a file name that break careless quoting: a leading dash,
 #: quotes, a shell variable, a semicolon, a line break and a letter outside ASCII.
-HOSTILE_FOLDER = "-rec \"q\" 'x' $HOME; ü\nnext"
-HOSTILE_FILE = "notes $(id); \"x\"\n.txt"
+#: Windows cannot have a double quote or a line break in a name, so there they
+#: break careless quoting with what cmd and PowerShell read: & % ^ and a backtick.
+if os.name == "nt":
+    HOSTILE_FOLDER = "-rec 'x' $HOME; ü & %PATH% ^next"
+    HOSTILE_FILE = "notes $(id); 'x' `y` & %TEMP%.txt"
+else:
+    HOSTILE_FOLDER = "-rec \"q\" 'x' $HOME; ü\nnext"
+    HOSTILE_FILE = "notes $(id); \"x\"\n.txt"
 
 
 # --------------------------------------------------------------------------- folders
 
 
 def _write(path: Path, text: str) -> None:
+    """*text* exactly, with ``\n`` line ends on every system."""
     path.parent.mkdir(parents=True, exist_ok=True)
-    path.write_text(text, encoding="utf-8")
+    path.write_text(text, encoding="utf-8", newline="")
 
 
 def _recording(folder: Path, *, filed: bool, config: bool, ids=(1, 2)) -> Path:
@@ -173,6 +180,10 @@ def _all_paths(answer) -> list[str]:
 
 root_only = pytest.mark.skipif(hasattr(os, "geteuid") and os.geteuid() == 0,
                                reason="root may write a read-only folder")
+#: chmod cannot take a folder's permissions away on Windows: the folder stays
+#: writable and listable, and os.access says so.
+posix_folders = pytest.mark.skipif(os.name == "nt", reason="chmod cannot make a folder "
+                                   "read-only or unlistable on Windows")
 
 
 # --------------------------------------------------------------------------- inspect
@@ -402,7 +413,8 @@ def test_no_lookup_writes_anything(tmp_path, capsys, command):
 
 
 @root_only
-@pytest.mark.parametrize("command", _COMMANDS)
+@pytest.mark.parametrize("command", [pytest.param("inspect", marks=posix_folders),
+                                     *_COMMANDS[1:]])
 def test_a_read_only_folder_gets_the_same_answer(tmp_path, capsys, command):
     kinds = _kinds(tmp_path)
     writable = {which: _ask(capsys, command, str(folder))
@@ -494,6 +506,7 @@ def test_a_failure_ends_with_a_sentence(tmp_path, args, code, starts):
 
 
 @root_only
+@posix_folders
 def test_a_folder_that_cannot_be_listed_is_a_failure(tmp_path):
     folder = tmp_path / "locked"
     folder.mkdir()
@@ -507,6 +520,7 @@ def test_a_folder_that_cannot_be_listed_is_a_failure(tmp_path):
 
 
 @root_only
+@posix_folders
 def test_a_member_whose_recordings_data_cannot_be_listed_is_still_answered(tmp_path, capsys):
     """The member's own folder can be read; the recording's data it names
     cannot.  That is said in recording.problem, as inspect says it of the

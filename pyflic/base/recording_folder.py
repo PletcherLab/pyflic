@@ -42,6 +42,12 @@ a recording short of a file.  If a move fails, the rest stop where they are
 and :meth:`Outcome.describe` says what moved and what did not.  Nothing is
 deleted, except an old folder left empty.  Nothing here runs by itself: a
 window offers it, and a person chooses.
+
+**A move that stopped part-way** into this folder's own ``data/``, as one does
+on Windows at a file open in another program, is finished by running it
+again: a ``data/`` that holds only the first files of the recording's own
+moves, in their order, is no obstacle (:func:`_moved_before`), and the rest
+are moved into it.
 """
 
 from __future__ import annotations
@@ -93,6 +99,20 @@ _RESERVED_NAMES = frozenset({"con", "prn", "aux", "nul",
 #: How many names a success lists before "and N more".
 _LISTED = 8
 
+#: Whether this is Windows, where a file open in another program cannot be
+#: moved; tests set it to say what Windows says.
+_WINDOWS = os.name == "nt"
+#: Windows' errors for a file another program holds open: a sharing
+#: violation and a lock violation.
+_IN_USE_ERRORS = (32, 33)
+
+
+def _in_use(err: OSError) -> bool:
+    """Whether *err* is Windows refusing to move a file another program,
+    such as Excel or PyMCU, holds open."""
+    return (_WINDOWS and isinstance(err, PermissionError)
+            and getattr(err, "winerror", None) in _IN_USE_ERRORS)
+
 
 def is_recording_file(name: str) -> bool:
     """Whether a file named *name* is part of the recording, and so goes
@@ -131,7 +151,8 @@ class Plan:
     *folder* is the recording's folder now; *target* the folder it ends up in
     (*folder* itself, or the new one).  *left* names what stays where it is,
     and why.  *refused* says why nothing can be done; it is empty when the
-    plan can be carried out.
+    plan can be carried out.  *already* names the files a move into *folder*'s
+    own ``data/`` that stopped part-way left there, which this one finishes.
     """
 
     folder: str
@@ -139,6 +160,7 @@ class Plan:
     moves: list[Move] = field(default_factory=list)
     left: list[tuple[str, str]] = field(default_factory=list)
     refused: str = ""
+    already: list[str] = field(default_factory=list)
 
     @property
     def new_folder(self) -> bool:
@@ -164,6 +186,9 @@ class Outcome:
     removed_old: bool = False
     #: What the old folder still holds when it was kept.
     still_in_old: list[str] = field(default_factory=list)
+    #: The move failed because another program holds the file open, which
+    #: only Windows refuses (:func:`_in_use`).
+    in_use: bool = False
 
     @property
     def ok(self) -> bool:
@@ -200,6 +225,9 @@ class Outcome:
         else:
             parts.append(f"Moved {_count(data)} into {DATA_DIRNAME}, in {plan.target}: "
                          f"{_names(data)}.")
+            if plan.already:
+                parts.append(f"{_names(plan.already)} {_was_were_there(plan.already)} in "
+                             f"it already, from the move that stopped part-way.")
         if extra:
             parts.append(f"{_count(extra, 'other file')} went into {EXTRA_DIRNAME}: "
                          f"{_names(extra)}.")
@@ -230,9 +258,28 @@ class Outcome:
             lines.append(f"Not moved, still where {_was_were(rest)} in "
                          f"{plan.folder}: {', '.join(rest)}.")
         lines.append("Nothing was deleted.")
-        if self.moved:
-            lines.append("Move the files that were not moved yourself, or put the moved "
-                         "ones back, before pyFLIC reads this recording.")
+        ## A move into this folder's own data/ that stopped at a recording
+        ## file is finished by running it again (_moved_before).
+        stopped_at = self.not_moved[0] if self.not_moved else None
+        finishes = (not plan.new_folder and stopped_at is not None
+                    and stopped_at.kind == INTO_DATA)
+        yourself = ("move the files that were not moved yourself, or put the moved ones "
+                    "back, before pyFLIC reads this recording.")
+        if self.in_use:
+            lines.append(f"{what} is open in another program, and Windows cannot move a "
+                         "file that is open.")
+            if not self.moved:
+                lines.append("Close it there, then run the move again.")
+            elif finishes:
+                lines.append(f"Close it there, then run the move again: that moves the rest "
+                             f"into {DATA_DIRNAME} and finishes the move.")
+            else:
+                lines.append(f"Close it there, then {yourself}")
+        elif self.moved and finishes:
+            lines.append(f"Run the move again once {what} can be moved: that moves the rest "
+                         f"into {DATA_DIRNAME} and finishes the move.  Or {yourself}")
+        elif self.moved:
+            lines.append(yourself[0].upper() + yourself[1:])
         return "\n\n".join(lines)
 
 
@@ -260,6 +307,10 @@ def _was_were(names) -> str:
     return "it was" if len(names) == 1 else "they were"
 
 
+def _was_were_there(names) -> str:
+    return "was" if len(names) == 1 else "were"
+
+
 # ---------------------------------------------------------------------------
 # Is it offered?
 # ---------------------------------------------------------------------------
@@ -284,11 +335,49 @@ def _data_problem(folder: str) -> str:
     if not os.path.isdir(data):
         return f"it holds a file named {DATA_DIRNAME}, where the {DATA_DIRNAME} folder belongs"
     try:
-        if os.listdir(data):
+        if os.listdir(data) and not _moved_before(folder):
             return f"it already has a {DATA_DIRNAME} folder with files in it"
     except OSError as err:
         return f"its {DATA_DIRNAME} folder cannot be read ({err.strerror or err})"
     return ""
+
+
+def _move_order(name: str) -> tuple:
+    """Where *name* comes among the moves into ``data/``, as :func:`plan`
+    orders them: the DFM files by name, then what PyMCU writes beside them."""
+    return (_companion_rank(name), name)
+
+
+def _moved_before(folder) -> list[str]:
+    """The files in *folder*'s ``data/``, when they are what a move into it
+    that stopped part-way left there, so that running the move again
+    finishes it; else ``[]``.
+
+    They are, when ``data/`` is a real folder holding only ordinary files of
+    the recording, a DFM file among them; when more of the recording is still
+    loose at the folder's top, none of the same name; and when the files in
+    ``data/`` are the first of all of them in the order the moves are made,
+    so that a move stopped at the next one would have left exactly these.
+    Anything else in ``data/`` keeps it in the way, as before."""
+    folder = os.path.abspath(str(folder))
+    data = os.path.join(folder, DATA_DIRNAME)
+    if os.path.islink(data) or not os.path.isdir(data):
+        return []
+    inside = _entries(data)
+    if not inside or not layout.dfm_files(data):
+        return []
+    for entry in inside:
+        if (entry.is_symlink() or not entry.is_file(follow_symlinks=False)
+                or not is_recording_file(entry.name)):
+            return []
+    loose = [entry.name for entry in _entries(folder)
+             if not entry.is_symlink() and entry.is_file(follow_symlinks=False)
+             and is_recording_file(entry.name)]
+    moved = sorted((entry.name for entry in inside), key=_move_order)
+    if not loose or {n.casefold() for n in moved} & {n.casefold() for n in loose}:
+        return []
+    every = sorted(moved + loose, key=_move_order)
+    return moved if every[:len(moved)] == moved else []
 
 
 def why_not(folder) -> str:
@@ -304,7 +393,7 @@ def why_not(folder) -> str:
     if location.referenced:
         return ("its config reads the recording from somewhere else "
                 f"({location.describe()})")
-    if not layout.dfm_files(folder):
+    if not layout.dfm_files(folder) and not _moved_before(folder):
         return "no DFM file sits loose at its top"
     return _data_problem(folder)
 
@@ -359,6 +448,10 @@ def plan(folder, new_name: str | None = None, *, check_access: bool = True) -> P
     result = Plan(folder, target)
 
     problem = why_not(folder)
+    already = [] if problem else _moved_before(folder)
+    if not problem and new_name is not None and already:
+        problem = (f"it already has a {DATA_DIRNAME} folder with files in it, from a move "
+                   f"into it that stopped part-way: finish that move first")
     if not problem and new_name is not None:
         problem = name_problem(folder, new_name)
         if not problem and os.stat(folder).st_dev != os.stat(parent).st_dev:
@@ -370,6 +463,7 @@ def plan(folder, new_name: str | None = None, *, check_access: bool = True) -> P
         result.refused = problem
         return result
 
+    result.already = already
     data = os.path.join(target, DATA_DIRNAME)
     extra = os.path.join(target, EXTRA_DIRNAME)
     extra_problem = "" if result.new_folder else _extra_problem(folder)
@@ -500,6 +594,7 @@ def carry_out(the_plan: Plan) -> Outcome:
             os.rename(move.source, move.destination)
         except OSError as err:
             outcome.failed = (move.name, _plain(err))
+            outcome.in_use = _in_use(err)
             break
         outcome.moved.append(move)
     if the_plan.new_folder and outcome.failed is None:

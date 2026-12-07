@@ -14,6 +14,7 @@ temporary folder.
 
 from __future__ import annotations
 
+import errno
 import json
 import os
 import stat
@@ -34,6 +35,10 @@ ANSWER_KEYS = ["ok", "dry_run", "cannot_write", "problems", "would_write", "woul
 
 root_only = pytest.mark.skipif(hasattr(os, "geteuid") and os.geteuid() == 0,
                                reason="root may write a read-only folder")
+#: chmod cannot make a folder read-only on Windows, and os.access there cannot
+#: see a folder's permissions at all.
+posix_folders = pytest.mark.skipif(os.name == "nt",
+                                   reason="chmod cannot make a folder read-only on Windows")
 
 
 def _write(path: Path, text: str) -> Path:
@@ -164,6 +169,7 @@ def test_a_stale_basis_writes_nothing(tmp_path, capsys):
 
 
 @root_only
+@posix_folders
 def test_a_read_only_folder_gets_the_same_dry_run_and_show(tmp_path, capsys):
     folder = _recording(tmp_path / "rec", config={"about": {"title": "x"},
                                                   "dfms": [{"id": 1}]})
@@ -188,6 +194,114 @@ def test_a_read_only_folder_gets_the_same_dry_run_and_show(tmp_path, capsys):
         assert _snapshot(tmp_path) == before
     finally:
         _set_read_only(folder, False)
+
+
+# A folder the system will not let pyFLIC write in, though os.access says it
+# may: so it is on Windows, where os.access cannot see a folder's permissions.
+# tempfile.mkstemp then tried new names for ever, and describe set hung.
+
+
+def _new_files_refused(monkeypatch, err: OSError, *, times: int | None = None) -> list[str]:
+    """Each new file write_atomically makes beside a file fails with *err*
+    (the first *times* only, if given): the names it tried."""
+    tried: list[str] = []
+    real = os.open
+
+    def refuse(path, flags, *args, **kwargs):
+        if str(path).endswith(".tmp") and (times is None or len(tried) < times):
+            tried.append(str(path))
+            raise err
+        return real(path, flags, *args, **kwargs)
+
+    monkeypatch.setattr(describe.os, "open", refuse)
+    return tried
+
+
+def test_a_folder_the_system_will_not_write_in_fails_the_commit_at_once(tmp_path, capsys,
+                                                                       monkeypatch):
+    folder = _recording(tmp_path / "rec", config={"about": {"title": "x"},
+                                                  "dfms": [{"id": 1}]})
+    source = str(_description_file(tmp_path))
+    tried = _new_files_refused(monkeypatch, PermissionError(errno.EACCES, "Permission denied"))
+    before = _snapshot(tmp_path)
+    code, answer = _job(capsys, "describe set", str(folder), "--from", source, "--commit")
+    assert code == 1 and not answer["ok"] and answer["wrote"] == []
+    assert len(tried) == 1
+    config = os.path.realpath(folder / "flic_config.yaml")
+    (error,) = [p for p in answer["problems"] if p["level"] == "error"]
+    assert error["where"] == config
+    assert error["message"].startswith(f"pyFLIC could not read or write {config} "
+                                       "(Permission denied).")
+    assert _snapshot(tmp_path) == before
+
+
+def test_write_atomically_tries_names_already_taken_only_so_many_times(tmp_path, monkeypatch):
+    path = _write(tmp_path / "a.yaml", "old\n")
+    tried = _new_files_refused(monkeypatch, FileExistsError(errno.EEXIST, "File exists"))
+    with pytest.raises(FileExistsError) as raised:
+        describe.write_atomically(path, "new\n")
+    assert len(tried) == describe.NEW_FILE_TRIES and len(set(tried)) > 1
+    assert raised.value.filename == os.path.realpath(path)
+    assert path.read_text(encoding="utf-8") == "old\n"
+
+
+def test_write_atomically_takes_another_name_when_one_is_taken(tmp_path, monkeypatch):
+    path = _write(tmp_path / "a.yaml", "old\n")
+    tried = _new_files_refused(monkeypatch, FileExistsError(errno.EEXIST, "File exists"),
+                               times=1)
+    describe.write_atomically(path, "new\n")
+    assert len(tried) == 1 and path.read_text(encoding="utf-8") == "new\n"
+    assert os.listdir(tmp_path) == ["a.yaml"]
+
+
+@root_only
+@posix_folders
+def test_write_atomically_in_a_folder_it_may_not_write_in(tmp_path):
+    path = _write(tmp_path / "rec" / "a.yaml", "old\n")
+    os.chmod(path.parent, 0o555)
+    try:
+        with pytest.raises(PermissionError) as raised:
+            describe.write_atomically(path, "new\n")
+    finally:
+        os.chmod(path.parent, 0o755)
+    assert raised.value.filename == os.path.realpath(path)
+    assert os.listdir(path.parent) == ["a.yaml"]
+
+
+@pytest.mark.skipif(os.name != "nt", reason="a folder's access list is Windows' own")
+def test_on_windows_a_folder_denied_to_this_user_fails_and_does_not_hang(tmp_path):
+    """The hang itself, on a folder whose access list denies this user
+    writing.  In a child process, so that were it to hang again, the test
+    would fail rather than hang."""
+    folder = tmp_path / "rec"
+    path = _write(folder / "flic_config.yaml", "old\n")
+    who = subprocess.run(["whoami", "/user", "/fo", "csv", "/nh"], capture_output=True,
+                         text=True, timeout=60)
+    sid = who.stdout.strip().split(",")[-1].strip('"')
+    if who.returncode != 0 or not sid.startswith("S-1-"):
+        pytest.skip("whoami did not give this user's SID")
+    deny = subprocess.run(["icacls", str(folder), "/deny", f"*{sid}:(W)"],
+                          capture_output=True, timeout=60)
+    if deny.returncode != 0:
+        pytest.skip("icacls could not deny this user writing in a folder")
+    try:
+        done = subprocess.run(
+            [sys.executable, "-c",
+             "import sys\n"
+             "from pyflic.base.describe import write_atomically\n"
+             "try:\n"
+             "    write_atomically(sys.argv[1], 'new\\n')\n"
+             "except OSError as err:\n"
+             "    print(type(err).__name__, err.filename, sep='\\n')\n",
+             str(path)],
+            cwd=_REPO, capture_output=True, text=True, timeout=60)
+    finally:
+        subprocess.run(["icacls", str(folder), "/remove:d", f"*{sid}"], capture_output=True,
+                       timeout=60)
+    assert done.returncode == 0, done.stderr[-2000:]
+    assert done.stdout.splitlines() == ["PermissionError", os.path.realpath(path)]
+    assert path.read_text(encoding="utf-8") == "old\n"
+    assert os.listdir(folder) == ["flic_config.yaml"]
 
 
 # --------------------------------------------------------------------------- what a description says
@@ -532,6 +646,7 @@ def test_move_into_data_with_a_stale_basis_moves_nothing(tmp_path, capsys):
 
 
 @root_only
+@posix_folders
 def test_move_into_data_on_a_read_only_folder(tmp_path, capsys):
     folder = _recording(tmp_path / "rec", filed=False)
     _code, writable = _job(capsys, "move-into-data", str(folder))
@@ -551,6 +666,7 @@ def test_move_into_data_on_a_read_only_folder(tmp_path, capsys):
 
 
 @root_only
+@posix_folders
 @pytest.mark.parametrize("locked", ["extra_files", "data"])
 def test_move_into_data_says_first_when_a_folder_it_moves_into_cannot_change(
         tmp_path, capsys, locked):
@@ -584,6 +700,46 @@ def test_a_locked_extra_files_nothing_goes_into_is_no_obstacle(tmp_path, capsys)
         assert code == 0 and dry["ok"] and dry["cannot_write"] is None
     finally:
         (folder / "extra_files").chmod(0o755)
+
+
+def test_a_move_stopped_by_a_file_open_elsewhere_is_finished_by_running_it_again(
+        tmp_path, capsys, monkeypatch):
+    """Windows cannot move a file another program holds open, so the move
+    stopped part-way, and the folder was then refused.  The answer names the
+    file, and the same Job, run again, moves the rest."""
+    folder = _recording(tmp_path / "rec", filed=False, config={"dfms": [{"id": 1}]})
+    real = os.rename
+
+    def rename(source, destination):
+        if os.path.basename(source) == "DFM2_0.csv":
+            err = PermissionError(errno.EACCES, "The process cannot access the file because "
+                                                "it is being used by another process")
+            err.winerror = 32
+            raise err
+        real(source, destination)
+
+    monkeypatch.setattr(recording_folder.os, "rename", rename)
+    monkeypatch.setattr(recording_folder, "_WINDOWS", True)
+    code, stopped = _job(capsys, "move-into-data", str(folder), "--commit")
+    assert code == 1 and not stopped["ok"]
+    assert stopped["moved"] == [{"from": str(folder / "DFM1_0.csv"),
+                                 "to": str(folder / "data" / "DFM1_0.csv")}]
+    (error,) = [p for p in stopped["problems"] if p["level"] == "error"]
+    assert "DFM2_0.csv is open in another program, and Windows cannot move a file that is " \
+           "open." in error["message"]
+    assert error["message"].endswith("Close it there, then run the move again: that moves "
+                                     "the rest into data and finishes the move.")
+    monkeypatch.undo()                                   # closed in the other program
+    code, dry = _job(capsys, "move-into-data", str(folder))
+    assert code == 0 and dry["ok"] and dry["cannot_write"] is None
+    assert [m["from"] for m in dry["would_move"]] == [str(folder / "DFM2_0.csv"),
+                                                      str(folder / "Program.txt")]
+    code, done = _job(capsys, "move-into-data", str(folder), "--commit",
+                      "--if-unchanged", dry["basis"])
+    assert code == 0 and done["ok"] and done["moved"] == dry["would_move"]
+    assert sorted(os.listdir(folder / "data")) == ["DFM1_0.csv", "DFM2_0.csv", "Program.txt"]
+    assert "DFM1_0.csv was in it already, from the move that stopped part-way." in \
+        done["result"]["says"]
 
 
 # --------------------------------------------------------------------------- as a client runs them

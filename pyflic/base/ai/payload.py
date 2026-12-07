@@ -11,6 +11,7 @@ from __future__ import annotations
 import io
 import os
 
+from ..portable_names import file_stem
 from .base import SummaryPayload
 
 # Guardrails, not tuning knobs. They only bite on a pathological project, where
@@ -109,7 +110,7 @@ def build_project_payload(project) -> SummaryPayload:
     budget = MAX_CSV_CHARS
     for suffix in ("_Summary.csv", "_Summary_Facet.csv", "_PairedYokedDiff.csv",
                    "_Excluded.csv"):
-        path = os.path.join(project.analysis_path, f"{project.name}{suffix}")
+        path = os.path.join(project.analysis_path, f"{file_stem(project.name)}{suffix}")
         if not os.path.isfile(path) or budget <= 0:
             continue
         text, budget = _read_csv_text(path, budget)

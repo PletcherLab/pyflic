@@ -392,6 +392,8 @@ def test_s3_the_recordings_are_untouched(pipeline):
 
 @pytest.mark.skipif(IS_ROOT, reason="running as root: file permissions do not stop "
                                     "a write, so only the hash comparison is meaningful")
+@pytest.mark.skipif(os.name == "nt", reason="chmod cannot make a folder read-only on "
+                                            "Windows, so only the hash comparison is meaningful")
 def test_s3_the_recordings_were_read_only_throughout(pipeline):
     assert pipeline.locked
     for directory, _dirs, files in os.walk(pipeline.runs):
@@ -1056,7 +1058,9 @@ def test_s8_the_key_is_accepted(tmp_path):
 
 def test_s8_an_absolute_value_warns_that_it_is_not_portable(tmp_path):
     target = write_simple(tmp_path / "runs" / "R1" / "data")
-    issues = _issues(referencing_member(tmp_path, str(target), recording=False))
+    ## With forward slashes, so that on Windows the backslash warning
+    ## (test_s8_a_backslash_warns_to_write_forward_slashes) is not given too.
+    issues = _issues(referencing_member(tmp_path, target.as_posix(), recording=False))
     (warning,) = [i for i in issues if i.path == KEY]
     assert warning.severity == "warning" and "absolute" in warning.message
     assert "portable" in warning.message

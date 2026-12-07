@@ -693,7 +693,17 @@ def project_create(target, recordings: list[str], text: str = "", *, commit: boo
         problems.append(_problem("error", None, str(err)))
         return answer
     names: dict[str, dict] = {}
-    kept = _projects_own(str(stated.get("name") or "").strip() or folder.name)
+    said_name = str(stated.get("name") or "").strip()
+    ## A name Windows cannot hold is refused on every system: the Project's
+    ## result files are named after it.
+    bad_name = project_mod.new_name_problem(folder, said_name or None)
+    if bad_name:
+        problems.append(_problem(
+            "error", "name" if said_name else None, bad_name,
+            "State another name with --design (name: …)." if said_name else
+            "Make the Project in a folder of another name, or state its name with "
+            "--design (name: …)."))
+    kept = _projects_own(said_name or folder.name)
     for item in found:
         name = item["folder"].name
         if name in names:
@@ -812,7 +822,9 @@ def _projects_own(name: str) -> set[str]:
     files and results: no member folder may take one."""
     from . import pubfigures, slices
     from .experiment_types import library
+    from .portable_names import file_stem
 
+    name = file_stem(name)
     return {n.casefold() for n in (
         project_mod.PROJECT_FILENAME, library.COPY_NAME, pubfigures.SPECS_FILENAME,
         "analysis", "figures", slices.DIRNAME, f"{name}_report.pdf", f"{name}_report.md",

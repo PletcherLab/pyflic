@@ -1,12 +1,17 @@
 from __future__ import annotations
 
+import shutil
 import subprocess
 from pathlib import Path
 
 import numpy as np
 import pandas as pd
+import pytest
 
 from pyflic import DFM, Parameters
+
+pytestmark = pytest.mark.skipif(shutil.which("Rscript") is None,
+                                reason="R is not installed here: no Rscript")
 
 
 def _repo_root() -> Path:

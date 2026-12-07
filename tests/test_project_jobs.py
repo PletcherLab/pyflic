@@ -298,6 +298,7 @@ def test_the_basis_binds_what_the_command_states_too(tmp_path):
     assert not answer["ok"] and not (tmp_path / "mine").exists()
 
 
+@pytest.mark.skipif(os.name == "nt", reason="chmod cannot make a folder read-only on Windows")
 def test_on_a_folder_it_cannot_change_the_dry_run_answers_the_same(tmp_path, read_only):
     folder = _study(tmp_path / "study")
     writable = project_init(folder)

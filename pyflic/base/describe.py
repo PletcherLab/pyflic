@@ -35,10 +35,11 @@ from __future__ import annotations
 
 import copy
 import difflib
+import errno
 import hashlib
 import os
+import secrets
 import shutil
-import tempfile
 from pathlib import Path
 from typing import Any, Mapping
 
@@ -1276,13 +1277,43 @@ def _through_shortcuts(folder: Path, paths: list[Path]) -> list[dict]:
     return out
 
 
+#: How many names :func:`write_atomically` tries for its new file before it
+#: gives up: another is tried only when one is taken.
+NEW_FILE_TRIES = 100
+
+
+def _new_file_beside(path: Path) -> tuple[int, str]:
+    """A new, empty file beside *path* (``.<name>.<8 hex>.tmp``), made by an
+    exclusive create: its descriptor, open for writing, and its name.
+
+    Not :func:`tempfile.mkstemp`, which on Windows takes the PermissionError
+    of a folder that may not be written in for a name already taken whenever
+    :func:`os.access` says the folder is writable, which there it cannot see,
+    and so tries new names for ever at full speed.  Here only a name already
+    taken is tried again, at most :data:`NEW_FILE_TRIES` times, and any other
+    failure is raised at once, naming *path*."""
+    flags = (os.O_RDWR | os.O_CREAT | os.O_EXCL | getattr(os, "O_NOFOLLOW", 0)
+             | getattr(os, "O_BINARY", 0) | getattr(os, "O_NOINHERIT", 0))
+    for _ in range(NEW_FILE_TRIES):
+        temporary = os.path.join(path.parent, f".{path.name}.{secrets.token_hex(4)}.tmp")
+        try:
+            return os.open(temporary, flags, 0o600), temporary
+        except FileExistsError:
+            continue
+        except OSError as err:
+            raise type(err)(err.errno, err.strerror, str(path)) from None
+    raise FileExistsError(errno.EEXIST, f"each of the {NEW_FILE_TRIES} names pyFLIC tried "
+                                        "for a new file beside it is taken", str(path))
+
+
 def write_atomically(path: Path, text: str) -> None:
     """Write *text* to *path* as the Experiment Editor writes it, but whole or
     not at all: into a new file beside it, then renamed over it.  A link is
     written through, as the Editor's ``write_text`` writes it: the file it
-    names changes, and the link stays."""
+    names changes, and the link stays.  A folder pyFLIC may not write in
+    raises :class:`PermissionError` naming *path* (:func:`_new_file_beside`)."""
     path = Path(os.path.realpath(path))
-    fd, temporary = tempfile.mkstemp(prefix=f".{path.name}.", suffix=".tmp", dir=path.parent)
+    fd, temporary = _new_file_beside(path)
     try:
         with os.fdopen(fd, "w", encoding="utf-8") as handle:
             handle.write(text)

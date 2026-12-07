@@ -23,7 +23,7 @@ import pandas as pd
 import pytest
 import yaml
 
-from pyflic.base import jobs
+from pyflic.base import jobs, run_jobs
 from pyflic.base.project_jobs import project_create
 from pyflic.base.run_jobs import (
     binsize_value,
@@ -295,9 +295,78 @@ def test_a_members_report_is_written_with_its_projects_design(tmp_path):
     assert "98765" in report.read_text(encoding="utf-8")
 
 
+# --------------------------------------------------------------------------- a file open elsewhere
+
+
+def _held(path: Path) -> None:
+    """*path* cannot be written over, as a report open in a PDF viewer or a
+    table open in Excel cannot on Windows: there, both say PermissionError."""
+    path.chmod(stat.S_IREAD)
+
+
+not_as_root = pytest.mark.skipif(hasattr(os, "geteuid") and os.geteuid() == 0,
+                                 reason="root may write over a read-only file")
+
+
+@not_as_root
+@pytest.mark.parametrize("windows", [True, False])
+def test_a_report_it_cannot_write_over_is_named_and_what_was_written_is_listed(
+        tmp_path, monkeypatch, windows):
+    rec = standalone(tmp_path / "rec")
+    assert quiet(run_analysis_job, rec)["ok"]
+    pdf = rec / "analysis" / "experiment_report.pdf"
+    md = rec / "analysis" / "experiment_report.md"
+    md.unlink()
+    monkeypatch.setattr(run_jobs, "_WINDOWS", windows)
+    _held(pdf)
+    try:
+        answer = quiet(report_job, rec)
+    finally:
+        pdf.chmod(stat.S_IREAD | stat.S_IWRITE)
+    assert not answer["ok"]
+    (error,) = [p for p in answer["problems"] if p["level"] == "error"]
+    assert error["where"] == str(pdf)
+    assert error["message"].startswith(f"pyFLIC could not write {pdf} (")
+    assert error["message"].endswith("so the run stopped there: wrote lists what it wrote "
+                                     "before." + (
+        "  experiment_report.pdf may be open in another program, such as Excel or a PDF "
+        "viewer, and Windows lets nothing write over a file that is open." if windows else ""))
+    if windows:
+        assert error["fix"] == ("Close experiment_report.pdf in the program that has it open, "
+                                "then run this again.  If no program has it open, check that "
+                                "you may change it.")
+    else:
+        assert error["fix"] == f"Check that you may change {pdf}, then run this again."
+    ## The Markdown copy is written though the PDF was not, and said so.
+    assert str(md) in answer["wrote"] and str(pdf) not in answer["wrote"]
+    assert "pdf" not in answer["result"]
+
+
+@not_as_root
+def test_run_analysis_that_cannot_write_its_report_lists_the_tables_it_wrote(tmp_path,
+                                                                            monkeypatch):
+    rec = standalone(tmp_path / "rec")
+    assert quiet(run_analysis_job, rec)["ok"]
+    table = rec / "analysis" / "feeding_summary.csv"
+    table.unlink()
+    pdf = rec / "analysis" / "experiment_report.pdf"
+    monkeypatch.setattr(run_jobs, "_WINDOWS", True)
+    _held(pdf)
+    try:
+        answer = quiet(run_analysis_job, rec)
+    finally:
+        pdf.chmod(stat.S_IREAD | stat.S_IWRITE)
+    assert not answer["ok"]
+    (error,) = [p for p in answer["problems"] if p["level"] == "error"]
+    assert error["where"] == str(pdf) and "Close experiment_report.pdf" in error["fix"]
+    assert str(table) in answer["wrote"] and str(table) in answer["result"]["tables"]
+    assert str(pdf) not in answer["wrote"]
+
+
 # --------------------------------------------------------------------------- refusals
 
 
+@pytest.mark.skipif(os.name == "nt", reason="chmod cannot make a folder read-only on Windows")
 def test_each_refuses_a_folder_it_cannot_run_on_in_words(tmp_path, read_only):
     loose = tmp_path / "loose"
     write_csv(loose)  # at the folder's top, as PyMCU leaves it
@@ -454,13 +523,13 @@ def test_a_run_of_each_job_imports_no_qt(tmp_path):
     """Run, not only imported: nothing on the way pulls in Qt."""
     rec = standalone(tmp_path / "study" / "rec")
     code = (
-        "import contextlib, io, sys\n"
+        "import contextlib, io, os, sys\n"
         "from pyflic.base.run_jobs import report_job, run_analysis_job, run_qc_job\n"
         "from pyflic.base.project_jobs import project_create, project_init\n"
         f"rec, mine = {str(rec)!r}, {str(tmp_path / 'mine')!r}\n"
         "with contextlib.redirect_stdout(io.StringIO()):\n"
         "    answers = [run_qc_job(rec), run_analysis_job(rec), report_job(rec),\n"
-        "               project_init(rec.rsplit('/', 1)[0]),\n"
+        "               project_init(os.path.dirname(rec)),\n"
         "               project_create(mine, [rec], commit=True)]\n"
         "assert all(a['ok'] for a in answers), [a['problems'] for a in answers]\n"
         "bad = [m for m in sys.modules if m.split('.')[0] in ('PyQt6', 'PySide6', 'qtpy')]\n"

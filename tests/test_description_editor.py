@@ -25,6 +25,7 @@ os.environ.setdefault("QT_QPA_PLATFORM", "offscreen")
 from PyQt6.QtWidgets import QApplication, QMessageBox  # noqa: E402
 
 from pyflic.base import description  # noqa: E402
+from pyflic.base.describe import as_written  # noqa: E402
 from pyflic.base.experiment_editor import ExperimentEditor  # noqa: E402
 
 
@@ -267,7 +268,8 @@ def test_what_the_editor_saves_opens_the_same_again(app, tmp_path, said, name):
     editor, form = _both(path)
     try:
         _same(editor, form)
-        assert description.config_text(form.collect()).encode() == path.read_bytes()
+        ## As the editor writes it: UTF-8, with this system's line ends.
+        assert as_written(description.config_text(form.collect())) == path.read_bytes()
     finally:
         editor.close()
 

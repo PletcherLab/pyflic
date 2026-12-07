@@ -1201,6 +1201,15 @@ class ProjectDesignDialog(QDialog):
                 "not a Project.  Choose its parent folder instead — the "
                 "experiment then becomes one of the Project's members.")
             return
+        if not self._initialize:
+            ## The name names the Project's result files: one Windows cannot
+            ## hold is refused here on every system (an old Project's own is
+            ## kept).  Initializing in place takes the folder's own name.
+            problem = project_mod.new_name_problem(
+                directory, self.name_edit.text().strip() or None)
+            if problem:
+                self._warn(f"{problem}  Choose another Project name.")
+                return
         if self._missing_type is not None:
             name, why = self._missing_type
             self._warn(

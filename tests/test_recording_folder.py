@@ -306,7 +306,8 @@ def test_a_failed_move_stops_and_says_what_moved_and_what_did_not(tmp_path, monk
         assert (folder / name).is_file()           # left exactly where it was
     text = outcome.describe()
     assert text.startswith("The move stopped at DFM2_0.csv: Permission denied")
-    assert "Moved: DFM1_0.csv → rec/data/DFM1_0.csv." in text
+    ## Each path with the separator of this system, as a person here writes it.
+    assert f"Moved: DFM1_0.csv → {os.path.join('rec', 'data', 'DFM1_0.csv')}." in text
     assert (f"Not moved, still where they were in {folder}: DFM2_0.csv, DFM3_0.csv, "
             "Program.txt.") in text
     assert "Nothing was deleted." in text
@@ -336,3 +337,123 @@ def test_a_new_folder_that_cannot_be_made_moves_nothing(tmp_path, monkeypatch):
     assert outcome.describe().startswith(
         f"The move stopped at making the new folder {tmp_path / 'rec2'}: Permission denied")
     assert "Nothing was moved." in outcome.describe()
+
+
+# ---------------------------------------------------------------------------
+# A move that stopped part-way is finished by running it again
+# ---------------------------------------------------------------------------
+
+def _open_elsewhere(monkeypatch, name: str, *, windows: bool = True) -> None:
+    """What Windows says when another program, such as Excel, holds *name*
+    open: a sharing violation."""
+    real = os.rename
+
+    def rename(source, destination):
+        if os.path.basename(source) == name:
+            err = PermissionError(13, "The process cannot access the file because it is "
+                                      "being used by another process")
+            err.winerror = 32
+            raise err
+        real(source, destination)
+
+    monkeypatch.setattr(rf.os, "rename", rename)
+    monkeypatch.setattr(rf, "_WINDOWS", windows)
+
+
+@pytest.mark.parametrize("stops_at, moved", [
+    ("DFM2_0.csv", ["DFM1_0.csv"]),
+    ## Every DFM file is in data/ already: only companions are loose.
+    ("Messages.csv", ["DFM1_0.csv", "DFM2_0.csv", "DFM3_0.csv", "Program.txt"]),
+])
+def test_running_a_move_that_stopped_part_way_again_finishes_it(tmp_path, monkeypatch,
+                                                                stops_at, moved):
+    folder = _loose(tmp_path / "rec", names=("DFM1_0.csv", "DFM2_0.csv", "DFM3_0.csv",
+                                             "Program.txt", "Messages.csv", "Baselines.csv"))
+    _open_elsewhere(monkeypatch, stops_at)
+    first = rf.file_here(folder)
+    assert not first.ok and [m.name for m in first.moved] == moved
+    assert first.in_use
+    text = first.describe()
+    assert f"{stops_at} is open in another program, and Windows cannot move a file that is " \
+           "open." in text
+    assert text.endswith("Close it there, then run the move again: that moves the rest into "
+                         "data and finishes the move.")
+    monkeypatch.undo()                                  # closed in the other program
+    assert rf.why_not(folder) == "" and rf.offered(folder)
+    plan = rf.plan(folder)
+    assert plan.already == moved
+    assert [m.name for m in plan.moves] == [m.name for m in first.not_moved]
+    second = rf.file_here(folder)
+    assert second.ok
+    assert _names(folder / "data") == sorted(["DFM1_0.csv", "DFM2_0.csv", "DFM3_0.csv",
+                                              "Program.txt", "Messages.csv", "Baselines.csv"])
+    assert _names(folder) == ["data", "flic_config.yaml"]
+    said = second.describe()
+    assert said.startswith(f"Moved {6 - len(moved)} files into data, in {folder}: ")
+    assert f"{', '.join(moved)} {'was' if len(moved) == 1 else 'were'} in it already, from " \
+           "the move that stopped part-way." in said
+
+
+def test_elsewhere_than_windows_the_message_says_only_to_run_it_again(tmp_path, monkeypatch):
+    folder = _loose(tmp_path / "rec")
+    _open_elsewhere(monkeypatch, "DFM2_0.csv", windows=False)
+    text = rf.file_here(folder).describe()
+    assert "open in another program" not in text
+    assert text.endswith("Run the move again once DFM2_0.csv can be moved: that moves the "
+                         "rest into data and finishes the move.  Or move the files that were "
+                         "not moved yourself, or put the moved ones back, before pyFLIC reads "
+                         "this recording.")
+
+
+def test_a_file_open_before_anything_moved_says_to_close_it_and_run_again(tmp_path,
+                                                                         monkeypatch):
+    folder = _loose(tmp_path / "rec")
+    _open_elsewhere(monkeypatch, "DFM1_0.csv")
+    outcome = rf.file_here(folder)
+    assert not outcome.moved and "Nothing was moved." in outcome.describe()
+    assert outcome.describe().endswith("DFM1_0.csv is open in another program, and Windows "
+                                       "cannot move a file that is open.\n\nClose it there, "
+                                       "then run the move again.")
+
+
+def test_into_a_new_folder_the_message_does_not_promise_a_second_run(tmp_path, monkeypatch):
+    folder = _loose(tmp_path / "rec", names=("DFM1_0.csv", "DFM2_0.csv", "Program.txt"))
+    _open_elsewhere(monkeypatch, "DFM2_0.csv")
+    text = rf.file_into_new_folder(folder, "rec2").describe()
+    assert text.endswith("Close it there, then move the files that were not moved yourself, "
+                         "or put the moved ones back, before pyFLIC reads this recording.")
+
+
+def test_a_half_moved_recording_is_not_moved_into_a_new_folder(tmp_path):
+    folder = _loose(tmp_path / "rec")
+    os.mkdir(folder / "data")
+    os.rename(folder / "DFM1_0.csv", folder / "data" / "DFM1_0.csv")
+    plan = rf.plan(folder, "rec2")
+    assert "from a move into it that stopped part-way: finish that move first" in plan.refused
+    assert rf.plan(folder).possible
+
+
+@pytest.mark.parametrize("in_data", [
+    ["DFM2_0.csv"],                       # not where a move that stopped would have stopped
+    ["DFM1_0.csv", "notes.txt"],          # something that is no part of the recording
+    ["DFM1_0.csv", "Messages.csv"],       # Program.txt comes before Messages.csv
+    ["Program.txt"],                      # no DFM file
+])
+def test_anything_else_in_data_is_still_in_the_way(tmp_path, in_data):
+    folder = _loose(tmp_path / "rec")
+    os.mkdir(folder / "data")
+    for name in in_data:
+        if (folder / name).exists():
+            os.rename(folder / name, folder / "data" / name)
+        else:
+            _write(folder / "data" / name)
+    assert "already has a data folder" in rf.why_not(folder)
+    assert not rf.offered(folder)
+
+
+def test_a_copy_in_data_of_a_file_still_loose_is_in_the_way(tmp_path):
+    folder = _loose(tmp_path / "rec")
+    _write(folder / "data" / "DFM1_0.csv")
+    os.remove(folder / "DFM1_0.csv")
+    _write(folder / "data" / "DFM2_0.csv")    # and DFM2_0.csv is loose as well
+    assert "already has a data folder" in rf.why_not(folder)

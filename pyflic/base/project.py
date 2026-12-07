@@ -38,6 +38,7 @@ import pandas as pd
 import yaml
 
 from . import analysis_settings, experiment_types, slices, windowing
+from .portable_names import file_stem, name_problem
 from .utils import dfm_file_id, is_environmental_monitor
 
 #: The Paired-Yoked Difference columns the pooled statistics test, between
@@ -320,6 +321,33 @@ def create_project_file(project_dir, name: str | None = None,
     with open(path, "w", encoding="utf-8") as handle:
         yaml.safe_dump(payload, handle, sort_keys=False, allow_unicode=True)
     return path
+
+
+def new_name_problem(project_dir, name: str | None = None) -> str:
+    """Why the Project in *project_dir* cannot be called *name* (``None``:
+    what :func:`project_file_payload` writes, its folder's name for a new
+    Project), or ``""``.
+
+    The Project's result files are named after it, so a new name Windows
+    cannot hold is refused on every system (:mod:`.portable_names`).  The
+    name a Project already has is never refused: an old Project still saves,
+    and its files are named by :func:`.portable_names.file_stem`."""
+    current = None
+    path = os.path.join(str(project_dir), PROJECT_FILENAME)
+    if os.path.isfile(path):
+        try:
+            with open(path, encoding="utf-8") as handle:
+                current = (yaml.safe_load(handle) or {}).get("name")
+        except Exception:  # noqa: BLE001 - an unreadable file has no name to keep
+            current = None
+    wanted = str(name or current or os.path.basename(os.path.normpath(str(project_dir))))
+    if current is not None and wanted == str(current):
+        return ""
+    problem = name_problem(wanted)
+    if not problem:
+        return ""
+    return (f"A Project cannot be called “{wanted}”: {problem}, and pyFLIC names "
+            "the Project's result files after it.")
 
 
 def default_project_script() -> dict:
@@ -2107,14 +2135,17 @@ class Project:
                 + (f"; not covered: {', '.join(left_out)}" if left_out else "")
                 + "). Run the experiments first.")
         os.makedirs(self.analysis_path, exist_ok=True)
+        ## Named so that Windows can hold them: an old Project named
+        ## "Diet: pilot" writes Diet_ pilot_Summary.csv.
+        prefix = file_stem(self.name)
         written: list[str] = []
         coverage = self.slice_coverage_frame()
         if coverage is not None:
-            path = os.path.join(self.analysis_path, f"{self.name}_SliceCoverage.csv")
+            path = os.path.join(self.analysis_path, f"{prefix}_SliceCoverage.csv")
             coverage.to_csv(path, index=False, na_rep="NA")
             written.append(path)
 
-        path = os.path.join(self.analysis_path, f"{self.name}_Summary.csv")
+        path = os.path.join(self.analysis_path, f"{prefix}_Summary.csv")
         summary.to_csv(path, index=False, na_rep="NA")
         written.append(path)
         diff = self.combined_diff_frame()
@@ -2125,7 +2156,7 @@ class Project:
         for stem, frame in (("Summary_Facet", facet), ("PairedYokedDiff", diff),
                             ("LightQC", self.combined_light_qc_frame()),
                             ("BreakingPoint", self.combined_breaking_point_frame())):
-            path = os.path.join(self.analysis_path, f"{self.name}_{stem}.csv")
+            path = os.path.join(self.analysis_path, f"{prefix}_{stem}.csv")
             if frame is not None:
                 frame.to_csv(path, index=False, na_rep="NA")
                 written.append(path)
@@ -2133,7 +2164,7 @@ class Project:
                 os.remove(path)
         light = self.combined_light_frames()
         for key in LIGHT_TABLES:
-            path = os.path.join(self.analysis_path, f"{self.name}_{key}.csv")
+            path = os.path.join(self.analysis_path, f"{prefix}_{key}.csv")
             if key in light:
                 light[key].to_csv(path, index=False, na_rep="NA")
                 written.append(path)
@@ -2141,10 +2172,10 @@ class Project:
                 ## The light figures draw from whichever of these exists, so
                 ## one no Member backs any more must not outlive the rebuild.
                 os.remove(path)
-        path = os.path.join(self.analysis_path, f"{self.name}_Excluded.csv")
+        path = os.path.join(self.analysis_path, f"{prefix}_Excluded.csv")
         self.aggregated_exclusions().to_csv(path, index=False, na_rep="NA")
         written.append(path)
-        path = os.path.join(self.analysis_path, f"{self.name}_Stats.txt")
+        path = os.path.join(self.analysis_path, f"{prefix}_Stats.txt")
         with open(path, "w", encoding="utf-8") as handle:
             handle.write(self.stats_text(summary, facet, diff))
         written.append(path)

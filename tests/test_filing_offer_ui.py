@@ -253,7 +253,9 @@ def test_a_move_that_fails_part_way_is_reported_in_the_editor(app, tmp_path, tol
     assert {"Messages.csv", "Baselines.csv", "flic_config.yaml"} <= set(os.listdir(folder))
     assert len(told) == 1
     assert told[0].startswith("The move stopped at Messages.csv: Permission denied")
-    assert ("Moved: DFM1_0.csv → rec/data/DFM1_0.csv, Program.txt → rec/data/Program.txt."
+    data = os.path.join("rec", "data")    # with the separator of this system
+    assert (f"Moved: DFM1_0.csv → {data}{os.sep}DFM1_0.csv, "
+            f"Program.txt → {data}{os.sep}Program.txt."
             in told[0])
     assert (f"Not moved, still where they were in {folder}: Messages.csv, "
             "Baselines.csv.") in told[0]

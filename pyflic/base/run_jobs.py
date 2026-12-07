@@ -376,6 +376,32 @@ def _cannot_write(folder: Path) -> str | None:
     return None
 
 
+#: Whether this is Windows, where a file open in another program, such as a
+#: table in Excel or a report in a PDF viewer, cannot be written over; tests
+#: set it to say what Windows says.
+_WINDOWS = os.name == "nt"
+
+
+def _stopped_on(err: OSError, folder: Path) -> dict:
+    """What a run that stopped on a file it could not read or write says: the
+    file, and what to do.  ``wrote`` is read off the folder all the same, so
+    it lists the files written before it stopped."""
+    where = str(err.filename or folder)
+    denied = isinstance(err, PermissionError)
+    message = (f"pyFLIC could not {'write' if denied else 'read or write'} {where} "
+               f"({err.strerror or err}), so the run stopped there: wrote lists what it "
+               "wrote before.")
+    if _WINDOWS and denied:
+        name = os.path.basename(where)
+        message += (f"  {name} may be open in another program, such as Excel or a PDF "
+                    "viewer, and Windows lets nothing write over a file that is open.")
+        fix = (f"Close {name} in the program that has it open, then run this again.  If no "
+               "program has it open, check that you may change it.")
+    else:
+        fix = f"Check that you may change {where}, then run this again."
+    return _problem("error", err.filename, message, fix)
+
+
 def run_qc_job(target) -> dict:
     """``pyflic run-qc``: the Job's answer, without ``app``."""
     return _run_job(target, "run_qc", BINSIZE_DEFAULT, binsize_given=False)
@@ -424,6 +450,10 @@ def _run_job(target, action: str, binsize: float, *, binsize_given: bool) -> dic
                     result["binsize"] = binsize
         except RunFailure as err:
             problems.append(_problem("error", None, str(err)))
+        except OSError as err:
+            ## Such as a table open in Excel, or the report in a PDF viewer:
+            ## said here, so that wrote still lists what was written.
+            problems.append(_stopped_on(err, folder))
     return _finish(answer, folder, before, list(caught))
 
 
@@ -514,6 +544,10 @@ def report_job(target) -> dict:
         except RunFailure as err:
             problems.append(_problem("error", None, str(err)))
             pdf = None
+        except OSError as err:
+            ## Such as the PDF open in a viewer: the file, and what to do.
+            problems.append(_stopped_on(err, folder))
+            pdf = None
     if pdf is not None:
         md = markdown_path(pdf)
         figures = md.with_name(md.stem + "_figures")
@@ -543,7 +577,7 @@ def _write_report(folder: Path, kind: str, problems: list[dict]) -> Path:
         from .pdf_report import write_experiment_report
 
         return Path(write_experiment_report(_load(folder, kind, problems)))
-    except RunFailure:
+    except (RunFailure, OSError):
         raise
     except Exception as err:  # noqa: BLE001 - the writer's words are the answer
         raise RunFailure(f"The report was not written: {type(err).__name__}: {err}") from None

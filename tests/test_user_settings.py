@@ -31,6 +31,7 @@ def test_the_folder_follows_the_variable_on_every_call(tmp_path, monkeypatch):
 def test_an_empty_variable_is_unset(tmp_path, monkeypatch):
     monkeypatch.setenv("XDG_CONFIG_HOME", "")
     monkeypatch.setenv("HOME", str(tmp_path / "home"))
+    monkeypatch.setenv("USERPROFILE", str(tmp_path / "home"))   # Windows' home
     monkeypatch.chdir(tmp_path)
     expected = tmp_path / "home" / ".config" / "pyflic"
     assert utils.user_config_dir() == expected
@@ -46,4 +47,5 @@ def test_a_relative_variable_is_ignored(tmp_path, monkeypatch):
     the current folder, which may be an experiment."""
     monkeypatch.setenv("XDG_CONFIG_HOME", "relative")
     monkeypatch.setenv("HOME", str(tmp_path / "home"))
+    monkeypatch.setenv("USERPROFILE", str(tmp_path / "home"))   # Windows' home
     assert utils.user_config_dir() == Path(tmp_path / "home" / ".config" / "pyflic")

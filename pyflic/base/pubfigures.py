@@ -39,6 +39,8 @@ import matplotlib
 import pandas as pd
 import yaml
 
+from .portable_names import file_stem
+
 SPECS_FILENAME = "plot_specs.yaml"
 FIGURES_DIRNAME = "figures"
 
@@ -1128,11 +1130,11 @@ def project_frames(project):
     because a time course needs bins the faceted summary does not carry.
     """
     facet_path = os.path.join(project.analysis_path,
-                              f"{project.name}_Summary_Facet.csv")
+                              f"{file_stem(project.name)}_Summary_Facet.csv")
     facet = _read(project, facet_path) if os.path.isfile(facet_path) else None
     if facet is None:
         summary_path = os.path.join(project.analysis_path,
-                                    f"{project.name}_Summary.csv")
+                                    f"{file_stem(project.name)}_Summary.csv")
         facet = (_read(project, summary_path)
                  if os.path.isfile(summary_path) else None)
 
@@ -1173,7 +1175,7 @@ def facet_order(frame) -> list[str] | None:
 
 def _light_table_paths(project) -> list[str]:
     """The Combined Analysis' stacked light table, faceted first."""
-    return [os.path.join(project.analysis_path, f"{project.name}_{stem}.csv")
+    return [os.path.join(project.analysis_path, f"{file_stem(project.name)}_{stem}.csv")
             for stem in ("LightSummary_Facet", "LightSummary")]
 
 

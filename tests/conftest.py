@@ -24,6 +24,15 @@ import os
 
 import pytest
 
+## Qt's offscreen platform on Windows finds no fonts at all: it looks in Qt's
+## own lib/fonts, which PyQt6 does not ship, rather than in Windows' fonts.
+## Every font is then a substitute, which says it is not fixed-width, and
+## test_textformat's log font test failed on Windows alone.  The app itself
+## runs on Windows' own platform, which finds Cascadia Mono, fixed-width.
+if os.name == "nt":
+    os.environ.setdefault("QT_QPA_FONTDIR",
+                          os.path.join(os.environ.get("WINDIR", r"C:\Windows"), "Fonts"))
+
 
 @pytest.fixture(scope="session", autouse=True)
 def _one_qapplication():

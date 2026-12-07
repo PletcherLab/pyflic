@@ -28,6 +28,7 @@ from . import pubfigures
 from . import report_content as rc
 from . import report_layout as rl
 from .paradigm_families import OPEN_LOOP
+from .portable_names import file_stem
 
 
 def member_table(project) -> pd.DataFrame:
@@ -184,7 +185,7 @@ def write_project_report(project, path: str | Path | None = None, *,
     the right thing on a Project nobody has combined yet.
     """
     combined_summary = os.path.join(project.analysis_path,
-                                    f"{project.name}_Summary.csv")
+                                    f"{file_stem(project.name)}_Summary.csv")
     if not os.path.isfile(combined_summary):
         log("    building combined analysis first...")
         project.build_combined_analysis()
@@ -202,11 +203,12 @@ def report_path(project) -> str:
     """``<project>/<name>_report.pdf``; a Slice's is
     ``<project>/slices/<slice>/<name>_<slice>_report.pdf`` (ADR-0020)."""
     if project.slice is None:
-        return os.path.join(project.project_directory, f"{project.name}_report.pdf")
+        return os.path.join(project.project_directory,
+                            f"{file_stem(project.name)}_report.pdf")
     from . import slices
 
     root = slices.output_dir(project.project_directory, project.slice.name)
-    return str(root / f"{project.name}_{project.slice.name}_report.pdf")
+    return str(root / f"{file_stem(project.name)}_{project.slice.name}_report.pdf")
 
 
 def write_all_project_reports(project, *, ai_summary: bool = False,
