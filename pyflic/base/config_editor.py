@@ -90,7 +90,7 @@ from .design_form import (  # noqa: F401 - each still importable from here
     _SliceKept,
     _switch_value,
 )
-from .gui_env import sanitize_input_method_environment
+from .gui_env import install_excepthook, sanitize_input_method_environment
 from .ui import (
     ActionButton, Card, Category, TopBar, apply_app_identity, apply_theme, icon,
     resolved_mode,
@@ -3709,6 +3709,7 @@ def launch() -> None:
     apply_theme(app, mode=ui_settings.get("theme", "auto"))
     initial_path = sys.argv[1] if len(sys.argv) > 1 else None
     win = FLICConfigEditor(initial_path=initial_path)
+    install_excepthook(win)
     win.show()
     sys.exit(app.exec())
 

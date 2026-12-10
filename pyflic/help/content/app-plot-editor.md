@@ -11,8 +11,10 @@ the pooled result, not about one recording.
 
 The Editor is presentation only. It never alters a `flic_config.yaml`; everything it writes
 goes to `plot_specs.yaml` and `figures/`. The toolbar holds **Open Project…**, the **Plot**
-picker, **Restore defaults**, **Save plot_specs.yaml** and **Render figures**; closing the
-window saves any change you made to `plot_specs.yaml` too. **F1**, or the `?` at the end of
+picker, **Restore defaults**, **Save plot_specs.yaml** and **Render figures**. A change you
+make is saved to `plot_specs.yaml` half a second later, so the Hub's Project report and its
+**Render figures** see it while the Editor is still open; opening another Project and closing
+the window save too, and an Editor nobody changed writes nothing. **F1**, or the `?` at the end of
 the toolbar, opens this topic, and each group on the left has a `?` for its own section.
 
 ## One plot at a time

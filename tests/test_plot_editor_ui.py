@@ -158,6 +158,67 @@ def test_editing_the_content_re_renders_the_preview(editor, app):
     assert not editor.preview_label.pixmap().isNull()
 
 
+def _wait_for_autosave(app) -> None:
+    """Long enough for the editor's half-second save timer to fire."""
+    from PyQt6.QtTest import QTest
+
+    QTest.qWait(900)
+    app.processEvents()
+
+
+def test_an_edit_reaches_the_file_while_the_editor_is_open(editor, app, project_dir):
+    """The Hub's Project report and its Render figures read plot_specs.yaml,
+    so an edit in an editor still open was invisible to them until a Save or
+    a close (the autosave carried from PyTrackingAnalysis's editor)."""
+    _select(editor, app, "faceted_pi")
+    editor.title_edit.setText("Preference")
+    editor._apply_content()
+    _wait_for_autosave(app)
+    assert editor.isVisible()
+    saved = pubfigures.load_project_specs(str(project_dir))
+    assert saved.plots["faceted_pi"].title == "Preference"
+
+
+def test_a_style_edit_reaches_the_file_too(editor, app, project_dir):
+    _select(editor, app, "faceted_pi")
+    editor.width_mm.setValue(90.0)
+    _wait_for_autosave(app)
+    saved = pubfigures.load_project_specs(str(project_dir))
+    assert saved.styles[editor.style_combo.currentText()].width_mm == 90.0
+
+
+def test_an_editor_left_open_untouched_writes_nothing(editor, app, project_dir):
+    _wait_for_autosave(app)
+    assert not (project_dir / pubfigures.SPECS_FILENAME).exists()
+
+
+def test_opening_another_project_saves_this_ones_edits_first(editor, app, project_dir, tmp_path):
+    import shutil
+
+    other = tmp_path / "other"
+    shutil.copytree(project_dir, other)
+    _select(editor, app, "faceted_pi")
+    editor.title_edit.setText("Before switching")
+    editor._apply_content()
+    editor.open_target(str(other))
+    assert editor.project.project_directory == str(other.resolve())
+    saved = pubfigures.load_project_specs(str(project_dir))
+    assert saved.plots["faceted_pi"].title == "Before switching"
+    assert not (other / pubfigures.SPECS_FILENAME).exists()
+
+
+def test_an_autosave_that_cannot_write_says_so_in_the_status_bar(editor, app, monkeypatch):
+    def refuse(*_args, **_kwargs):
+        raise PermissionError("read-only share")
+
+    monkeypatch.setattr(pubfigures, "save_project_specs", refuse)
+    _select(editor, app, "faceted_pi")
+    editor.title_edit.setText("Nowhere to go")
+    editor._apply_content()
+    _wait_for_autosave(app)
+    assert "read-only share" in editor.statusBar().currentMessage()
+
+
 def test_opening_and_closing_untouched_writes_nothing(app, project_dir):
     specs_file = project_dir / pubfigures.SPECS_FILENAME
     assert not specs_file.exists()

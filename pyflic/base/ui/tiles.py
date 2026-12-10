@@ -209,6 +209,13 @@ class StatusTile(QFrame):
     def mousePressEvent(self, event) -> None:  # noqa: N802 (Qt override)
         if event.button() == Qt.MouseButton.LeftButton and self._clickable:
             self.clicked.emit(self.key)
+            ## Accepted, not passed to QFrame (which ignores it): an ignored
+            ## press is re-delivered to every ancestor, and by then the click
+            ## has swapped panels, so the Hub's click-away filter judged the
+            ## late deliveries against the panel just opened.  Carried from
+            ## pySurvAnalysis's tile strip (MIRRORED.md).
+            event.accept()
+            return
         super().mousePressEvent(event)
 
 
@@ -373,7 +380,11 @@ class ClickAwayFilter(QObject):
         try:
             if (event.type() == QEvent.Type.MouseButtonPress
                     and QThread.currentThread() is self.thread()):
-                self._owner._handle_click_away(event)
+                ## The receiver goes along with the event: it IS the widget
+                ## the press is delivered to, which the owner must not look
+                ## up again from the press's global position (a Wayland
+                ## window has none).
+                self._owner._handle_click_away(obj, event)
         except RuntimeError:
             ## The owner was destroyed between the event and this call.
             pass

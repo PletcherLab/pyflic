@@ -66,7 +66,7 @@ from .experiment_types.definition import (
     dump_definition,
     parse_definition,
 )
-from .gui_env import sanitize_input_method_environment
+from .gui_env import install_excepthook, sanitize_input_method_environment
 from .ui import Card, Category, TopBar, apply_app_identity, apply_theme, icon
 from .ui import settings as ui_settings
 
@@ -985,6 +985,7 @@ def main() -> None:
     apply_theme(app, mode=ui_settings.get("theme", "auto"))
     name = sys.argv[1] if len(sys.argv) > 1 else None
     window = ExperimentTypeEditor(name=name)
+    install_excepthook(window)
     window.show()
     sys.exit(app.exec())
 

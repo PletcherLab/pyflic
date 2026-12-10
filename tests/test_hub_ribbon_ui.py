@@ -20,6 +20,8 @@ import matplotlib  # noqa: E402
 
 matplotlib.use("Agg")
 
+from PyQt6.QtCore import QEvent, QPoint, QPointF, QRect, Qt  # noqa: E402
+from PyQt6.QtGui import QMouseEvent  # noqa: E402
 from PyQt6.QtWidgets import QApplication, QCheckBox, QLabel, QMessageBox  # noqa: E402
 
 from pyflic.base import experiment_types as et  # noqa: E402
@@ -165,6 +167,104 @@ def test_the_reveal_never_yanks_away_a_panel_the_user_opened(hub):
     hub._reveal_experiment_group()
     assert hub._open_key == "project"
     assert not hub._experiment_expanded
+
+
+# ---------------------------------------------------------------------------
+# Click-away
+# ---------------------------------------------------------------------------
+#
+# Carried from pySurvAnalysis's and pyEggAnalysis's tile strip (MIRRORED.md):
+# the Hub hit-tests a press in window coordinates, from the widget it is
+# delivered to, and a tile accepts its own press.  The global position the
+# Hub used to look the widget up by means nothing on Wayland, where a window
+# has no screen position: the lookup found no widget, and no press anywhere
+# closed the panel.
+
+def _press_with_bogus_globals(target, local=None) -> QMouseEvent:
+    """A left-press delivered to *target* whose global position points at
+    nothing, as a Wayland session effectively hands it to the filter."""
+    event = QMouseEvent(QEvent.Type.MouseButtonPress,
+                        QPointF(local if local is not None else QPoint(4, 4)),
+                        QPointF(-100000, -100000),
+                        Qt.MouseButton.LeftButton, Qt.MouseButton.LeftButton,
+                        Qt.KeyboardModifier.NoModifier)
+    QApplication.instance().sendEvent(target, event)
+    QApplication.instance().processEvents()
+    return event
+
+
+def _spot_beside_the_open_panel(hub) -> QPoint:
+    """A point on the output area, in its own coordinates, that the open
+    panel leaves uncovered."""
+    panel = hub.panels[hub._open_key]
+    covered = QRect(panel.mapTo(hub, QPoint(0, 0)), panel.size()).adjusted(-10, -10, 10, 10)
+    for x in range(10, hub.dock.width(), 20):
+        local = QPoint(x, hub.dock.height() // 2)
+        if not covered.contains(hub.dock.mapTo(hub, local)):
+            return local
+    raise AssertionError("the open panel covers the whole output area")
+
+
+def test_a_press_outside_the_open_panel_closes_it_without_a_screen_position(hub):
+    QApplication.instance().processEvents()
+    hub._open_panel("project")
+    assert hub._open_key == "project"
+    _press_with_bogus_globals(hub.dock, _spot_beside_the_open_panel(hub))
+    assert hub._open_key is None
+    assert not hub.panels["project"].isVisible()
+
+
+def test_a_press_outside_folds_the_expanded_group(hub):
+    _load_fake(hub)
+    QApplication.instance().processEvents()
+    hub._open_panel("analyze")
+    assert hub._experiment_expanded and hub._open_key == "analyze"
+    _press_with_bogus_globals(hub.dock, _spot_beside_the_open_panel(hub))
+    assert hub._open_key is None
+    assert not hub._experiment_expanded
+
+
+def test_a_press_inside_the_open_panel_or_on_the_ribbon_keeps_it(hub):
+    QApplication.instance().processEvents()
+    hub._open_panel("batch")
+    panel = hub.panels["batch"]
+    _press_with_bogus_globals(panel, QPoint(8, 8))
+    assert hub._open_key == "batch"
+    _press_with_bogus_globals(hub.readout)
+    assert hub._open_key == "batch"
+    ## The press reaches the filter addressed to the native window first;
+    ## that delivery is not a hit anywhere.
+    hub._handle_click_away(hub.windowHandle(), None)
+    assert hub._open_key == "batch"
+
+
+def test_a_press_in_another_window_is_not_a_click_away(hub):
+    from PyQt6.QtWidgets import QWidget
+
+    QApplication.instance().processEvents()
+    hub._open_panel("project")
+    other = QWidget()
+    other.resize(120, 80)
+    other.show()
+    try:
+        _press_with_bogus_globals(other)
+        assert hub._open_key == "project"
+    finally:
+        other.close()
+
+
+def test_a_tile_accepts_its_press_and_a_subtile_opens_its_panel(hub):
+    """An ignored press is re-delivered to each of the tile's ancestors, and
+    by then its click has swapped panels: the late deliveries were judged
+    against the panel just opened."""
+    _load_fake(hub)
+    QApplication.instance().processEvents()
+    for key in EXPERIMENT_SUBTILES:
+        hub._close_panel()
+        event = _press_with_bogus_globals(hub.tiles[key])
+        assert event.isAccepted(), key
+        assert hub._open_key == key, key
+        assert hub.panels[key].isVisible(), key
 
 
 def test_suppress_tabs_governs_only_batch_tasks(hub):

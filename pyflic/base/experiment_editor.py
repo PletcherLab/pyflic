@@ -134,7 +134,7 @@ from .description import (  # noqa: F401 - each still importable from here
 )
 from .description import read_sex as _read_sex
 from .filing_offer import FilingNotice, ask_new_folder_name
-from .gui_env import sanitize_input_method_environment
+from .gui_env import install_excepthook, sanitize_input_method_environment
 from .ui import ActionButton, Card, Category, TopBar, apply_app_identity, apply_theme
 from .ui import settings as ui_settings
 from .ui.widgets import NoWheelComboBox
@@ -2257,6 +2257,7 @@ def launch() -> None:
     person, rest = take_person(sys.argv[1:])
     target = rest[0] if rest else str(Path.cwd())
     window = ExperimentEditor(initial_path=target, person=person)
+    install_excepthook(window)
     window.show()
     sys.exit(app.exec())
 

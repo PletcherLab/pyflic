@@ -25,11 +25,12 @@ class AnthropicSummarizer(AISummarizer):
     provider_name = "anthropic"
     display_name = "Anthropic (Claude)"
     env_var = "ANTHROPIC_API_KEY"
+    sdk_module = "anthropic"
     models = ("claude-opus-5", "claude-sonnet-5", "claude-haiku-4-5")
 
     @classmethod
     def fetch_models(cls) -> list[str]:
-        import anthropic
+        anthropic = cls._import_sdk()
 
         from .base import load_api_env
 
@@ -51,7 +52,7 @@ class AnthropicSummarizer(AISummarizer):
         return _filter_model_ids(ids)
 
     def _request(self, instructions: str, payload: SummaryPayload) -> str:
-        import anthropic
+        anthropic = self._import_sdk()
 
         client = anthropic.Anthropic(api_key=self.api_key,
                                      timeout=_TIMEOUT_SECONDS,

@@ -35,7 +35,7 @@ import os
 import sys
 from pathlib import Path
 
-from PyQt6.QtCore import QEvent, Qt
+from PyQt6.QtCore import QEvent, Qt, QTimer
 from PyQt6.QtGui import QColor, QPixmap
 from PyQt6.QtWidgets import (
     QApplication,
@@ -65,7 +65,7 @@ from PyQt6.QtWidgets import (
 from . import project as project_mod
 from . import pubfigures
 from . import slices as slices_mod
-from .gui_env import sanitize_input_method_environment
+from .gui_env import install_excepthook, sanitize_input_method_environment
 from .. import APP_NAME
 from .ui import Category, apply_app_identity, apply_theme, icon
 from .ui import settings as ui_settings
@@ -162,6 +162,17 @@ class PlotEditorWindow(QMainWindow):
         splitter.addWidget(self._build_preview())
         splitter.setSizes([470, 830])
         root.addWidget(splitter, 1)
+
+        ## An edit reaches plot_specs.yaml half a second after it is made, not
+        ## only on Save or on close: the Hub's Project report and its Render
+        ## figures read that file, so an edit in an editor still open was
+        ## invisible to them.  Carried from PyTrackingAnalysis's Plot Editor
+        ## (MIRRORED.md); like the close, it writes nothing when nothing
+        ## changed.
+        self._save_timer = QTimer(self)
+        self._save_timer.setSingleShot(True)
+        self._save_timer.setInterval(500)
+        self._save_timer.timeout.connect(lambda: self._persist_specs(quiet=True))
 
         if target:
             self.open_target(target)
@@ -512,6 +523,14 @@ class PlotEditorWindow(QMainWindow):
                     f"{path} has no project.yaml. The Plot Editor works at the "
                     f"Project level.")
                 return
+        ## The open Project's edits go to ITS plot_specs.yaml before the next
+        ## Project's file replaces them in memory.
+        if self.project is not None:
+            self._save_timer.stop()
+            self._apply_content()
+            self._apply_style()
+            self._save_timer.stop()
+            self._persist_specs()
         try:
             self.project = project_mod.Project(path)
         except Exception as err:  # noqa: BLE001
@@ -531,6 +550,8 @@ class PlotEditorWindow(QMainWindow):
         self._apply_content()
         self._apply_style()
         self._opened_payload = self._specs_payload()
+        ## The baseline's harvest is not an edit.
+        self._save_timer.stop()
 
     def _choose_project(self) -> None:
         path = QFileDialog.getExistingDirectory(self, "Choose a Project")
@@ -557,6 +578,7 @@ class PlotEditorWindow(QMainWindow):
         spec.slice = self.slice_combo.currentData()
         self._load_spec_into_form()
         self._render_preview()
+        self._schedule_save()
 
     def _reload_lists(self) -> None:
         self._loading = True
@@ -624,6 +646,7 @@ class PlotEditorWindow(QMainWindow):
         self.current_spec().style = self.specs.default_style
         self._load_spec_into_form()
         self._render_preview()
+        self._schedule_save()
 
     def _load_spec_into_form(self) -> None:
         plot_id = self.current_plot_id()
@@ -808,6 +831,7 @@ class PlotEditorWindow(QMainWindow):
             }
         spec.treatments = treatments
         self._render_preview()
+        self._schedule_save()
 
     # ---- style ------------------------------------------------------
 
@@ -845,6 +869,7 @@ class PlotEditorWindow(QMainWindow):
         if spec is not None:
             spec.style = name
         self._render_preview()
+        self._schedule_save()
 
     def _apply_style(self, *_args) -> None:
         if self._loading:
@@ -866,6 +891,7 @@ class PlotEditorWindow(QMainWindow):
         style.point_size = self.point_size.value()
         style.line_pt = self.line_pt.value()
         self._render_preview()
+        self._schedule_save()
 
     def _new_style(self) -> None:
         base = "style"
@@ -891,6 +917,7 @@ class PlotEditorWindow(QMainWindow):
         style.colors[str(name)] = chosen.name()
         self._load_spec_into_form()
         self._render_preview()
+        self._schedule_save()
 
     # ------------------------------------------------------------------
     # Preview / output
@@ -970,6 +997,41 @@ class PlotEditorWindow(QMainWindow):
         self._opened_payload = self._specs_payload()
         QMessageBox.information(self, "Saved", f"Wrote {path}")
 
+    def _schedule_save(self) -> None:
+        """Save half a second from now, unless another edit comes first."""
+        if self.project is not None and not self._loading:
+            self._save_timer.start()
+
+    def _persist_specs(self, quiet: bool = False) -> bool:
+        """Write plot_specs.yaml when it has changed; False when it could not
+        be written.
+
+        Never raises: an exception escaping a slot aborts PyQt6, and the
+        autosave runs after every edit, so a read-only share or a Project
+        folder moved away must cost a message, not the editor.  *quiet* (the
+        autosave) says so in the status bar; the close, in a dialog.  An
+        editor nobody changed writes nothing: a save round-trips the file
+        through the spec model, which prunes keys it does not know.
+        """
+        if self.project is None:
+            return True
+        payload = self._specs_payload()
+        if payload == getattr(self, "_opened_payload", None):
+            return True
+        try:
+            pubfigures.save_project_specs(
+                self.project.project_directory, self.specs)
+        except Exception as err:  # noqa: BLE001
+            if quiet:
+                self.statusBar().showMessage(
+                    f"Could not save {pubfigures.SPECS_FILENAME}: {err}")
+            else:
+                QMessageBox.warning(
+                    self, "Could not save plot_specs.yaml", str(err))
+            return False
+        self._opened_payload = payload
+        return True
+
     def _render(self) -> None:
         if self.project is None:
             return
@@ -1001,16 +1063,12 @@ class PlotEditorWindow(QMainWindow):
         which prunes keys it does not know, so a look-and-close must not
         rewrite the yaml.
         """
+        self._save_timer.stop()
         if self.project is not None:
             self._apply_content()
             self._apply_style()
-            if self._specs_payload() != getattr(self, "_opened_payload", None):
-                try:
-                    pubfigures.save_project_specs(
-                        self.project.project_directory, self.specs)
-                except Exception as err:  # noqa: BLE001
-                    QMessageBox.warning(
-                        self, "Could not save plot_specs.yaml", str(err))
+            self._save_timer.stop()
+            self._persist_specs()
         super().closeEvent(event)
 
 
@@ -1022,6 +1080,7 @@ def main() -> None:
     apply_theme(app, mode=ui_settings.get("theme", "auto"))
     target = sys.argv[1] if len(sys.argv) > 1 else None
     window = PlotEditorWindow(target)
+    install_excepthook(window)
     window.show()
     raise SystemExit(app.exec())
 

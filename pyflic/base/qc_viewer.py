@@ -85,7 +85,7 @@ from .ui import (
     apply_app_identity, apply_theme, category_color, icon, resolved_mode,
 )
 from . import slices as slices_mod
-from .gui_env import sanitize_input_method_environment
+from .gui_env import install_excepthook, sanitize_input_method_environment
 from .ui import settings as ui_settings
 from .ui.widgets import NoWheelComboBox
 
@@ -2818,6 +2818,7 @@ def main() -> None:
     app.setApplicationName("FLIC QC Viewer")
     apply_theme(app, mode=ui_settings.get("theme", "auto"))
     win = MainWindow(experiment_dir, qc_dir=qc_dir)
+    install_excepthook(win)
     win.show()
     sys.exit(app.exec())
 

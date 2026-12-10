@@ -153,6 +153,7 @@ def _launch_help(topic: str | None) -> None:
         print(_NO_DISPLAY_HINT, file=sys.stderr)
         raise SystemExit(1) from exc
 
+    from pyflic.base.gui_env import install_excepthook
     from pyflic.base.ui import apply_app_identity, apply_theme
     from pyflic.base.ui import settings as ui_settings
     from pyflic.help import available, open_help
@@ -178,6 +179,7 @@ def _launch_help(topic: str | None) -> None:
         print("could not open the help window", file=sys.stderr)
         print(_NO_DISPLAY_HINT, file=sys.stderr)
         raise SystemExit(1)
+    install_excepthook(win)
     app.exec()
 
 

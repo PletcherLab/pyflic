@@ -34,11 +34,14 @@ the only way forward.
 
 from __future__ import annotations
 
+import io
 import os
 import sys
+import threading
 import traceback
+from contextlib import contextmanager
 from pathlib import Path
-from typing import Any, Callable
+from typing import Any, Callable, Iterator
 
 from PyQt6.QtCore import QObject, QSize, Qt, QThread, QTimer, pyqtSignal
 from PyQt6.QtGui import QBrush, QColor
@@ -74,7 +77,7 @@ from . import selections as sel
 from . import slices as slices_mod
 from .. import APP_NAME
 from ..handover import take_person, titled
-from .gui_env import sanitize_input_method_environment
+from .gui_env import install_excepthook, sanitize_input_method_environment
 from .light_summary import NO_TRAINING_INFORMATION
 from .light_summary import no_training_information as _no_training_information
 from .opto_light import dfms_without_program as _dfms_without_program
@@ -207,8 +210,118 @@ class _ReportRelay(QObject):
     written = pyqtSignal(str)
 
 
+## Thread-scoped stdout/stderr routing, carried from PyTrackingAnalysis's
+## apps/common.py (MIRRORED.md).  The worker used to rebind sys.stdout and
+## sys.stderr for the whole process while a task ran, so whatever the GUI
+## thread printed meanwhile went into the task's log.
+
+class _ThreadRouter(io.TextIOBase):
+    """Stdout replacement that routes each thread's writes to its own sink.
+
+    Installed once while any route is open, it dispatches per thread:
+    registered threads reach their sink, every other thread reaches the
+    stream that was there before.
+    """
+
+    def __init__(self, base) -> None:
+        super().__init__()
+        self._base = base
+        self._sinks: dict[int, Any] = {}
+
+    def register(self, sink) -> None:
+        self._sinks[threading.get_ident()] = sink
+
+    def unregister(self) -> None:
+        self._sinks.pop(threading.get_ident(), None)
+
+    def _target(self):
+        return self._sinks.get(threading.get_ident(), self._base)
+
+    def write(self, text: str) -> int:
+        target = self._target()
+        if target is None:
+            return len(text)
+        return target.write(text) or len(text)
+
+    def flush(self) -> None:
+        target = self._target()
+        if target is not None:
+            try:
+                target.flush()
+            except Exception:  # noqa: BLE001
+                pass
+
+    def isatty(self) -> bool:
+        base = self._base
+        return bool(base is not None and getattr(base, "isatty", lambda: False)())
+
+
+_router_lock = threading.Lock()
+_routers: dict[str, _ThreadRouter] = {}
+_router_depth = 0
+
+
+@contextmanager
+def route_output(sink) -> Iterator[None]:
+    """Send *this thread's* ``print`` output to *sink* for the duration.
+
+    Other threads keep whatever ``sys.stdout`` / ``sys.stderr`` they had.  A
+    thread the task starts itself (a pool loading DFMs in parallel) is
+    another thread: what it prints goes to the terminal, not the log.
+    """
+    global _router_depth
+    with _router_lock:
+        if _router_depth == 0:
+            _routers["stdout"] = _ThreadRouter(sys.stdout)
+            _routers["stderr"] = _ThreadRouter(sys.stderr)
+            sys.stdout = _routers["stdout"]
+            sys.stderr = _routers["stderr"]
+        _router_depth += 1
+        routers = (_routers["stdout"], _routers["stderr"])
+    for router in routers:
+        router.register(sink)
+    try:
+        yield
+    finally:
+        for router in routers:
+            router.unregister()
+        with _router_lock:
+            _router_depth -= 1
+            if _router_depth == 0:
+                for name, router in list(_routers.items()):
+                    if getattr(sys, name) is router:
+                        setattr(sys, name, router._base)
+                _routers.clear()
+
+
+def shutdown_worker(worker: QThread | None, *, timeout_ms: int = 30_000) -> bool:
+    """Block until *worker*'s thread has really finished; whether it has.
+
+    Qt aborts the process (``QThread: Destroyed while thread is still
+    running``) when a running thread is destroyed, which is what closing the
+    Hub mid-task did.  The worker's signals are blocked first, so a task that
+    completes while this waits cannot call back into a window on its way
+    out.  False when the thread was still running after *timeout_ms*.
+    Carried from PyTrackingAnalysis's apps/common.py.
+    """
+    if worker is None:
+        return True
+    try:
+        if not worker.isRunning():
+            return True
+        worker.blockSignals(True)
+        worker.requestInterruption()
+        return bool(worker.wait(timeout_ms))
+    except RuntimeError:
+        ## The underlying C++ object is already gone: nothing to wait for.
+        return True
+
+
 class Worker(QThread):
-    """Runs one callable off the GUI thread, streaming its stdout to the log.
+    """Runs one callable off the GUI thread, streaming its output to the log.
+
+    Only the worker thread's own ``print`` output is captured
+    (:func:`route_output`); the GUI thread's stays where it was.
 
     Figures come back through :attr:`finished_ok` rather than being drawn in the
     worker: touching a Qt widget off the GUI thread is a hard abort, and a
@@ -219,22 +332,23 @@ class Worker(QThread):
     finished_ok = pyqtSignal(object)
     failed = pyqtSignal(str)
 
-    def __init__(self, task: Callable[[], Any], parent=None) -> None:
+    def __init__(self, task: Callable[[], Any], parent=None, *,
+                 task_name: str = "A task") -> None:
         super().__init__(parent)
         self._task = task
+        #: What the task is called when a person is asked about it.
+        self.task_name = task_name
 
     def run(self) -> None:
         stream = _Stream()
         stream.text.connect(self.line, Qt.ConnectionType.QueuedConnection)
-        old_out, old_err = sys.stdout, sys.stderr
-        sys.stdout = sys.stderr = stream  # type: ignore[assignment]
         try:
-            result = self._task()
-            self.finished_ok.emit(result)
+            with route_output(stream):
+                result = self._task()
         except Exception:  # noqa: BLE001
             self.failed.emit(traceback.format_exc())
-        finally:
-            sys.stdout, sys.stderr = old_out, old_err
+            return
+        self.finished_ok.emit(result)
 
 
 # ---------------------------------------------------------------------------
@@ -1587,14 +1701,33 @@ class AnalysisHubWindow(QMainWindow):
         if self._open_key is not None:
             self._open_panel(self._open_key)
 
-    def _handle_click_away(self, event) -> None:
+    def _handle_click_away(self, receiver, event) -> None:
         """Close the open panel — and fold the sub-strip — on a click outside
-        them and outside the ribbon."""
+        them and outside the ribbon.
+
+        Called by :class:`ClickAwayFilter` on GUI-thread presses only, with
+        the object the press is being delivered to; the press itself is never
+        swallowed.  The hit test is the press's position in **window**
+        coordinates, mapped up from the receiver, rather than
+        ``QApplication.widgetAt`` of its global position: a Wayland window has
+        no screen position, the global point resolved to no widget, and no
+        click anywhere closed the panel.  Window coordinates are also the same
+        on every delivery of one press, as Qt re-delivers an unhandled press
+        to each ancestor in turn.  Carried from pySurvAnalysis's Hub
+        (MIRRORED.md).
+        """
         if self._open_key is None and not self._experiment_expanded:
             return
-        widget = QApplication.widgetAt(event.globalPosition().toPoint())
-        if widget is None:
+        ## The same press reaches the filter addressed to the native window
+        ## before the widget; only the widget delivery maps into this window.
+        if not isinstance(receiver, QWidget):
             return
+        ## A press in another window (a dialog, the QC Viewer, an editor) is
+        ## not a click away from this one's panel.
+        if receiver.window() is not self:
+            return
+        point = receiver.mapTo(self, event.position().toPoint())
+        widget = self.childAt(point) or self
         panel = self.panels.get(self._open_key) if self._open_key else None
         node = widget
         while node is not None:
@@ -2375,7 +2508,7 @@ class AnalysisHubWindow(QMainWindow):
         if note:
             self.log.append_line(note)
         self._set_running(True)
-        worker = Worker(task, self)
+        worker = Worker(task, self, task_name=label)
         worker.line.connect(self._on_worker_line)
         worker.failed.connect(self._on_worker_failed)
 
@@ -4232,6 +4365,38 @@ class AnalysisHubWindow(QMainWindow):
         self.readout.set_rows(rows)
 
     def closeEvent(self, event) -> None:  # noqa: N802 (Qt override)
+        ## Never let a running task's thread be destroyed with the window: Qt
+        ## aborts the process then, and an analysis is exactly the kind of
+        ## long task someone closes the window on.  Asked first, as
+        ## PyTrackingAnalysis's Hub does (MIRRORED.md).  Before anything else
+        ## is taken down, so a close called off leaves the Hub as it was.
+        worker = self._worker
+        if worker is not None and worker.isRunning():
+            answer = QMessageBox.question(
+                self, APP_NAME,
+                f"'{worker.task_name}' is still running.\n\n"
+                "Wait for it to finish and then close?",
+                QMessageBox.StandardButton.Ok | QMessageBox.StandardButton.Cancel,
+                QMessageBox.StandardButton.Cancel)
+            if answer != QMessageBox.StandardButton.Ok:
+                event.ignore()
+                return
+            QApplication.setOverrideCursor(Qt.CursorShape.WaitCursor)
+            try:
+                finished = shutdown_worker(worker)
+            finally:
+                QApplication.restoreOverrideCursor()
+            if not finished:
+                ## Still running, and the Hub stays: let its result reach
+                ## the Hub when it comes.
+                worker.blockSignals(False)
+                QMessageBox.warning(
+                    self, APP_NAME,
+                    f"'{worker.task_name}' is still running. Closing now would "
+                    "abort the application — try again once it finishes.")
+                event.ignore()
+                return
+        self._worker = None
         app = QApplication.instance()
         if app is not None:
             app.removeEventFilter(self._click_filter)
@@ -4443,6 +4608,7 @@ def main() -> None:
     person, rest = take_person(sys.argv[1:])
     target = rest[0] if rest else None
     window = AnalysisHubWindow(target=target, person=person)
+    install_excepthook(window, report=window._log_issue)
     window.show()
     raise SystemExit(app.exec())
 

@@ -26,11 +26,12 @@ class OpenAISummarizer(AISummarizer):
     provider_name = "openai"
     display_name = "OpenAI"
     env_var = "OPENAI_API_KEY"
+    sdk_module = "openai"
     models = ("gpt-5.2", "gpt-4o")
 
     @classmethod
     def fetch_models(cls) -> list[str]:
-        import openai
+        openai = cls._import_sdk()
 
         from .base import load_api_env
 
@@ -51,7 +52,7 @@ class OpenAISummarizer(AISummarizer):
         return _filter_model_ids(ids)
 
     def _request(self, instructions: str, payload: SummaryPayload) -> str:
-        import openai
+        openai = self._import_sdk()
 
         client = openai.OpenAI(api_key=self.api_key,
                                timeout=_TIMEOUT_SECONDS,

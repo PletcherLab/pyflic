@@ -17,6 +17,7 @@ Design rules:
 
 from __future__ import annotations
 
+import importlib
 import os
 from abc import ABC, abstractmethod
 from dataclasses import dataclass, field
@@ -77,6 +78,25 @@ class AISummarizer(ABC):
     env_var: str = ""
     #: Curated, vision-capable model ids offered in the UI.  First = default.
     models: tuple[str, ...] = ()
+    #: The provider's Python library, imported only when it is used.
+    sdk_module: str = ""
+
+    @classmethod
+    def _import_sdk(cls):
+        """This provider's library, or :class:`AISummaryError` naming it.
+
+        Neither library is a declared dependency of pyflic, so a key in
+        ``.env`` can name a provider whose library is not installed.  That
+        used to surface as a bare ``ModuleNotFoundError``; pySurvAnalysis's
+        ``ProviderError`` says it in words, and so does this (MIRRORED.md).
+        """
+        try:
+            return importlib.import_module(cls.sdk_module)
+        except ImportError as err:
+            raise AISummaryError(
+                f"{cls.display_name}: the `{cls.sdk_module}` Python library is "
+                f"not installed with pyFLIC, so the key in {cls.env_var} cannot "
+                f"be used. Ask whoever installs pyFLIC to add it.") from err
 
     @classmethod
     def default_model(cls) -> str:
