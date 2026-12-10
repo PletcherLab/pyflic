@@ -132,9 +132,11 @@ def _print_help() -> None:
 _NO_DISPLAY_HINT = (
     "pyflic help needs a graphical display.\n"
     "On a headless machine, read the topics as plain text instead:\n"
-    "  python -c \"from pyflic.help import load; print(load('getting-started').source)\"\n"
+    "  python -c \"from pyflic.help import MANUAL; "
+    "print(MANUAL.pages.load('getting-started').source)\"\n"
     "Topic names are listed by:\n"
-    "  python -c \"from pyflic.help import all_topic_ids; print(*all_topic_ids(), sep=chr(10))\""
+    "  python -c \"from pyflic.help import MANUAL; "
+    "print(*MANUAL.contents.topic_ids(), sep=chr(10))\""
 )
 
 
@@ -153,15 +155,19 @@ def _launch_help(topic: str | None) -> None:
         print(_NO_DISPLAY_HINT, file=sys.stderr)
         raise SystemExit(1) from exc
 
-    from pyflic.base.gui_env import install_excepthook
-    from pyflic.base.ui import apply_app_identity, apply_theme
-    from pyflic.base.ui import settings as ui_settings
-    from pyflic.help import available, open_help
+    import pyflic.base.ui  # noqa: F401 - pyFLIC's choices for the UI kit, and its manual
+    from labkit.help import open_help
+    from labkit.ui.excepthook import install_excepthook
+    from labkit.ui.icons import apply_app_identity
+    from labkit.ui.theme import apply_saved_theme
+    from pyflic.base.ui import error_line, status_bar_errors
+    from pyflic.help import MANUAL
 
-    if topic is not None and topic not in available():
+    available = MANUAL.pages.available()
+    if topic is not None and topic not in available:
         print(f"unknown help topic: {topic!r}", file=sys.stderr)
         print("available topics:", file=sys.stderr)
-        for name in available():
+        for name in available:
             print(f"  {name}", file=sys.stderr)
         raise SystemExit(2)
 
@@ -173,13 +179,13 @@ def _launch_help(topic: str | None) -> None:
         raise SystemExit(1) from exc
 
     apply_app_identity(app)
-    apply_theme(app, mode=ui_settings.get("theme", "auto"))
+    apply_saved_theme(app)
     win = open_help(topic)
     if win is None:
         print("could not open the help window", file=sys.stderr)
         print(_NO_DISPLAY_HINT, file=sys.stderr)
         raise SystemExit(1)
-    install_excepthook(win)
+    install_excepthook(status_bar_errors(win), owner=win, message=error_line)
     app.exec()
 
 
@@ -238,14 +244,9 @@ def main() -> None:
         return
 
     if cmd == "version":
-        from pyflic import APP_NAME, __version__
-        if "--json" in rest:
-            import json
+        from labkit.version import print_version
 
-            from pyflic.handover import version_answer
-            print(json.dumps(version_answer(APP_NAME, __version__, Path(__file__).parent)))
-            return
-        print(__version__)
+        print_version("--json" in rest)
         return
 
     if cmd in _LOOKUPS:

@@ -358,7 +358,7 @@ def test_a_copied_config_takes_only_the_shared_about(hub, project, monkeypatch):
     """about.run is the id a catalogue gave *that* recording, and the title,
     the purpose and the notes are its own too (ADR-0026): Copy config from…
     takes the rest, as scaffolding does."""
-    from pyflic.base import about as about_mod
+    from labkit import about as about_mod
 
     _silence(monkeypatch)
     about = {"run": "R-20261121-scott-01", "title": "Replicate 1", "purpose": "Why.",

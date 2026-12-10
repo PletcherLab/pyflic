@@ -34,16 +34,12 @@ the only way forward.
 
 from __future__ import annotations
 
-import io
 import os
 import sys
-import threading
-import traceback
-from contextlib import contextmanager
 from pathlib import Path
-from typing import Any, Callable, Iterator
+from typing import Any
 
-from PyQt6.QtCore import QObject, QSize, Qt, QThread, QTimer, pyqtSignal
+from PyQt6.QtCore import QObject, QSize, Qt, QTimer, pyqtSignal
 from PyQt6.QtGui import QBrush, QColor
 from PyQt6.QtWidgets import (
     QAbstractItemView,
@@ -76,28 +72,31 @@ from . import project as project_mod
 from . import selections as sel
 from . import slices as slices_mod
 from .. import APP_NAME
-from ..handover import take_person, titled
-from .gui_env import install_excepthook, sanitize_input_method_environment
+from labkit.handover import take_person, titled
+from . import ui  # noqa: F401 - pyFLIC's choices for the UI kit
+from .ui import DOCK_LABELS, error_report
+from labkit.ui.excepthook import install_excepthook
+from labkit.gui_env import sanitize_input_method_environment
 from .light_summary import NO_TRAINING_INFORMATION
 from .light_summary import no_training_information as _no_training_information
 from .opto_light import dfms_without_program as _dfms_without_program
 from .opto_light import no_program_warning as _no_program_warning
 from . import report_markdown
 from .run_selection import title_slice
-from .ui import (
+from labkit.ui.icons import apply_app_identity, icon
+from labkit.ui.theme import (
     Category,
-    OutputLog,
-    PlotDock,
-    ZoomableMarkdownView,
-    apply_app_identity,
-    apply_theme,
+    apply_saved_theme,
     blocked_color,
-    icon,
     surface_colors,
+    toggle_theme,
 )
-from .ui import settings as ui_settings
-from .ui.tiles import TILE_HEIGHT, ClickAwayFilter, StatusReadout, StatusTile, TilePanel
-from .ui.widgets import (
+from labkit.ui.widgets import OutputLog, PlotDock
+from labkit.ui.zoom import ZoomableMarkdownView
+from labkit.ui.tiles import ClickAwayFilter, StatusPanel, TilePanel
+from labkit.ui.tiles import StatusTile as _KitTile
+from labkit.worker import TaskWorker, shutdown_worker
+from labkit.ui.widgets import (
     ActionButton,
     Card,
     CardGroup,
@@ -153,7 +152,7 @@ def _help_button(ref: str, tooltip: str) -> QWidget | None:
     Imported here rather than at module scope, like every help call site, so
     a broken help package costs the buttons and never the Hub."""
     try:
-        from pyflic.help.button import HelpButton
+        from labkit.help import HelpButton
     except Exception:  # noqa: BLE001 - no help package, no help button
         return None
     return HelpButton(ref, tooltip=tooltip)
@@ -188,20 +187,6 @@ def _stale_tooltip(name: str, status: dict) -> str:
 # Worker plumbing
 # ---------------------------------------------------------------------------
 
-class _Stream(QObject):
-    """A file-like that forwards writes to the GUI thread as a signal."""
-
-    text = pyqtSignal(str)
-
-    def write(self, data) -> int:
-        if data:
-            self.text.emit(str(data))
-        return len(str(data))
-
-    def flush(self) -> None:
-        pass
-
-
 class _ReportRelay(QObject):
     """Carries a written report's Markdown path from whichever thread wrote it
     to the GUI thread, where its tab is made: a signal emitted off the GUI
@@ -210,145 +195,22 @@ class _ReportRelay(QObject):
     written = pyqtSignal(str)
 
 
-## Thread-scoped stdout/stderr routing, carried from PyTrackingAnalysis's
-## apps/common.py (MIRRORED.md).  The worker used to rebind sys.stdout and
-## sys.stderr for the whole process while a task ran, so whatever the GUI
-## thread printed meanwhile went into the task's log.
+class StatusTile(_KitTile):
+    """A tile of the Hub's strip, in pyFLIC's sizes: container tiles 1.3x a
+    regular one (1.75x, less a quarter, so the readout keeps most of the strip),
+    and compact sub-tiles a narrower chip with a regular tile's margins and
+    title.  Its glyph is tinted with the tile's own category."""
 
-class _ThreadRouter(io.TextIOBase):
-    """Stdout replacement that routes each thread's writes to its own sink.
+    WIDE_SCALE = 1.75 * 0.75
+    WIDE_LINE_CHARS = round(26 * 1.75 * 0.75)
+    COMPACT_MIN_WIDTH = 96
+    COMPACT_MAX_WIDTH = 150
+    COMPACT_MARGINS = _KitTile.MARGINS
+    COMPACT_TITLE_FONT = _KitTile.TITLE_FONT
 
-    Installed once while any route is open, it dispatches per thread:
-    registered threads reach their sink, every other thread reaches the
-    stream that was there before.
-    """
-
-    def __init__(self, base) -> None:
-        super().__init__()
-        self._base = base
-        self._sinks: dict[int, Any] = {}
-
-    def register(self, sink) -> None:
-        self._sinks[threading.get_ident()] = sink
-
-    def unregister(self) -> None:
-        self._sinks.pop(threading.get_ident(), None)
-
-    def _target(self):
-        return self._sinks.get(threading.get_ident(), self._base)
-
-    def write(self, text: str) -> int:
-        target = self._target()
-        if target is None:
-            return len(text)
-        return target.write(text) or len(text)
-
-    def flush(self) -> None:
-        target = self._target()
-        if target is not None:
-            try:
-                target.flush()
-            except Exception:  # noqa: BLE001
-                pass
-
-    def isatty(self) -> bool:
-        base = self._base
-        return bool(base is not None and getattr(base, "isatty", lambda: False)())
-
-
-_router_lock = threading.Lock()
-_routers: dict[str, _ThreadRouter] = {}
-_router_depth = 0
-
-
-@contextmanager
-def route_output(sink) -> Iterator[None]:
-    """Send *this thread's* ``print`` output to *sink* for the duration.
-
-    Other threads keep whatever ``sys.stdout`` / ``sys.stderr`` they had.  A
-    thread the task starts itself (a pool loading DFMs in parallel) is
-    another thread: what it prints goes to the terminal, not the log.
-    """
-    global _router_depth
-    with _router_lock:
-        if _router_depth == 0:
-            _routers["stdout"] = _ThreadRouter(sys.stdout)
-            _routers["stderr"] = _ThreadRouter(sys.stderr)
-            sys.stdout = _routers["stdout"]
-            sys.stderr = _routers["stderr"]
-        _router_depth += 1
-        routers = (_routers["stdout"], _routers["stderr"])
-    for router in routers:
-        router.register(sink)
-    try:
-        yield
-    finally:
-        for router in routers:
-            router.unregister()
-        with _router_lock:
-            _router_depth -= 1
-            if _router_depth == 0:
-                for name, router in list(_routers.items()):
-                    if getattr(sys, name) is router:
-                        setattr(sys, name, router._base)
-                _routers.clear()
-
-
-def shutdown_worker(worker: QThread | None, *, timeout_ms: int = 30_000) -> bool:
-    """Block until *worker*'s thread has really finished; whether it has.
-
-    Qt aborts the process (``QThread: Destroyed while thread is still
-    running``) when a running thread is destroyed, which is what closing the
-    Hub mid-task did.  The worker's signals are blocked first, so a task that
-    completes while this waits cannot call back into a window on its way
-    out.  False when the thread was still running after *timeout_ms*.
-    Carried from PyTrackingAnalysis's apps/common.py.
-    """
-    if worker is None:
-        return True
-    try:
-        if not worker.isRunning():
-            return True
-        worker.blockSignals(True)
-        worker.requestInterruption()
-        return bool(worker.wait(timeout_ms))
-    except RuntimeError:
-        ## The underlying C++ object is already gone: nothing to wait for.
-        return True
-
-
-class Worker(QThread):
-    """Runs one callable off the GUI thread, streaming its output to the log.
-
-    Only the worker thread's own ``print`` output is captured
-    (:func:`route_output`); the GUI thread's stays where it was.
-
-    Figures come back through :attr:`finished_ok` rather than being drawn in the
-    worker: touching a Qt widget off the GUI thread is a hard abort, and a
-    matplotlib figure built in a worker is safe only while nothing paints it.
-    """
-
-    line = pyqtSignal(str)
-    finished_ok = pyqtSignal(object)
-    failed = pyqtSignal(str)
-
-    def __init__(self, task: Callable[[], Any], parent=None, *,
-                 task_name: str = "A task") -> None:
-        super().__init__(parent)
-        self._task = task
-        #: What the task is called when a person is asked about it.
-        self.task_name = task_name
-
-    def run(self) -> None:
-        stream = _Stream()
-        stream.text.connect(self.line, Qt.ConnectionType.QueuedConnection)
-        try:
-            with route_output(stream):
-                result = self._task()
-        except Exception:  # noqa: BLE001
-            self.failed.emit(traceback.format_exc())
-            return
-        self.finished_ok.emit(result)
+    def __init__(self, key: str, title: str, icon_name: str, category: Category,
+                 parent: QWidget | None = None, **kwargs) -> None:
+        super().__init__(key, title, icon(icon_name, category), category, parent, **kwargs)
 
 
 # ---------------------------------------------------------------------------
@@ -360,7 +222,7 @@ class AnalysisHubWindow(QMainWindow):
 
     def __init__(self, target: str | None = None, person: str | None = None) -> None:
         super().__init__()
-        #: Who the window was opened for, when a launcher said (pyflic.handover).
+        #: Who the window was opened for, when a launcher said (labkit.handover).
         #: Kept for as long as the window is open.
         self.person: str | None = person
         self.setWindowTitle(titled(f"{APP_NAME} Analysis Hub", person))
@@ -371,7 +233,7 @@ class AnalysisHubWindow(QMainWindow):
         self.project: project_mod.Project | None = None
         self.experiment_name: str | None = None
         self.experiment = None
-        self._worker: Worker | None = None
+        self._worker: TaskWorker | None = None
         self._open_key: str | None = None
         #: One recursive walk per selection, reused by the table, the tiles,
         #: and the run.  Discovery is recursive now, so the walk is far more
@@ -415,7 +277,7 @@ class AnalysisHubWindow(QMainWindow):
         self._strip = QHBoxLayout(self._strip_host)
         self._strip.setContentsMargins(0, 0, 0, 0)
         self._strip.setSpacing(2)
-        self._strip_host.setFixedHeight(TILE_HEIGHT + 2)
+        self._strip_host.setFixedHeight(StatusTile.HEIGHT + 2)
         self.tiles: dict[str, StatusTile] = {}
         for key, title, icon_name, category, _w in TILE_SPECS:
             ## Container tiles are wide; Tools stays a regular chip (it will
@@ -430,7 +292,7 @@ class AnalysisHubWindow(QMainWindow):
                 tile.clicked.connect(self._on_tile_clicked)
             self._strip.addWidget(tile)
             self.tiles[key] = tile
-        self.readout = StatusReadout()
+        self.readout = StatusPanel()
         self._strip.addWidget(self.readout, 1)
         root.addWidget(self._strip_host)
 
@@ -457,7 +319,7 @@ class AnalysisHubWindow(QMainWindow):
         ## anybody needs.  The Errors tab badges itself while it is unread.
         self.log = OutputLog()
         self.errors = OutputLog()
-        self.dock = PlotDock(self.log, self.errors)
+        self.dock = PlotDock(self.log, self.errors, labels=DOCK_LABELS)
         ## A report written by any task (a button, a script step, a Batch Run)
         ## opens as a tab beside the PDF; the writer announces its Markdown
         ## and this relay hands it to the GUI thread.
@@ -551,7 +413,7 @@ class AnalysisHubWindow(QMainWindow):
         package degrades to a Hub without help buttons instead of no Hub.
         """
         try:
-            from pyflic.help.button import HelpButton, install_help_shortcut
+            from labkit.help import HelpButton, install_help_shortcut
         except Exception:  # noqa: BLE001
             return
         for key, ref in self._TILE_HELP.items():
@@ -1418,7 +1280,7 @@ class AnalysisHubWindow(QMainWindow):
         if ref is None:
             return
         try:
-            from pyflic.help.button import HelpButton
+            from labkit.help import HelpButton
         except Exception:  # noqa: BLE001 - no help package, no help button
             return
         group.add_title_widget(HelpButton(ref))
@@ -2508,8 +2370,9 @@ class AnalysisHubWindow(QMainWindow):
         if note:
             self.log.append_line(note)
         self._set_running(True)
-        worker = Worker(task, self, task_name=label)
-        worker.line.connect(self._on_worker_line)
+        worker = TaskWorker(label, task)
+        worker.setParent(self)
+        worker.log_text.connect(self._on_worker_line)
         worker.failed.connect(self._on_worker_failed)
 
         def finished(result):
@@ -2520,7 +2383,7 @@ class AnalysisHubWindow(QMainWindow):
                 self._show_figures(result)
                 self.refresh()
 
-        worker.finished_ok.connect(finished)
+        worker.returned.connect(finished)
         self._worker = worker
         worker.start()
         return True
@@ -3019,7 +2882,7 @@ class AnalysisHubWindow(QMainWindow):
         ## are that recording's alone.  Only when one of the two is left out
         ## is the YAML rewritten (its comments lost); otherwise the file is
         ## copied byte for byte, as it always was.
-        from . import about as about_mod
+        from labkit import about as about_mod
 
         dropped = (isinstance(config, dict)
                    and config.get(layout_mod.DATA_FOLDER_KEY) is not None)
@@ -3600,7 +3463,7 @@ class AnalysisHubWindow(QMainWindow):
         if not self._require_experiment():
             return
         from .program_timeline import timeline_path
-        from .ui import ZoomableImageView
+        from labkit.ui.zoom import ZoomableImageView
 
         qc_dir = self._member_qc_dir()
         shown = 0
@@ -3802,16 +3665,11 @@ class AnalysisHubWindow(QMainWindow):
         self.log.append_line(f"Removed {removed} cache file(s) from {directory}")
 
     def _toggle_theme(self) -> None:
-        from .ui import resolved_mode
-
-        new_mode = "light" if resolved_mode() == "dark" else "dark"
-        apply_theme(QApplication.instance(), mode=new_mode)
-        ui_settings.set_value("theme", new_mode)
-        self._restyle()
+        toggle_theme(then=self._restyle)
 
     def _open_help(self) -> None:
         try:
-            from pyflic.help import open_help
+            from labkit.help import open_help
 
             open_help(None)
         except Exception as err:  # noqa: BLE001
@@ -4267,7 +4125,7 @@ class AnalysisHubWindow(QMainWindow):
             widget.setEnabled(has_member)
 
     def _refresh_tools_tile(self) -> None:
-        from .ui import resolved_mode
+        from labkit.ui.theme import resolved_mode
 
         where = self._current_dir()
         self.tiles["tools"].set_summary([
@@ -4383,13 +4241,12 @@ class AnalysisHubWindow(QMainWindow):
                 return
             QApplication.setOverrideCursor(Qt.CursorShape.WaitCursor)
             try:
-                finished = shutdown_worker(worker)
+                ## Still running after the wait, the Hub stays: its result
+                ## must still reach the Hub when it comes.
+                finished = shutdown_worker(worker, unblock_on_timeout=True)
             finally:
                 QApplication.restoreOverrideCursor()
             if not finished:
-                ## Still running, and the Hub stays: let its result reach
-                ## the Hub when it comes.
-                worker.blockSignals(False)
                 QMessageBox.warning(
                     self, APP_NAME,
                     f"'{worker.task_name}' is still running. Closing now would "
@@ -4451,7 +4308,7 @@ class MemberConfigsDialog(QDialog):
             heading_row.addWidget(help_, 0, Qt.AlignmentFlag.AlignTop)
         outer.addLayout(heading_row)
         try:
-            from pyflic.help.button import install_help_shortcut
+            from labkit.help import install_help_shortcut
 
             install_help_shortcut(self, "concepts-project#the-member-configs-dialog")
         except Exception:  # noqa: BLE001 - no help package, no F1
@@ -4604,11 +4461,11 @@ def main() -> None:
     app = QApplication.instance() or QApplication(sys.argv)
     apply_app_identity(app)
     app.setApplicationName("pyflic Analysis Hub")
-    apply_theme(app, mode=ui_settings.get("theme", "auto"))
+    apply_saved_theme(app)
     person, rest = take_person(sys.argv[1:])
     target = rest[0] if rest else None
     window = AnalysisHubWindow(target=target, person=person)
-    install_excepthook(window, report=window._log_issue)
+    install_excepthook(window._log_issue, owner=window, message=error_report)
     window.show()
     raise SystemExit(app.exec())
 

@@ -1,83 +1,74 @@
-"""In-app help for pyflic.
+"""In-app help for pyflic: its pages, its table of contents, and its words.
 
 Help topics are markdown files in :mod:`pyflic.help.content`, shipped with the
 package so they are available to every install — including one made with
-``pip install`` where no repository checkout exists.
+``pip install`` where no repository checkout exists.  The order they are read in,
+and the reading guides, are :data:`~pyflic.help.toc.TOC` and
+:data:`~pyflic.help.toc.GUIDES`.
 
-This package depends on the shared UI primitives in ``pyflic.base.ui`` and on
-nothing else in pyflic.  In particular it never imports ``analysis_hub``,
-``qc_viewer``, ``config_editor``, ``script_editor``, or any analysis module, so
-it can be updated or replaced without touching the analysis pipeline.  See
+The reader, the ``?`` button and F1 are pyLabKit's (``labkit.help``, in
+``../pyLabKit``): this package gives them pyFLIC's manual, :data:`MANUAL`, once, when
+it is imported.  What is pyFLIC's own is said here: its pages, its contents, every
+word the reader shows, and the settings key it keeps its place under.
+
+This package imports no Qt and nothing else of pyflic, so ``import pyflic.help`` works
+headless (tests, ``pyflic help``'s topic list), and help can be changed without
+touching the analysis pipeline.  See
 ``docs/adr/0004-help-rendering-and-reference-validation.md``.
 
 Typical use from a GUI::
 
-    from pyflic.help import HelpButton, install_help_shortcut
+    from labkit.help import HelpButton, install_help_shortcut
 
     card.add_title_widget(HelpButton("app-hub#batch-panel"))
     install_help_shortcut(self, "app-hub")
 
-The Qt-dependent names are imported lazily so that ``import pyflic.help`` from a
-headless context (tests, CLI parsing) does not require a display.
+and ``MANUAL.pages`` for the pages themselves (``available``, ``load``, ``search``).
 """
 
 from __future__ import annotations
 
-from typing import TYPE_CHECKING, Any
+from labkit import help as _labhelp
 
-from .toc import (
-    GUIDES,
-    TOC,
-    Guide,
-    Section,
-    all_topic_ids,
-    guide,
-    guide_neighbours,
-    neighbours,
-    section_for,
+from .toc import GUIDES, TOC, Guide, Section
+
+#: The Markdown shown for a topic whose page is missing (``{topic}``).
+_MISSING_MD = """# Help topic not available
+
+The topic `{topic}` could not be loaded.
+
+Nothing else in pyFLIC is affected — analysis, plotting and scripts work
+normally. Use the topic list on the left to find what you need.
+"""
+
+#: Every word pyFLIC's reader and its ``?`` buttons show.
+LABELS = _labhelp.HelpLabels(
+    window_title="{app} Help",
+    window_title_topic="{app} Help — {title}",
+    back="Back",
+    forward="Forward",
+    search_placeholder="Search help…",
+    no_matches="No matches for “{query}”",
+    previous="‹ {title}",
+    next="{title} ›",
+    no_neighbour="—",
+    missing_page=_MISSING_MD,
+    button_tooltip="Open help for this section",
+    contents_tip="Go to the first topic",
 )
-from .topics import Topic, available, load, parse_ref, search, slugify
 
-if TYPE_CHECKING:  # pragma: no cover
-    from .button import HelpButton, install_help_shortcut
-    from .window import HelpWindow, help_window, open_help
+#: pyFLIC's manual: the pages in ``content/``, read in the order of :data:`TOC`, with
+#: the reading guides of :data:`GUIDES`.  The reader keeps its place and size in the
+#: settings under ``help_geometry``.
+MANUAL = _labhelp.Manual.from_package(
+    "pyflic.help", "content",
+    contents=_labhelp.Contents.from_sections(TOC, GUIDES),
+    labels=LABELS,
+    geometry_key="help_geometry",
+)
 
-_LAZY: dict[str, str] = {
-    "HelpButton": ".button",
-    "install_help_shortcut": ".button",
-    "HelpWindow": ".window",
-    "help_window": ".window",
-    "open_help": ".window",
-}
+## The card's ``?`` (Card.set_help) is registered by pyflic.base.ui, which imports
+## the widget kit; this package stays Qt-free.
+_labhelp.configure(MANUAL, card_help=False)
 
-__all__ = [
-    "GUIDES",
-    "TOC",
-    "Guide",
-    "HelpButton",
-    "HelpWindow",
-    "Section",
-    "Topic",
-    "all_topic_ids",
-    "available",
-    "guide",
-    "guide_neighbours",
-    "help_window",
-    "install_help_shortcut",
-    "load",
-    "neighbours",
-    "open_help",
-    "parse_ref",
-    "search",
-    "section_for",
-    "slugify",
-]
-
-
-def __getattr__(name: str) -> Any:
-    module = _LAZY.get(name)
-    if module is None:
-        raise AttributeError(f"module {__name__!r} has no attribute {name!r}")
-    import importlib
-
-    return getattr(importlib.import_module(module, __name__), name)
+__all__ = ["GUIDES", "LABELS", "MANUAL", "TOC", "Guide", "Section"]

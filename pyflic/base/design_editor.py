@@ -69,14 +69,16 @@ from .experiment_types.progressive_ratio import PR_CONSTANT_FIELDS  # noqa: F401
 from .opto_qc import DEFAULT_CONSTANTS as OPTO_DEFAULTS
 from .opto_qc import OPTO_CONSTANT_FIELDS
 from .program_facets import FACET_SOURCES, SOURCE_LABELS, is_program_source
-from .ui import Category, icon
-from .ui.widgets import Card, CardGroup, NoWheelComboBox
+from . import ui  # noqa: F401 - pyFLIC's choices for the UI kit
+from labkit.ui.icons import icon
+from labkit.ui.theme import Category
+from labkit.ui.widgets import Card, CardGroup, NoWheelComboBox
 
 
 def _add_help(target: Card | CardGroup, ref: str, tooltip: str) -> None:
     """Put a ``?`` opening *ref* in *target*'s title row, if help is available."""
     try:
-        from ..help import HelpButton
+        from labkit.help import HelpButton
     except Exception:  # noqa: BLE001 - help is optional, the editor is not
         return
     target.add_title_widget(HelpButton(ref, target, tooltip=tooltip))
@@ -87,7 +89,7 @@ def _with_help(widget: QWidget, ref: str, tooltip: str, *,
     """*widget* with a ``?`` opening *ref* right after it, as one row — for a
     form field or a section label — or *widget* alone without help."""
     try:
-        from ..help import HelpButton
+        from labkit.help import HelpButton
     except Exception:  # noqa: BLE001 - help is optional, the editor is not
         return widget
     holder = QWidget()
@@ -160,7 +162,7 @@ class ProjectDesignDialog(QDialog):
         intro_row = QHBoxLayout()
         intro_row.addWidget(intro, 1)
         try:
-            from ..help import HelpButton
+            from labkit.help import HelpButton
 
             intro_row.addWidget(
                 HelpButton("concepts-project",
@@ -170,7 +172,7 @@ class ProjectDesignDialog(QDialog):
             pass
         outer.addLayout(intro_row)
         try:
-            from ..help import install_help_shortcut
+            from labkit.help import install_help_shortcut
 
             install_help_shortcut(self, "concepts-project#the-project-design-dialog")
         except Exception:  # noqa: BLE001 - help is optional, the editor is not
@@ -273,7 +275,7 @@ class ProjectDesignDialog(QDialog):
         type_row.addWidget(self.type_combo, 1)
         type_row.addWidget(self.new_type_btn)
         try:
-            from ..help import HelpButton
+            from labkit.help import HelpButton
 
             type_row.addWidget(HelpButton(
                 "concepts-experiment-types",

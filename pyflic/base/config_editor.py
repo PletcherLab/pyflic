@@ -90,14 +90,15 @@ from .design_form import (  # noqa: F401 - each still importable from here
     _SliceKept,
     _switch_value,
 )
-from .gui_env import install_excepthook, sanitize_input_method_environment
-from .ui import (
-    ActionButton, Card, Category, TopBar, apply_app_identity, apply_theme, icon,
-    resolved_mode,
-)
-from .ui.icons import help_color
-from .ui import settings as ui_settings
-from .ui.widgets import NoWheelComboBox, NoWheelSpinBox
+from . import ui  # noqa: F401 - pyFLIC's choices for the UI kit
+from .ui import error_line, status_bar_errors
+from labkit.ui.excepthook import install_excepthook
+from labkit.gui_env import sanitize_input_method_environment
+from labkit.ui.icons import apply_app_identity, icon
+from labkit.ui.theme import Category, apply_saved_theme, resolved_mode, toggle_theme
+from labkit.ui.widgets import ActionButton, Card, TopBar
+from labkit.ui.icons import help_color
+from labkit.ui.widgets import NoWheelComboBox, NoWheelSpinBox
 
 # ---------------------------------------------------------------------------
 # Parameter metadata
@@ -186,7 +187,7 @@ def _param_help_button(key: str, parent: QWidget | None = None):
     keeps working with no help installed.
     """
     try:
-        from ..help import HelpButton
+        from labkit.help import HelpButton
     except Exception:  # noqa: BLE001 - help is optional, the editor is not
         return None
     return HelpButton(
@@ -198,7 +199,7 @@ def _param_help_button(key: str, parent: QWidget | None = None):
 def _help_button(ref: str, tooltip: str, parent: QWidget | None = None):
     """A ``?`` opening *ref*, or ``None`` when help is unavailable."""
     try:
-        from ..help import HelpButton
+        from labkit.help import HelpButton
     except Exception:  # noqa: BLE001 - help is optional, the editor is not
         return None
     return HelpButton(ref, parent, tooltip=tooltip)
@@ -1040,7 +1041,7 @@ class DFMWidget(QWidget):
             subtitle="Progressive Ratio: the other chamber of each group is "
                      "yoked. Well A is the sucrose well; PI Direction is its side.")
         try:
-            from ..help import HelpButton
+            from labkit.help import HelpButton
 
             self._pr_card.add_title_widget(HelpButton(
                 "concepts-progressive-ratio#chamber-groups-paired-and-yoked",
@@ -1645,7 +1646,7 @@ class FLICConfigEditor(QMainWindow):
         Guarded so the editor still starts if the help package is missing.
         """
         try:
-            from ..help import install_help_shortcut, open_help
+            from labkit.help import install_help_shortcut, open_help
         except Exception:  # noqa: BLE001 - help is optional, the editor is not
             return
         install_help_shortcut(self, "app-config-editor")
@@ -3091,7 +3092,7 @@ class FLICConfigEditor(QMainWindow):
             return cfg
         if not isinstance(disk, dict):
             return cfg
-        from .about import ABOUT_KEY
+        from labkit.about import ABOUT_KEY
         from .layout import DATA_FOLDER_KEY
 
         edited = {"dfms", "DFMs", ABOUT_KEY, DATA_FOLDER_KEY}
@@ -3602,16 +3603,7 @@ class FLICConfigEditor(QMainWindow):
         win.show()
 
     def _toggle_theme(self) -> None:
-        from .ui import theme as _theme
-
-        new_mode = "light" if _theme.resolved_mode() == "dark" else "dark"
-        app = QApplication.instance()
-        if app is not None:
-            apply_theme(app, mode=new_mode)
-        ui_settings.set_value("theme", new_mode)
-        self._btn_theme.setIcon(
-            icon("theme_dark" if _theme.resolved_mode() == "light" else "theme_light")
-        )
+        toggle_theme(button=self._btn_theme)
 
     def _confirm_save_with_problems(self, problems: list[str]) -> bool:
         """Name what is wrong before writing it anyway.
@@ -3706,10 +3698,10 @@ def launch() -> None:
     sanitize_input_method_environment()
     app = QApplication.instance() or QApplication(sys.argv)
     apply_app_identity(app)
-    apply_theme(app, mode=ui_settings.get("theme", "auto"))
+    apply_saved_theme(app)
     initial_path = sys.argv[1] if len(sys.argv) > 1 else None
     win = FLICConfigEditor(initial_path=initial_path)
-    install_excepthook(win)
+    install_excepthook(status_bar_errors(win), owner=win, message=error_line)
     win.show()
     sys.exit(app.exec())
 

@@ -40,7 +40,9 @@ from PyQt6.QtWidgets import (
 
 from . import batch as batch_mod
 from . import layout as layout_mod
-from .ui import Category, icon
+from . import ui  # noqa: F401 - pyFLIC's choices for the UI kit
+from labkit.ui.icons import icon
+from labkit.ui.theme import Category
 
 #: Roles on a tree row: which Project, and which Member directory (if any).
 _KEY_ROLE = Qt.ItemDataRole.UserRole
@@ -55,7 +57,7 @@ PROJECT_COLUMN_MAX_WIDTH = 280
 def _help_button(ref: str, tooltip: str):
     """A ``?`` opening *ref*, or ``None`` when help is unavailable."""
     try:
-        from ..help import HelpButton
+        from labkit.help import HelpButton
     except Exception:  # noqa: BLE001 - help is optional, the run is not
         return None
     return HelpButton(ref, tooltip=tooltip)
@@ -69,7 +71,7 @@ def _add_row_help(row: QHBoxLayout, ref: str, tooltip: str) -> None:
 
 def blocked_brush() -> QBrush:
     """The Blocked-Member red as a brush — one definition, in the theme."""
-    from .ui import blocked_color
+    from labkit.ui.theme import blocked_color
 
     return QBrush(QColor(blocked_color()))
 
@@ -109,7 +111,7 @@ class BatchPreflightDialog(QDialog):
         ## repair opens, must stay usable beside it.
         self.setWindowModality(Qt.WindowModality.WindowModal)
         try:
-            from ..help import install_help_shortcut
+            from labkit.help import install_help_shortcut
 
             install_help_shortcut(self, "scripts-batch#the-review-window")
         except Exception:  # noqa: BLE001 - help is optional, the run is not

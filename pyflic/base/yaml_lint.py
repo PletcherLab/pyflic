@@ -161,7 +161,7 @@ def lint_flic_config(path: str | Path) -> list[LintIssue]:
     # Top-level keys
     from .layout import DATA_FOLDER_KEY, configured_data_folder
 
-    from .about import ABOUT_KEY
+    from labkit.about import ABOUT_KEY
 
     expected_top = {"global", "dfms", "DFMs", "scripts", DATA_FOLDER_KEY, ABOUT_KEY}
     for k in cfg.keys():
@@ -521,7 +521,7 @@ def _lint_about(issues: list[LintIssue], path: Path, cfg: dict, g: dict) -> None
     What a catalogue writes there is accepted without a word (ADR-0026):
     ``run:``, a level mapping's ``term:``, ``label:`` and ``role:``, and any
     key pyflic does not know."""
-    from .about import ABOUT_KEY, about_problems
+    from labkit.about import ABOUT_KEY, about_problems
     from .project import design_for_member
 
     if ABOUT_KEY not in cfg:

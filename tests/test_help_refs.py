@@ -6,8 +6,10 @@ the wrong page.  These checks resolve every reference — in the table of
 contents, in the guides, in the topics' own cross-links, and in the GUI source
 — against the content files on disk.
 
-Deliberately Qt-free: ``pyflic.help.topics`` and ``pyflic.help.toc`` import no
-Qt, so this runs headless and fast.
+Deliberately Qt-free: ``pyflic.help`` (pyFLIC's manual, read by pyLabKit's
+``labkit.help``) imports no Qt, so this runs headless and fast.  How pages are
+read (a missing page, a path outside the folder, slugs, the cache) is the
+library's, tested there (``../pyLabKit/tests/test_help_pages.py``).
 """
 
 from __future__ import annotations
@@ -17,8 +19,17 @@ from pathlib import Path
 
 import pytest
 
-from pyflic.help import topics as _topics
-from pyflic.help.toc import GUIDES, TOC, all_topic_ids
+from labkit.help import parse_ref
+
+from pyflic.help import GUIDES, MANUAL, TOC
+
+#: pyFLIC's pages, as the reader reads them.
+PAGES = MANUAL.pages
+
+
+def all_topic_ids() -> list[str]:
+    """Every topic in the table of contents, in reading order."""
+    return MANUAL.contents.topic_ids()
 
 # GUI modules that may reference help topics.
 _GUI_ROOT = Path(__file__).resolve().parent.parent / "pyflic"
@@ -72,7 +83,7 @@ def _iter_gui_sources():
 # ---------------------------------------------------------------------------
 
 def test_every_topic_file_is_in_the_toc():
-    on_disk = set(_topics.available())
+    on_disk = set(PAGES.available())
     in_toc = all_topic_ids()
     assert len(in_toc) == len(set(in_toc)), "a topic appears twice in the TOC"
     orphans = on_disk - set(in_toc)
@@ -80,13 +91,13 @@ def test_every_topic_file_is_in_the_toc():
 
 
 def test_every_toc_entry_exists_on_disk():
-    missing = [tid for tid in all_topic_ids() if _topics.load(tid) is None]
+    missing = [tid for tid in all_topic_ids() if PAGES.load(tid) is None]
     assert not missing, f"TOC lists topics with no content file: {missing}"
 
 
 def test_every_topic_has_a_title():
     for topic_id in all_topic_ids():
-        topic = _topics.load(topic_id)
+        topic = PAGES.load(topic_id)
         assert topic is not None
         levels = [h.level for h in topic.headings]
         assert levels.count(1) == 1, (
@@ -99,7 +110,7 @@ def test_guides_reference_real_topics():
     for guide in GUIDES:
         assert guide.topic_ids, f"guide {guide.id!r} is empty"
         for topic_id in guide.topic_ids:
-            assert _topics.load(topic_id) is not None, (
+            assert PAGES.load(topic_id) is not None, (
                 f"guide {guide.id!r} references missing topic {topic_id!r}"
             )
 
@@ -121,13 +132,13 @@ def test_section_titles_are_unique():
 @pytest.mark.parametrize("topic_id", all_topic_ids())
 def test_internal_links_resolve(topic_id):
     """Every [text](other-topic.md#anchor) points at a real topic and heading."""
-    topic = _topics.load(topic_id)
+    topic = PAGES.load(topic_id)
     assert topic is not None
     problems: list[str] = []
 
     for m in _MD_LINK_RE.finditer(topic.source):
         target_id = m.group("target")[:-3]      # strip .md
-        target = _topics.load(target_id)
+        target = PAGES.load(target_id)
         if target is None:
             problems.append(f"link to unknown topic {target_id!r}")
             continue
@@ -145,7 +156,7 @@ def test_internal_links_resolve(topic_id):
 
 def test_anchor_slugs_are_unique_within_a_topic():
     for topic_id in all_topic_ids():
-        topic = _topics.load(topic_id)
+        topic = PAGES.load(topic_id)
         assert topic is not None
         slugs = [h.slug for h in topic.headings]
         dupes = {s for s in slugs if slugs.count(s) > 1}
@@ -170,8 +181,8 @@ def test_gui_help_references_resolve():
                 # them are checked by the dedicated tests below instead.
                 continue
             seen += 1
-            topic_id, anchor = _topics.parse_ref(ref)
-            topic = _topics.load(topic_id)
+            topic_id, anchor = parse_ref(ref)
+            topic = PAGES.load(topic_id)
             rel = path.relative_to(_GUI_ROOT.parent)
             if topic is None:
                 problems.append(f"{rel}: unknown topic {topic_id!r}")
@@ -196,8 +207,8 @@ def test_every_anchored_reference_literal_resolves():
     for path in _iter_gui_sources():
         for m in _ANCHORED_LITERAL_RE.finditer(path.read_text(encoding="utf-8")):
             seen += 1
-            topic_id, anchor = _topics.parse_ref(m.group("ref"))
-            topic = _topics.load(topic_id)
+            topic_id, anchor = parse_ref(m.group("ref"))
+            topic = PAGES.load(topic_id)
             rel = path.relative_to(_GUI_ROOT.parent)
             if topic is None:
                 problems.append(f"{rel}: unknown topic {topic_id!r} in {m.group('ref')!r}")
@@ -223,8 +234,8 @@ def test_hub_tile_help_map_resolves():
 
     problems: list[str] = []
     for card_key, ref in [*mapping.items(), *extra.items()]:
-        topic_id, anchor = _topics.parse_ref(ref)
-        topic = _topics.load(topic_id)
+        topic_id, anchor = parse_ref(ref)
+        topic = PAGES.load(topic_id)
         if topic is None:
             problems.append(f"card {card_key!r}: unknown topic {topic_id!r}")
         elif anchor and not topic.has_anchor(anchor):
@@ -246,8 +257,8 @@ def test_assigned_help_refs_resolve():
     for path in _iter_gui_sources():
         for m in pattern.finditer(path.read_text(encoding="utf-8")):
             seen += 1
-            topic_id, anchor = _topics.parse_ref(m.group("ref"))
-            topic = _topics.load(topic_id)
+            topic_id, anchor = parse_ref(m.group("ref"))
+            topic = PAGES.load(topic_id)
             rel = path.relative_to(_GUI_ROOT.parent)
             if topic is None:
                 problems.append(f"{rel}: unknown topic {topic_id!r}")
@@ -266,7 +277,7 @@ def test_every_gui_parameter_has_a_reference_heading():
     fails if a parameter is added to a form without being documented.
     """
     pytest.importorskip("PyQt6")
-    reference = _topics.load("reference-parameters")
+    reference = PAGES.load("reference-parameters")
     assert reference is not None
 
     problems: list[str] = []
@@ -280,35 +291,18 @@ def test_every_gui_parameter_has_a_reference_heading():
 
 
 # ---------------------------------------------------------------------------
-# Behaviour of the loader
+# Searching pyFLIC's manual
 # ---------------------------------------------------------------------------
 
-def test_missing_topic_returns_none_rather_than_raising():
-    assert _topics.load("no-such-topic") is None
-    assert _topics.load("") is None
-
-
-@pytest.mark.parametrize("evil", ["../secrets", "..\\secrets", "sub/dir", ".hidden"])
-def test_loader_refuses_paths_outside_the_content_dir(evil):
-    assert _topics.load(evil) is None
-
-
-def test_slugify_ignores_inline_code_and_case():
-    assert _topics.slugify("`feeding_event_link_gap`") == _topics.slugify(
-        "feeding_event_link_gap"
-    )
-    assert _topics.slugify("Event linking (the link gap)") == "event-linking-the-link-gap"
-
-
 def test_search_finds_a_known_term():
-    hits = _topics.search("link gap")
+    hits = PAGES.search("link gap")
     assert hits, "expected search to find the link gap"
     assert any(h.topic_id in ("concepts-licks-events", "reference-parameters") for h in hits)
 
 
 def test_search_prefers_whole_word_matches():
     """A search for "pi" must not be dominated by "python-api"."""
-    hits = _topics.search("pi")
+    hits = PAGES.search("pi")
     assert hits
     top = [h.topic_id for h in hits[:4]]
     assert "python-api" not in top[:1], (
@@ -318,7 +312,7 @@ def test_search_prefers_whole_word_matches():
 
 def test_search_does_not_let_one_topic_dominate():
     for query in ("feeding", "licks", "chamber"):
-        hits = _topics.search(query)
+        hits = PAGES.search(query)
         if not hits:
             continue
         counts: dict[str, int] = {}
@@ -329,21 +323,3 @@ def test_search_does_not_let_one_topic_dominate():
             f"query {query!r}: one topic contributed {worst} hits"
         )
         assert len(counts) > 1, f"query {query!r} returned only one topic"
-
-
-def test_topic_cache_notices_edits(tmp_path, monkeypatch):
-    """An edited topic is picked up without restarting."""
-    content = _topics.CONTENT_DIR
-    probe = content / "_cache_probe.md"
-    probe.write_text("# One\n\nfirst\n", encoding="utf-8")
-    try:
-        first = _topics.load("_cache_probe")
-        assert first is not None and first.title == "One"
-        # Same size would still be a distinct mtime; change both to be sure.
-        probe.write_text("# Two\n\nsecond body\n", encoding="utf-8")
-        second = _topics.load("_cache_probe")
-        assert second is not None
-        assert second.title == "Two", "stale content served after edit"
-    finally:
-        probe.unlink(missing_ok=True)
-        _topics.clear_cache()

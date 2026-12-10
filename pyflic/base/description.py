@@ -36,7 +36,7 @@ from typing import Any, Mapping
 
 import yaml
 
-from . import about as about_mod
+from labkit import about as about_mod
 from .utils import ENVIRONMENTAL_MONITOR_ID, ENVIRONMENTAL_MONITOR_MESSAGE
 
 CONFIG_NAME = "flic_config.yaml"

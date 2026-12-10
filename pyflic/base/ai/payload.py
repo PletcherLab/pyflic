@@ -10,8 +10,17 @@ from __future__ import annotations
 
 import io
 import os
+from dataclasses import dataclass, field
 
-from .base import SummaryPayload
+
+@dataclass
+class SummaryPayload:
+    """What a provider gets to see: serialized report text + figure PNGs."""
+
+    text: str = ""
+    #: ``(title, png_bytes)`` per figure, in report order.
+    images: list[tuple[str, bytes]] = field(default_factory=list)
+
 
 # Guardrails, not tuning knobs. They only bite on a pathological project, where
 # the note they leave in the text tells the model — and anyone reading a prompt

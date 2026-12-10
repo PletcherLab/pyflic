@@ -17,7 +17,7 @@ matplotlib.use("Agg")
 
 from PyQt6.QtWidgets import QApplication
 
-from pyflic.base.ui import ZoomableMarkdownView
+from labkit.ui.zoom import ZoomableMarkdownView
 from tests.test_hub_slices_ui import (  # noqa: F401
     _finish,
     _hub,

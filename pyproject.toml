@@ -14,6 +14,7 @@ dependencies = [
     "numpy>=2.4.2",
     "pandas>=3.0.1",
     "plotnine>=0.15.3",
+    "pylabkit",
     "pyqt6>=6.10.2",
     "pyqtdarktheme>=2.1.0",
     "python-dotenv>=1.0.1",
@@ -41,6 +42,10 @@ fallback-version = "0.0.0"
 # that build after a new commit, and pyflic goes on stating the old commit.
 [tool.uv]
 cache-keys = [{ file = "pyproject.toml" }, { git = { commit = true, tags = true } }]
+
+# pyLabKit, the shell the lab's analysis apps share, from its clone beside this one.
+[tool.uv.sources]
+pylabkit = { path = "../pyLabKit", editable = true }
 
 [tool.pytest.ini_options]
 markers = [

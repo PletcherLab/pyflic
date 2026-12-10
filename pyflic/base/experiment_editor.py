@@ -46,7 +46,7 @@ it, beside the protocol, and copies them into the blank Protocol and Version
 fields when asked (:meth:`ExperimentEditor.use_program_for_protocol`).
 
 **Opened for a person** (the Lab Hub's Current Person, handed over as
-``--person`` or ``LABHUB_PERSON``: :mod:`pyflic.handover`), the window's title
+``--person`` or ``LABHUB_PERSON``: :mod:`labkit.handover`), the window's title
 names them and keeps them while it is open, and a recording whose ``about:``
 names no experimenter starts with their handle in Experimenter, as the
 organism starts with :data:`DEFAULT_ORGANISM`.  Opened for nobody, it is as it
@@ -70,7 +70,7 @@ from pathlib import Path
 from typing import Any
 
 import yaml
-from PyQt6.QtCore import QEvent, QObject, Qt, pyqtSignal
+from PyQt6.QtCore import Qt, pyqtSignal
 from PyQt6.QtGui import QAction
 from PyQt6.QtWidgets import (
     QAbstractItemView,
@@ -79,7 +79,6 @@ from PyQt6.QtWidgets import (
     QFormLayout,
     QFrame,
     QHBoxLayout,
-    QHeaderView,
     QLabel,
     QLineEdit,
     QMainWindow,
@@ -97,8 +96,16 @@ from PyQt6.QtWidgets import (
     QWidget,
 )
 
-from . import about as about_mod
-from ..handover import take_person, titled
+from labkit import about as about_mod
+from labkit.description.design_tables import ColumnShares
+from labkit.description.disk_conflict import (  # the answers, kept as this module's
+    CANCEL,  # noqa: F401
+    OVERWRITE,
+    RELOAD,
+    DiskQuestionLabels,
+    ask_changed_on_disk,
+)
+from labkit.handover import take_person, titled
 from .config_editor import DFMWidget, _WestTabBar
 from .description import (  # noqa: F401 - each still importable from here
     _ABOUT_LABELS,
@@ -134,10 +141,14 @@ from .description import (  # noqa: F401 - each still importable from here
 )
 from .description import read_sex as _read_sex
 from .filing_offer import FilingNotice, ask_new_folder_name
-from .gui_env import install_excepthook, sanitize_input_method_environment
-from .ui import ActionButton, Card, Category, TopBar, apply_app_identity, apply_theme
-from .ui import settings as ui_settings
-from .ui.widgets import NoWheelComboBox
+from . import ui  # noqa: F401 - pyFLIC's choices for the UI kit
+from .ui import error_line, status_bar_errors
+from labkit.ui.excepthook import install_excepthook
+from labkit.gui_env import sanitize_input_method_environment
+from labkit.ui.icons import apply_app_identity
+from labkit.ui.theme import Category, apply_saved_theme
+from labkit.ui.widgets import ActionButton, Card, TopBar
+from labkit.ui.widgets import NoWheelComboBox
 from .utils import ENVIRONMENTAL_MONITOR_ID
 
 WINDOW_TITLE = "FLIC Experiment Editor"
@@ -148,8 +159,24 @@ SEX_TOOLTIPS = {
     MIXED_SEX: "More than one sex in this recording. Saved as the word 'mixed'. "
     "A Sex factor makes it mixed.",
 }
-#: What a person may answer when the file changed on disk since it was read.
-RELOAD, OVERWRITE, CANCEL = "reload", "overwrite", "cancel"
+#: The question asked when the config changed on disk since this editor read
+#: it, in its words.  Asked by pyLabKit (``labkit.description.disk_conflict``).
+DISK_QUESTION = DiskQuestionLabels(
+    title="Changed on disk",
+    text="{name} has changed on disk since this editor read it.",
+    informative=(
+        "Another program wrote to it: the Config Editor, the Hub, or a "
+        "catalogue that filed this recording.\n\n"
+        "Reload reads it again.  What you changed here is lost.\n\n"
+        "Overwrite saves this editor's About, design and chambers over "
+        "the file as it is now.  Everything else in it is kept as it is now."),
+    reload="Reload",
+    reload_role="accept",
+    escape_cancels=False,
+    unreadable_informative=(
+        "It no longer reads as a config, so there is nothing in it to "
+        "keep.\n\nOverwrite replaces it with what this editor holds."),
+)
 
 
 def _text(widget) -> str:
@@ -166,34 +193,6 @@ def _text(widget) -> str:
 # ---------------------------------------------------------------------------
 # Factors: name, kind and levels
 # ---------------------------------------------------------------------------
-
-class _ColumnShares(QObject):
-    """Keep *table*'s columns at fixed shares of its width.
-
-    A table has no such resize mode of its own: sized to their contents, a
-    factor's name and kind got a few letters each and the levels the rest.
-    A person may still drag a column; the next resize shares them out again.
-    """
-
-    def __init__(self, table: QTableWidget, shares: tuple[float, ...]) -> None:
-        super().__init__(table)
-        self._table, self._shares = table, shares
-        header = table.horizontalHeader()
-        for column in range(len(shares)):
-            header.setSectionResizeMode(column, QHeaderView.ResizeMode.Interactive)
-        header.setStretchLastSection(True)
-        table.viewport().installEventFilter(self)
-
-    def eventFilter(self, watched, event) -> bool:  # noqa: N802 - Qt's name
-        if event.type() == QEvent.Type.Resize:
-            self.apply()
-        return False
-
-    def apply(self) -> None:
-        width, total = self._table.viewport().width(), sum(self._shares)
-        for column, share in enumerate(self._shares[:-1]):
-            self._table.setColumnWidth(column, int(width * share / total))
-
 
 class _DfmTabs(QWidget):
     """The Chambers page's DFMs: their list down the left, with the buttons
@@ -278,7 +277,7 @@ class FactorTable(QWidget):
         layout.setSpacing(4)
         self.table = QTableWidget(0, 3)
         self.table.setHorizontalHeaderLabels(["Factor", "Kind", "Levels (comma-separated)"])
-        self._shares = _ColumnShares(self.table, (3, 2, 4))
+        self._shares = ColumnShares(self.table, (3, 2, 4))
         self.table.verticalHeader().setVisible(False)
         self.table.setMinimumHeight(110)
         self.table.itemChanged.connect(self._on_item_changed)
@@ -408,7 +407,7 @@ class MeaningTable(QTableWidget):
     def __init__(self, parent: QWidget | None = None) -> None:
         super().__init__(0, 3, parent)
         self.setHorizontalHeaderLabels(["Factor", "Level", "What it means"])
-        self._shares = _ColumnShares(self, (3, 3, 4))
+        self._shares = ColumnShares(self, (3, 3, 4))
         self.verticalHeader().setVisible(False)
         self.setMinimumHeight(140)
         self.setToolTip("A few words per level: the cross, the dose, the diet.  "
@@ -2182,30 +2181,7 @@ class ExperimentEditor(QMainWindow):
         """Say that *path* changed on disk since it was read, and ask what
         to do: :data:`RELOAD`, :data:`OVERWRITE` or :data:`CANCEL`.
         *readable* is whether the file still reads as a config."""
-        box = QMessageBox(self)
-        box.setIcon(QMessageBox.Icon.Warning)
-        box.setWindowTitle("Changed on disk")
-        box.setText(f"{path.name} has changed on disk since this editor read it.")
-        if readable:
-            box.setInformativeText(
-                "Another program wrote to it: the Config Editor, the Hub, or a "
-                "catalogue that filed this recording.\n\n"
-                "Reload reads it again.  What you changed here is lost.\n\n"
-                "Overwrite saves this editor's About, design and chambers over "
-                "the file as it is now.  Everything else in it is kept as it is now.")
-            reload_button = box.addButton("Reload", QMessageBox.ButtonRole.AcceptRole)
-        else:
-            box.setInformativeText(
-                "It no longer reads as a config, so there is nothing in it to "
-                "keep.\n\nOverwrite replaces it with what this editor holds.")
-            reload_button = None
-        overwrite_button = box.addButton("Overwrite", QMessageBox.ButtonRole.DestructiveRole)
-        box.setDefaultButton(box.addButton(QMessageBox.StandardButton.Cancel))
-        box.exec()
-        clicked = box.clickedButton()
-        if clicked is overwrite_button:
-            return OVERWRITE
-        return RELOAD if reload_button is not None and clicked is reload_button else CANCEL
+        return ask_changed_on_disk(self, DISK_QUESTION, name=path.name, readable=readable)
 
     def _set_base(self, cfg: dict) -> None:
         """*cfg*, just written, is now what the file holds: what the form
@@ -2248,16 +2224,16 @@ def launch() -> None:
     """``pyflic-experiment [folder | flic_config.yaml] [--person HANDLE]``: with
     no folder or file, the current folder.  The person is ``--person HANDLE``
     or ``--person=HANDLE``, before or after the folder, else ``LABHUB_PERSON``
-    (:func:`pyflic.handover.take_person`); with neither, the window is opened
+    (:func:`labkit.handover.take_person`); with neither, the window is opened
     for nobody, as it always was."""
     sanitize_input_method_environment()
     app = QApplication.instance() or QApplication(sys.argv)
     apply_app_identity(app)
-    apply_theme(app, mode=ui_settings.get("theme", "auto"))
+    apply_saved_theme(app)
     person, rest = take_person(sys.argv[1:])
     target = rest[0] if rest else str(Path.cwd())
     window = ExperimentEditor(initial_path=target, person=person)
-    install_excepthook(window)
+    install_excepthook(status_bar_errors(window), owner=window, message=error_line)
     window.show()
     sys.exit(app.exec())
 

@@ -9,6 +9,10 @@ A *guide* is an ordered reading path across topics for someone learning a whole
 subject rather than answering one question.  Guides carry no prose of their own:
 a guide is a title and a sequence of topic ids, nothing more.  The same topic
 may appear in several guides.
+
+The lookups over them (neighbours, a topic's section, a guide's reading order)
+are pyLabKit's ``labkit.help.Contents``, which :data:`pyflic.help.MANUAL` reads
+these into.
 """
 
 from __future__ import annotations
@@ -187,45 +191,3 @@ GUIDES: tuple[Guide, ...] = (
         ),
     ),
 )
-
-
-def guide(guide_id: str) -> Guide | None:
-    return next((g for g in GUIDES if g.id == guide_id), None)
-
-
-def guide_neighbours(guide_id: str, topic_id: str) -> tuple[str | None, str | None]:
-    """Previous and next topic *within a guide's* reading order."""
-    g = guide(guide_id)
-    if g is None:
-        return None, None
-    try:
-        i = g.topic_ids.index(topic_id)
-    except ValueError:
-        return None, None
-    prev_id = g.topic_ids[i - 1] if i > 0 else None
-    next_id = g.topic_ids[i + 1] if i + 1 < len(g.topic_ids) else None
-    return prev_id, next_id
-
-
-def all_topic_ids() -> list[str]:
-    """Every topic id in the table of contents, in reading order."""
-    return [tid for section in TOC for tid in section.topic_ids]
-
-
-def section_for(topic_id: str) -> Section | None:
-    for section in TOC:
-        if topic_id in section.topic_ids:
-            return section
-    return None
-
-
-def neighbours(topic_id: str) -> tuple[str | None, str | None]:
-    """The previous and next topic in reading order, spanning sections."""
-    ordered = all_topic_ids()
-    try:
-        i = ordered.index(topic_id)
-    except ValueError:
-        return None, None
-    prev_id = ordered[i - 1] if i > 0 else None
-    next_id = ordered[i + 1] if i + 1 < len(ordered) else None
-    return prev_id, next_id

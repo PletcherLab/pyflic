@@ -507,16 +507,14 @@ _DRY_RUN = ("describe set", "move-into-data", "project init", "project create")
 def app_answer() -> dict:
     """``app`` in a Job's answer: pyFLIC's version Lookup, with the Lab
     Release it was handed."""
-    from pyflic import APP_NAME, __version__
-    from pyflic.handover import version_answer
+    from labkit.version import answer
 
-    return {**version_answer(APP_NAME, __version__, Path(__file__).resolve().parents[1]),
-            "release": os.environ.get(ENV_RELEASE) or None}
+    return {**answer(), "release": os.environ.get(ENV_RELEASE) or None}
 
 
 def _parse(command: str, argv) -> tuple[str | None, list[str], dict] | None:
     """The person, the folders and the options; ``None`` when help was given."""
-    from pyflic.handover import take_person
+    from labkit.handover import take_person
 
     takes, flags = _OPTIONS[command]
     person, rest = take_person(list(argv))

@@ -98,22 +98,22 @@ Second trap in the same place: there are **151 bare `print()` calls** across `py
 
 **Fix:** do **not** audit 151 print sites. Instead, at the very top of `main()`, replace `sys.stdout`/`sys.stderr` with a null writer when they are `None`. That neutralises the entire class in three lines. Then add:
 
-- Rotating log file at `~/.config/pyflic/logs/pyflic.log` (matches the existing settings location in [pyflic/base/ui/settings.py:14](pyflic/base/ui/settings.py#L14)).
+- Rotating log file at `~/.config/pyflic/logs/pyflic.log` (matches the existing settings location, `labkit.appinfo.config_dir()`, which pyLabKit's `labkit/ui/settings.py` uses).
 - Global `sys.excepthook` showing a dialog: "pyflic hit an unexpected error", with a **Save report…** button writing one file containing version, OS, architecture, traceback, and the active config.
 
 ### 0.4 — qtawesome and plotnine need explicit collection — *outstanding*
 
-**What breaks:** PyInstaller decides what to include by statically reading `import` statements. It cannot see qtawesome's icon **fonts** (data files opened by filename, used via [pyflic/base/ui/icons.py](pyflic/base/ui/icons.py)) or plotnine's and statsmodels' lazy string-based imports. Build succeeds, hub opens, **failure appears the first time a user clicks a plot button**.
+**What breaks:** PyInstaller decides what to include by statically reading `import` statements. It cannot see qtawesome's icon **fonts** (data files opened by filename, used via pyLabKit's `labkit/ui/icons.py`) or plotnine's and statsmodels' lazy string-based imports. Build succeeds, hub opens, **failure appears the first time a user clicks a plot button**.
 
 **Fix:** in the spec — `--collect-data qtawesome`, `--collect-all plotnine`, hidden imports for `statsmodels`, plus matplotlib backend data. Verify by running a plot in the *frozen* build, not the source tree.
 
 ### 0.5 — Help content is package data PyInstaller will not collect — *new, and fails silently*
 
-**File:** [pyflic/help/topics.py:21](pyflic/help/topics.py#L21) — `CONTENT_DIR = Path(__file__).parent / "content"`.
+**File:** [pyflic/help/__init__.py](pyflic/help/__init__.py) — `Manual.from_package("pyflic.help", "content", …)`, which pyLabKit reads through `importlib.resources` (since 2026-12-10; it was `CONTENT_DIR = Path(__file__).parent / "content"` in `pyflic/help/topics.py`).
 
 **What breaks:** PyInstaller collects `.py`, not `.md`. Without an explicit datas entry, `content/` is absent from the bundle, `available()` returns `[]`, and **every help topic in the app renders "topic not available."**
 
-**This is the most dangerous item in Phase 0**, because the help system is deliberately built to fail quietly: `load()` never raises ([topics.py:98-115](pyflic/help/topics.py#L98-L115)), a missing topic degrades to a placeholder page rather than an exception, and the hub checks `_help_available()` before even showing the Help control. Every one of those is correct design — and together they mean a bundle with no help content looks like a working app with empty help. Nothing fails, nothing logs, no test catches it, because [tests/test_help_refs.py](tests/test_help_refs.py) runs against the source tree where the files obviously exist.
+**This is the most dangerous item in Phase 0**, because the help system is deliberately built to fail quietly: `load()` never raises (`MANUAL.pages.load`, pyLabKit's `labkit/help/pages.py`), a missing topic degrades to a placeholder page rather than an exception, and the hub checks `_help_available()` before even showing the Help control. Every one of those is correct design — and together they mean a bundle with no help content looks like a working app with empty help. Nothing fails, nothing logs, no test catches it, because [tests/test_help_refs.py](tests/test_help_refs.py) runs against the source tree where the files obviously exist.
 
 **Note the trap in the reasoning:** [ADR-0004:11-14](docs/adr/0004-help-rendering-and-reference-validation.md#L11-L14) verified that *hatchling* ships these files in a wheel with no `[tool.hatch.build]` section. That verification is real but does **not** carry over — PyInstaller is an entirely different mechanism and honours none of hatchling's defaults.
 
@@ -130,6 +130,19 @@ Second trap in the same place: there are **151 bare `print()` calls** across `py
 **Fix:** list the `_LAZY` values explicitly as `hiddenimports` in the spec, with a comment pointing back at `_LAZY` so the two stay in step. Verify in the frozen build that `from pyflic import load_experiment_yaml` and `write_experiment_report` both resolve.
 
 This change was worth making regardless — [ADR-0004:42-49](docs/adr/0004-help-rendering-and-reference-validation.md#L42-L49) records it cutting cold CLI startup from 5.8s to 0.2s. It just needs declaring to the freezer.
+
+### 0.7 — pyLabKit is a second package to collect — *new, 2026-12-10*
+
+**What changed:** pyFLIC's shell (the UI kit, the help reader, the task worker, the AI providers, the figure core, the exclusions file, `about`, `handover`, `version`) moved into pyLabKit, the library the lab's analysis apps share (package `labkit`, a path dependency on the clone `../pyLabKit`; the Lab Hub's ADR-0012). A frozen build bundles whatever is installed in the environment it is built from, so pyLabKit comes along once `uv sync` has installed it; nothing about the clone's path reaches the bundle.
+
+**What breaks if nothing is said:** pyLabKit imports some modules by name at run time, which the module graph cannot follow:
+- `labkit.help.window` and `labkit.help.button`, imported on first use by `labkit.help` through `importlib.import_module` (PEP 562, as in 0.6);
+- `labkit.report.backends.*`, chosen by name (pyFLIC's own report engine does not use them today);
+- the AI libraries `anthropic` and `openai`, imported by name when a key is set (neither is a dependency).
+
+Much of the rest is imported inside functions: `labkit.io_utils`, the `labkit.ui` modules importing one another, `qdarktheme`, `darkdetect` (the theme's "auto") and `dotenv` (the API keys' `.env`). Those are literal imports, which the graph does follow, but a build should not lean on it any more than 0.6 does.
+
+**Fix:** in the spec, `--collect-submodules labkit`, plus hidden imports for `darkdetect` and `dotenv` (and the AI libraries if they are to ship). pyFLIC's help pages stay pyFLIC's package data (0.5), read through `importlib.resources` from `pyflic.help`, so `--collect-data pyflic` still covers them; pyLabKit ships no data files of its own that pyFLIC uses. The smoke checks of 0.4 to 0.6 then cover it: a plot drawn, a help page shown, the theme toggled, all in the frozen build.
 
 ---
 
@@ -215,7 +228,7 @@ Add a hub empty-state panel with three large buttons:
 - **Create a new project…** → launches the config editor at File → New
 - **Open the example project** → copies a bundled trimmed example into `~/Documents/pyflic-example` on first click
 
-Plus a help button pointing at `getting-started-first-run` — which now exists, so this is just a call site. [settings.py:57](pyflic/base/ui/settings.py#L57) already has `recent_projects` to hang this off.
+Plus a help button pointing at `getting-started-first-run` — which now exists, so this is just a call site. pyLabKit's `labkit/ui/settings.py` already has `recent_projects` to hang this off.
 
 Build a **purpose-built trimmed example** (one DFM, short run, a few MB) rather than shipping `test_experiment_small` — 93MB raw, and confusing to read. Note it becomes bundled data with the same collection problem as 0.5.
 
@@ -229,7 +242,7 @@ Build a **purpose-built trimmed example** (one DFM, short run, a few MB) rather 
 
 ## Things already verified as fine — don't re-investigate
 
-- **Nothing writes to the install directory.** Settings go to `~/.config/pyflic/ui.json` with silent failure ([settings.py:14](pyflic/base/ui/settings.py#L14)); cache goes to `project_dir/.pyflic_cache/` ([cache.py:24](pyflic/base/cache.py#L24)). A read-only frozen bundle is fine. **Keep it that way.**
+- **Nothing writes to the install directory.** Settings go to `~/.config/pyflic/ui.json` with silent failure (pyLabKit's `labkit/ui/settings.py`); cache goes to `project_dir/.pyflic_cache/` ([cache.py:24](pyflic/base/cache.py#L24)). A read-only frozen bundle is fine. **Keep it that way.**
 - `~/.config` is unconventional on Windows and macOS but works and is consistent. Not worth churning.
 - The hub launches its siblings as subprocesses, which survives freezing once 0.1 is fixed. No need to rearchitect into in-process windows.
 - Help is one-way coupled (GUI → help) and degrades safely when absent — see [ADR-0004:34-40](docs/adr/0004-help-rendering-and-reference-validation.md#L34-L40). Good design; just be aware it is exactly what hides 0.5.

@@ -24,23 +24,23 @@ pyflic has **three** spec families where PyTrackingAnalysis has one:
 
 All share the ``styles:`` block, so a Project has one look.
 
-SVG output uses ``svg.fonttype='none'`` so labels arrive in Illustrator as live,
-editable text; PDF embeds TrueType (fonttype 42) for the same reason.
+The model, the file and the drawing are pyLabKit's (``labkit.figures``, in
+``../pyLabKit``): reading and writing ``plot_specs.yaml``, and saving a figure with
+live text (SVG with ``svg.fonttype='none'``, PDF with TrueType) and the same bytes
+every time.  What is pyFLIC's own is here: its style and spec fields, its plot ids,
+its rule that figures share named styles, its font fallbacks, and every builder.
 """
 
 from __future__ import annotations
 
-import io
 import os
-from dataclasses import asdict, dataclass, field
-from functools import lru_cache
+from dataclasses import dataclass, field
 
-import matplotlib
 import pandas as pd
-import yaml
+from labkit import figures
 
-SPECS_FILENAME = "plot_specs.yaml"
-FIGURES_DIRNAME = "figures"
+SPECS_FILENAME = figures.SPECS_FILENAME
+FIGURES_DIRNAME = figures.FIGURES_DIRNAME
 
 #: Ordered fallback palette for treatments a style does not name explicitly.
 DEFAULT_PALETTE = ["#2563eb", "#dc2626", "#16a34a", "#d97706",
@@ -282,34 +282,23 @@ def source_of(plot_id: str) -> str:
 # --------------------------------------------------------------------------
 
 @dataclass
-class PlotStyle:
+class PlotStyle(figures.PlotStyle):
     """A named, reusable look shared by every figure that references it.
 
-    Field names match PyTrackingAnalysis's PlotStyle so a style block is
-    portable between the two apps (see MIRRORED.md).
+    The 13 fields every app's style has are pyLabKit's (``figures.PlotStyle``);
+    these are pyFLIC's own.  Field names match PyTrackingAnalysis's PlotStyle so
+    a style block is portable between the two apps.
     """
 
-    width_mm: float = 180.0
-    height_mm: float = 70.0
     #: Per-facet panel width (mm). 0 = off (panels share ``width_mm``).
     facet_width_mm: float = 0.0
     #: Panel height (mm). 0 = off (the figure is ``height_mm`` tall).
     facet_height_mm: float = 0.0
-    theme: str = "classic"            # classic | bw | minimal
-    font_family: str = "Arial"
     base_pt: float = 8.0
-    text_color: str = "#000000"
-    point_size: float = 1.6
-    point_alpha: float = 1.0
     jitter_width: float = 0.18
     mean_style: str = "point+sem"     # point+sem | bar+sem | point+95ci | bar+95ci
     mean_color: str = "#111111"
-    point_stroke: float = 0.0
     geom: str = "dots"                # dots | box | box+dots
-    strip_style: str = "plain"        # plain | boxed
-    strip_bg: str = "#d9d9d9"
-    panel_bg: str = ""
-    line_pt: float = 0.8
     #: Time-course only: line weight and whether to draw the SEM ribbon.
     line_size: float = 0.7
     ribbon_alpha: float = 0.18
@@ -317,25 +306,19 @@ class PlotStyle:
     colors: dict = field(default_factory=dict)
     palette: list = field(default_factory=lambda: list(DEFAULT_PALETTE))
 
-    def to_dict(self) -> dict:
-        return asdict(self)
-
-    @classmethod
-    def from_dict(cls, data: dict | None) -> "PlotStyle":
-        data = dict(data or {})
-        known = set(cls.__dataclass_fields__)
-        style = cls(**{k: v for k, v in data.items() if k in known})
-        if style.theme not in _THEMES:
-            style.theme = "classic"
-        if style.mean_style not in _MEAN_STYLES:
-            style.mean_style = "point+sem"
-        if style.geom not in _GEOMS:
-            style.geom = "dots"
-        if style.strip_style not in _STRIP_STYLES:
-            style.strip_style = "plain"
-        style.colors = dict(style.colors or {})
-        style.palette = list(style.palette or DEFAULT_PALETTE)
-        return style
+    CHOICES = {**figures.PlotStyle.CHOICES, "theme": _THEMES,
+               "mean_style": _MEAN_STYLES, "geom": _GEOMS}
+    #: The order the keys are written in plot_specs.yaml: pyFLIC's, as before.
+    KEY_ORDER = ("width_mm", "height_mm", "facet_width_mm", "facet_height_mm",
+                 "theme", "font_family", "base_pt", "text_color", "point_size",
+                 "point_alpha", "jitter_width", "mean_style", "mean_color",
+                 "point_stroke", "geom", "strip_style", "strip_bg", "panel_bg",
+                 "line_pt", "line_size", "ribbon_alpha", "colors", "palette")
+    #: The faces tried after ``font_family``, in pyFLIC's order.
+    FONT_FALLBACKS = ("DejaVu Sans", "Liberation Sans", "sans-serif")
+    #: pyFLIC's figures are drawn as plotnine draws them, every label in the
+    #: face its theme gives.
+    ONE_FONT = False
 
     def color_for(self, treatment: str, index: int) -> str:
         explicit = (self.colors or {}).get(str(treatment))
@@ -346,7 +329,7 @@ class PlotStyle:
 
 
 @dataclass
-class PlotSpec:
+class PlotSpec(figures.PlotSpec):
     """One figure's content decisions, plus the name of its style.
 
     Two shapes share the class: ``facets``/``facet_labels`` belong to a faceted
@@ -355,7 +338,6 @@ class PlotSpec:
     ignored by the other family's builder.
     """
 
-    style: str = "default"
     title: str = ""
     x_label: str = ""
     y_label: str = ""
@@ -387,24 +369,20 @@ class PlotSpec:
     #: regenerable from it; rendered into ``slices/<name>/figures/``.
     slice: str | None = None
 
-    def to_dict(self) -> dict:
-        return asdict(self)
+    KEY_ORDER = ("style", "title", "x_label", "y_label", "facets", "facet_labels",
+                 "roles", "treatments", "y_limits", "ref_line", "free_y",
+                 "mark_experiments", "binsize", "ribbon", "common_range", "slice")
 
-    @classmethod
-    def from_dict(cls, data: dict | None) -> "PlotSpec":
-        data = dict(data or {})
-        known = set(cls.__dataclass_fields__)
-        spec = cls(**{k: v for k, v in data.items() if k in known})
-        spec.facet_labels = dict(spec.facet_labels or {})
-        spec.treatments = {
+    def _settle(self) -> None:
+        self.facet_labels = dict(self.facet_labels or {})
+        self.treatments = {
             str(name): {"label": str((entry or {}).get("label", name)),
                         "show": bool((entry or {}).get("show", True))}
-            for name, entry in (spec.treatments or {}).items()
+            for name, entry in (self.treatments or {}).items()
         }
-        if spec.y_limits is not None:
-            spec.y_limits = [float(v) for v in spec.y_limits]
-        spec.slice = str(spec.slice).strip() or None if spec.slice is not None else None
-        return spec
+        if self.y_limits is not None:
+            self.y_limits = [float(v) for v in self.y_limits]
+        self.slice = (str(self.slice).strip() or None) if self.slice is not None else None
 
 
 def default_spec(plot_id: str, well_a: str = "well A") -> PlotSpec:
@@ -428,59 +406,30 @@ def default_spec(plot_id: str, well_a: str = "well A") -> PlotSpec:
 # plot_specs.yaml
 # --------------------------------------------------------------------------
 
-@dataclass
-class ProjectSpecs:
-    """The parsed ``plot_specs.yaml``."""
+class ProjectSpecs(figures.ProjectSpecs):
+    """The parsed ``plot_specs.yaml``: pyFLIC's figures share named styles, and a
+    plot id pyFLIC cannot draw is dropped."""
 
-    default_style: str = "default"
-    styles: dict = field(default_factory=dict)   # name -> PlotStyle
-    plots: dict = field(default_factory=dict)    # plot_id -> PlotSpec
-
-    def style_for(self, spec: PlotSpec) -> PlotStyle:
-        return (self.styles.get(spec.style)
-                or self.styles.get(self.default_style)
-                or PlotStyle())
-
-    def ensure_default_style(self) -> None:
-        if not self.styles:
-            self.styles["default"] = PlotStyle()
-        if self.default_style not in self.styles:
-            self.default_style = next(iter(self.styles))
+    style_class = PlotStyle
+    spec_class = PlotSpec
+    kinds = figures.PlotKinds(PLOT_TYPES)
+    rule = figures.SHARED_STYLES
 
 
-def specs_path(project_dir: str) -> str:
-    return os.path.join(str(project_dir), SPECS_FILENAME)
+def specs_path(project_dir) -> str:
+    return str(figures.specs_path(project_dir))
 
 
-def load_project_specs(project_dir: str) -> ProjectSpecs:
-    path = specs_path(project_dir)
-    raw: dict = {}
-    if os.path.isfile(path):
-        with open(path, encoding="utf-8") as handle:
-            raw = yaml.safe_load(handle) or {}
-    specs = ProjectSpecs(
-        default_style=str(raw.get("default_style", "default")),
-        styles={str(k): PlotStyle.from_dict(v)
-                for k, v in (raw.get("styles") or {}).items()},
-        plots={str(k): PlotSpec.from_dict(v)
-               for k, v in (raw.get("plots") or {}).items()
-               if str(k) in PLOT_TYPES},
-    )
-    specs.ensure_default_style()
-    return specs
+def load_project_specs(project_dir) -> ProjectSpecs:
+    """``<project_dir>/plot_specs.yaml``; an absent file is an empty one.  Raises
+    :class:`labkit.figures.PlotSpecsError`, naming the file, when it cannot be
+    read."""
+    return ProjectSpecs.load(project_dir)
 
 
-def save_project_specs(project_dir: str, specs: ProjectSpecs) -> str:
-    specs.ensure_default_style()
-    payload = {
-        "default_style": specs.default_style,
-        "styles": {k: v.to_dict() for k, v in specs.styles.items()},
-        "plots": {k: v.to_dict() for k, v in specs.plots.items()},
-    }
-    path = specs_path(project_dir)
-    with open(path, "w", encoding="utf-8") as handle:
-        yaml.safe_dump(payload, handle, sort_keys=False, allow_unicode=True)
-    return path
+def save_project_specs(project_dir, specs: ProjectSpecs) -> str:
+    """Write *specs* to ``<project_dir>/plot_specs.yaml``, atomically; its path."""
+    return str(specs.save(project_dir))
 
 
 # --------------------------------------------------------------------------
@@ -601,41 +550,16 @@ _AXIS_MARGIN_MM = 22.0
 _PT_TO_MM = 25.4 / 72.0
 
 
-#: Family names matplotlib resolves itself, never looked up as installed faces.
-_GENERIC_FAMILIES = {"sans-serif", "serif", "monospace", "cursive", "fantasy"}
-
-
-@lru_cache(maxsize=1)
-def _installed_fonts() -> frozenset[str]:
-    from matplotlib import font_manager
-
-    return frozenset(f.name for f in font_manager.fontManager.ttflist)
-
-
 def resolve_font_family(requested: str) -> list[str]:
-    """*requested* first, with generic fallbacks, so a missing face degrades to
-    something sane instead of matplotlib's default at some sizes only.
-
-    Only faces this machine has are listed (and the generic families).
-    matplotlib logs "Font family … not found" for every listed face it lacks,
-    on every text it draws, so a fallback missing here (Liberation Sans on
-    Windows) flooded the console with warnings during a Project Report."""
-    installed = _installed_fonts()
-
-    def usable(name: str) -> bool:
-        return name in installed or name.lower() in _GENERIC_FAMILIES
-
-    wanted = str(requested or "").strip()
-    fallbacks = [f for f in ("DejaVu Sans", "Liberation Sans") if usable(f)] + ["sans-serif"]
-    if wanted and usable(wanted):
-        return [wanted] + [f for f in fallbacks if f != wanted]
-    return fallbacks
+    """*requested* first, then pyFLIC's fallbacks, so a missing face degrades to
+    something sane instead of matplotlib's default at some sizes only.  Only faces
+    this machine has are listed (and the generic families): matplotlib logs "Font
+    family … not found" for every listed face it lacks, on every text it draws."""
+    return figures.resolve_font_family(requested, PlotStyle.FONT_FALLBACKS)
 
 
 def effective_width_mm(style: PlotStyle, n_facets: int | None = None) -> float:
-    if style.facet_width_mm and style.facet_width_mm > 0 and n_facets:
-        return _AXIS_MARGIN_MM + float(style.facet_width_mm) * int(n_facets)
-    return float(style.width_mm)
+    return figures.effective_width_mm(style, n_facets, margin_mm=_AXIS_MARGIN_MM)
 
 
 def effective_height_mm(style: PlotStyle, spec: PlotSpec | None = None,
@@ -1074,24 +998,14 @@ def build_figure(plot_id: str, df: pd.DataFrame, spec: PlotSpec,
 def render_png_bytes(g, style: PlotStyle, dpi: int = 120) -> bytes:
     """A PNG of *g* for on-screen preview.  Bytes rather than a file so the
     Editor never writes to disk to show a preview."""
-    buffer = io.BytesIO()
-    g.save(buffer, format="png", dpi=dpi, verbose=False)
-    return buffer.getvalue()
+    return figures.render_png_bytes(g, style, dpi)
 
 
-def _vector_rc(fmt: str) -> dict:
-    """Matplotlib settings that keep text editable in the saved vector file."""
-    if fmt == "svg":
-        return {"svg.fonttype": "none"}
-    return {"pdf.fonttype": 42, "ps.fonttype": 42}
-
-
-def save_figure(g, path: str, fmt: str = "svg") -> str:
-    """Write *g* to *path* as an editable-text vector file."""
-    os.makedirs(os.path.dirname(path) or ".", exist_ok=True)
-    with matplotlib.rc_context(_vector_rc(fmt)):
-        g.save(path, format=fmt, verbose=False)
-    return path
+def save_figure(g, path: str, fmt: str = "svg", *,
+                style: PlotStyle | None = None) -> str:
+    """Write *g* to *path* as an editable-text vector file, atomically; *path*."""
+    figures.save_figure(g, path, style if style is not None else PlotStyle(), fmt=fmt)
+    return str(path)
 
 
 # --------------------------------------------------------------------------
@@ -1280,9 +1194,11 @@ def render_all(project, fmt: str = "svg", out_dir: str | None = None,
             log(f"    skipped {plot_id}: metric '{metric}' not in the data")
             continue
         try:
-            g = build_figure(plot_id, df, spec, specs.style_for(spec))
+            style = specs.style_for(spec)
+            g = build_figure(plot_id, df, spec, style)
             os.makedirs(target, exist_ok=True)
-            path = save_figure(g, os.path.join(target, f"{plot_id}.{fmt}"), fmt)
+            path = save_figure(g, os.path.join(target, f"{plot_id}.{fmt}"), fmt,
+                               style=style)
         except Exception as err:  # noqa: BLE001
             log(f"    skipped {plot_id}: {type(err).__name__}: {err}")
             continue

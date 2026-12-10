@@ -413,7 +413,7 @@ def test_a_standalone_config_keeps_constants_it_has_no_field_for(app, tmp_path):
 
 
 def test_the_progressive_ratio_groups_have_help(app, tmp_path):
-    from pyflic.help.button import HelpButton
+    from labkit.help import HelpButton
 
     dialog = ProjectDesignDialog(start_dir=str(tmp_path / "new"))
     refs = {g: [b.ref for b in g.findChildren(HelpButton)]

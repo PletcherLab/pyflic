@@ -44,7 +44,7 @@ from typing import Any, Mapping
 
 import yaml
 
-from . import about as about_mod
+from labkit import about as about_mod
 from .description import (
     _DESIGN_KEYS,
     _LAYOUT_LABELS,

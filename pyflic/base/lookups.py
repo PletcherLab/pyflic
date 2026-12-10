@@ -36,7 +36,7 @@ Every one keeps these rules, and ``tests/test_lookups.py`` holds them:
   cannot be answered for exits 1.
 * **It prints no recording's signal**: names, sizes, dates and findings only.
 * It takes the person as pyFLIC's windows do, ``--person HANDLE`` and then
-  ``LABHUB_PERSON`` (:func:`pyflic.handover.take_person`).  The answer names
+  ``LABHUB_PERSON`` (:func:`labkit.handover.take_person`).  The answer names
   the person and is otherwise the same for anyone.
 
 Each answer starts with ``app`` (``pyFLIC``), ``lookup`` (the command) and
@@ -821,7 +821,7 @@ def _usage(command: str) -> str:
 
 def _parse(command: str, argv) -> tuple[str | None, list[str]] | None:
     """The person and the folders, or None when help was asked for and given."""
-    from pyflic.handover import take_person
+    from labkit.handover import take_person
 
     fewest, most, flags = _SHAPE[command]
     person, rest = take_person(list(argv))

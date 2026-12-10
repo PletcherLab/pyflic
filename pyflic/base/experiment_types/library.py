@@ -75,9 +75,11 @@ def is_shipped_name(name) -> bool:
 # ---------------------------------------------------------------------------
 
 def _config_dir() -> Path:
-    from ..utils import user_config_dir
+    """pyFLIC's settings folder (``labkit.appinfo``), asked on every call so it
+    follows ``XDG_CONFIG_HOME`` as it is now."""
+    from labkit.appinfo import config_dir
 
-    return user_config_dir()
+    return config_dir()
 
 
 def default_library_dir() -> Path:

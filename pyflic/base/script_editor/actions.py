@@ -16,7 +16,8 @@ from __future__ import annotations
 from dataclasses import dataclass, field
 from typing import Any, Literal
 
-from ..ui import Category
+from .. import ui  # noqa: F401 - pyFLIC's choices for the UI kit
+from labkit.ui.theme import Category
 
 # ---------------------------------------------------------------------------
 # Metric catalogues (imported lazily to avoid cycles).

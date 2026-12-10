@@ -317,10 +317,14 @@ def test_a_file_that_cannot_be_read_is_never_written_over(tmp_path: Path, monkey
     path = tmp_path / "remove_chambers.csv"
     path.write_text("group,dfm_id,chamber,note\ngeneral,1,3,x\n", encoding="utf-8")
 
-    def broken(_path):
-        raise OSError("locked by another program")
+    real_read_bytes = Path.read_bytes
 
-    monkeypatch.setattr(exclusions, "read_csv_text", broken)
+    def broken(self):
+        if self == path:
+            raise OSError("locked by another program")
+        return real_read_bytes(self)
+
+    monkeypatch.setattr(Path, "read_bytes", broken)
     with pytest.raises(OSError, match="locked"):
         exclusions.write_exclusions(tmp_path, "early", {1: [6]})
     assert path.read_text(encoding="utf-8") == "group,dfm_id,chamber,note\ngeneral,1,3,x\n"

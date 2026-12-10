@@ -16,7 +16,8 @@ from dataclasses import dataclass, field
 from typing import Any, Literal
 
 from ..project import default_project_script  # noqa: F401 - importable from here too
-from ..ui import Category
+from .. import ui  # noqa: F401 - pyFLIC's choices for the UI kit
+from labkit.ui.theme import Category
 from .actions import Registry
 
 ParamType = Literal["choice", "bool", "string", "int", "float", "list_str"]

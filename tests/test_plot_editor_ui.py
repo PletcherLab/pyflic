@@ -298,7 +298,7 @@ def test_restore_defaults_resets_only_this_plots_content(editor, app):
 def test_every_control_is_on_one_scrolling_panel(editor):
     """Content and Style were two tabs, so half the knobs shaping the one
     figure in the preview were always behind a click."""
-    from pyflic.base.ui.widgets import CardGroup
+    from labkit.ui.widgets import CardGroup
 
     assert not hasattr(editor, "tabs")
     titles = [g.title() for g in editor.controls_scroll.findChildren(CardGroup)]
@@ -313,7 +313,7 @@ def test_the_wheel_scrolls_the_panel_and_changes_no_field(editor):
     the Style, and the close-time save would keep it."""
     from PyQt6.QtWidgets import QAbstractSpinBox, QComboBox
 
-    from pyflic.base.ui.widgets import NoWheelComboBox, NoWheelDoubleSpinBox
+    from labkit.ui.widgets import NoWheelComboBox, NoWheelDoubleSpinBox
 
     hosted = editor.controls_scroll.widget().findChildren((QComboBox, QAbstractSpinBox))
     assert editor.width_mm in hosted and editor.style_combo in hosted
@@ -410,7 +410,7 @@ def test_the_preview_is_fitted_to_its_pane_and_never_upscaled(editor, app):
 
 
 def test_the_toolbar_ends_with_help(app):
-    from pyflic.help.button import HelpButton
+    from labkit.help import HelpButton
 
     window = PlotEditorWindow()
     try:

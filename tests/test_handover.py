@@ -1,4 +1,5 @@
-"""The person a launcher hands pyflic, and the version pyflic states (``pyflic.handover``)."""
+"""The person a launcher hands pyflic, and the version pyflic states (``labkit.handover``,
+with pyFLIC's windows and commands)."""
 
 from __future__ import annotations
 
@@ -11,7 +12,7 @@ import pytest
 
 import pyflic
 import pyflic.__main__ as cli
-from pyflic.handover import clone_commit, take_person, titled, version_answer
+from labkit.handover import clone_commit, take_person, titled, version_answer
 
 
 # --------------------------------------------------------------------------- the person
@@ -114,7 +115,7 @@ def started(monkeypatch):
 
     monkeypatch.setattr(module, "ExperimentEditor", Recorded)
     monkeypatch.setattr(module, "sanitize_input_method_environment", lambda: None)
-    monkeypatch.setattr(module, "apply_theme", lambda *args, **kwargs: None)
+    monkeypatch.setattr(module, "apply_saved_theme", lambda *args, **kwargs: None)
     monkeypatch.setattr(QApplication, "exec", lambda *args: 0)
     name_before, icon_before = app.applicationName(), app.windowIcon()
 

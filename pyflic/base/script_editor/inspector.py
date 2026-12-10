@@ -26,7 +26,9 @@ from PyQt6.QtWidgets import (
     QWidget,
 )
 
-from ..ui import Category, category_color, icon
+from .. import ui  # noqa: F401 - pyFLIC's choices for the UI kit
+from labkit.ui.icons import icon
+from labkit.ui.theme import Category, category_color
 from .actions import (EXPERIMENT_REGISTRY, Action, Param, Registry, default_mode_for_metric,
                       metric_choices, param_default, unmet)
 
@@ -113,7 +115,7 @@ class Inspector(QWidget):
     def add_title_widget(self, widget: QWidget) -> None:
         """Add *widget* (the window's help button) right after the pane's
         title.  The pane knows nothing about help; it offers the slot, as
-        :meth:`pyflic.base.ui.widgets.Card.add_title_widget` does."""
+        :meth:`labkit.ui.widgets.Card.add_title_widget` does."""
         self._title_row.insertWidget(self._title_row.count() - 1, widget, 0,
                                      Qt.AlignmentFlag.AlignVCenter)
 

@@ -427,7 +427,7 @@ def about_on_disk(config_path) -> tuple[bool, object]:
     does not edit the section asks this when it saves, and writes back what
     is on disk then, never the copy it read when it opened the file.
     """
-    from .about import ABOUT_KEY
+    from labkit.about import ABOUT_KEY
 
     try:
         with open(config_path, encoding="utf-8") as handle:
@@ -443,7 +443,7 @@ def with_about(config: dict, about) -> dict:
     """*config* with its ``about:`` section set to *about*, where it was.  A
     config that had none gets it after ``data_folder:``, or first, where the
     Experiment Editor writes it.  ``None`` removes the section."""
-    from .about import ABOUT_KEY
+    from labkit.about import ABOUT_KEY
     from .layout import DATA_FOLDER_KEY
 
     if about is None:
@@ -463,7 +463,7 @@ def without_run(config: dict) -> dict:
     ``run:`` is the id a catalogue gave the recording the config was read
     from (ADR-0026).  It is never copied to another recording.
     """
-    from .about import ABOUT_KEY, RUN_KEY
+    from labkit.about import ABOUT_KEY, RUN_KEY
 
     about = config.get(ABOUT_KEY)
     if not isinstance(about, dict) or RUN_KEY not in about:
@@ -567,9 +567,9 @@ def _dfm_entries(config) -> list[tuple[object, dict]]:
 
 
 def _levels(value) -> list[str]:
-    """A factor's declared levels as text, as :mod:`pyflic.base.about` reads
+    """A factor's declared levels as text, as :mod:`labkit.about` reads
     them: a single value (``Dose: 2``) is the one level it names."""
-    from .about import declared_levels
+    from labkit.about import declared_levels
 
     return declared_levels(value)
 
@@ -1301,7 +1301,7 @@ class Project:
             self.warnings.append(f"design: {problem}")
         ## about: is never an error (ADR-0024), but one level described two
         ## ways is worth knowing before its chambers are pooled as one group.
-        from .about import meaning_spread, read_about
+        from labkit.about import meaning_spread, read_about
 
         self.about_warnings = meaning_spread(
             {name: read_about(self.configs[name]) for name in self.member_names})
@@ -1619,7 +1619,7 @@ class Project:
         copied, and nor is its ``data_folder:``, which would make the new
         Member its duplicate (ADR-0021).
         """
-        from .about import ABOUT_KEY
+        from labkit.about import ABOUT_KEY
 
         notes: list[str] = []
         template: list = []
@@ -1671,7 +1671,7 @@ class Project:
         loaded (ADR-0026); a file that is gone or no longer parses leaves the
         section the Project read.
         """
-        from .about import read_about, shared_about
+        from labkit.about import read_about, shared_about
 
         found, about = about_on_disk(self.member_config_path(name))
         if not found:

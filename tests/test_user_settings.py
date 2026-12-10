@@ -5,16 +5,18 @@ One rule, asked on every call: ``$XDG_CONFIG_HOME/pyflic``, or
 treats an empty value as unset).  The path used to be fixed when
 ``ui.settings`` was imported, so a test that set the variable afterwards
 still wrote the user's own file; and an empty variable made it the relative
-``pyflic/`` of whatever folder the app was started in.
+``pyflic/`` of whatever folder the app was started in.  The rule is pyLabKit's
+(``labkit.appinfo.config_dir``); the folder's name, ``pyflic``, is pyFLIC's.
 """
 
 from __future__ import annotations
 
 from pathlib import Path
 
-from pyflic.base import utils
+from labkit import appinfo
+from labkit.ui import settings
+
 from pyflic.base.experiment_types import library
-from pyflic.base.ui import settings
 
 
 def test_the_folder_follows_the_variable_on_every_call(tmp_path, monkeypatch):
@@ -33,7 +35,7 @@ def test_an_empty_variable_is_unset(tmp_path, monkeypatch):
     monkeypatch.setenv("HOME", str(tmp_path / "home"))
     monkeypatch.chdir(tmp_path)
     expected = tmp_path / "home" / ".config" / "pyflic"
-    assert utils.user_config_dir() == expected
+    assert appinfo.config_dir() == expected
     assert settings.config_file() == expected / "ui.json"
     assert library.default_library_dir() == expected / "experiment_types"
     settings.set_value("theme", "dark")
@@ -46,4 +48,4 @@ def test_a_relative_variable_is_ignored(tmp_path, monkeypatch):
     the current folder, which may be an experiment."""
     monkeypatch.setenv("XDG_CONFIG_HOME", "relative")
     monkeypatch.setenv("HOME", str(tmp_path / "home"))
-    assert utils.user_config_dir() == Path(tmp_path / "home" / ".config" / "pyflic")
+    assert appinfo.config_dir() == Path(tmp_path / "home" / ".config" / "pyflic")

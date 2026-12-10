@@ -32,7 +32,9 @@ from PyQt6.QtWidgets import (
     QWidget,
 )
 
-from ..ui import Category, category_color, icon
+from .. import ui  # noqa: F401 - pyFLIC's choices for the UI kit
+from labkit.ui.icons import icon
+from labkit.ui.theme import Category, category_color
 from .actions import (EXPERIMENT_REGISTRY, Registry, describe_step, param_default,
                       validation_issues)
 

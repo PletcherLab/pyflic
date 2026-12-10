@@ -1,9 +1,10 @@
 """AI-assisted functions — today, the AI Summary.
 
-A deliberately small provider layer: :class:`AISummarizer` subclasses talk to
-the official Anthropic / OpenAI SDKs directly.  No agent frameworks, no tool
-use, no streaming — one request in (report text + figure images), one page of
-prose out.
+The provider layer is pyLabKit's (``labkit.ai``, in ``../pyLabKit``): one request
+in (report text + figure images), one page of prose out, with keys read from
+pyFLIC's settings folder.  pyFLIC keeps its names for it (:class:`AISummarizer`,
+:class:`AISummaryError`, :func:`get_summarizer`) and everything that is its own:
+the payload, the instructions, and where a narrative is saved and when it goes.
 
 An AI Summary is a **derivative of a single analysis run**: re-running the
 analysis deletes it, and the report embeds it only while the saved file exists.
@@ -14,16 +15,25 @@ from __future__ import annotations
 
 import os
 
-from .anthropic_provider import AnthropicSummarizer
-from .base import AISummarizer, AISummaryError, SummaryPayload, load_api_env
-from .openai_provider import OpenAISummarizer
-from .payload import PROJECT_INSTRUCTIONS, build_project_payload
-
-#: Registration order is presentation order in the UI.
-PROVIDERS: tuple[type[AISummarizer], ...] = (
-    AnthropicSummarizer,
-    OpenAISummarizer,
+from labkit.ai import (
+    PROVIDERS,
+    AnthropicProvider,
+    OpenAIProvider,
+    Provider,
+    ProviderError,
+    available_providers,
+    get_provider,
+    load_api_env,
 )
+
+from .payload import PROJECT_INSTRUCTIONS, SummaryPayload, build_project_payload
+
+#: pyFLIC's names for pyLabKit's provider layer.
+AISummaryError = ProviderError
+AISummarizer = Provider
+AnthropicSummarizer = AnthropicProvider
+OpenAISummarizer = OpenAIProvider
+get_summarizer = get_provider
 
 #: Where a Project's narrative is saved, relative to its analysis directory.
 NARRATIVE_FILENAME = "ai_summary.txt"
@@ -40,21 +50,6 @@ __all__ = [
     "delete_project_narrative", "NARRATIVE_FILENAME",
     "BATCH_NARRATIVE_FILENAME", "generate_batch_narrative",
 ]
-
-
-def available_providers() -> list[type[AISummarizer]]:
-    """The providers whose API key is present — presence-gated, not validated."""
-    return [provider for provider in PROVIDERS if provider.is_available()]
-
-
-def get_summarizer(provider_name: str, model: str | None = None) -> AISummarizer:
-    """A ready summarizer for *provider_name*, or raise :class:`AISummaryError`."""
-    for provider in PROVIDERS:
-        if provider.provider_name == provider_name:
-            return provider(model=model)
-    known = ", ".join(p.provider_name for p in PROVIDERS)
-    raise AISummaryError(
-        f"Unknown AI provider '{provider_name}'. Known providers: {known}.")
 
 
 def narrative_path(project) -> str:

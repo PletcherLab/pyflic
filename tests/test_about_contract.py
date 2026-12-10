@@ -43,7 +43,7 @@ import pandas as pd
 import pytest
 import yaml
 
-from pyflic.base import about as about_mod
+from labkit import about as about_mod
 from pyflic.base import cache
 from pyflic.base import project as project_mod
 from pyflic.base import selections as sel

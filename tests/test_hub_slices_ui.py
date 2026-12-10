@@ -37,7 +37,7 @@ from pyflic.base import run_selection  # noqa: E402
 from pyflic.base import selections as sel  # noqa: E402
 from pyflic.base.hub import SLICES_GROUP, AnalysisHubWindow  # noqa: E402
 from pyflic.base.project import Project  # noqa: E402
-from pyflic.base.ui.widgets import CardGroup  # noqa: E402
+from labkit.ui.widgets import CardGroup  # noqa: E402
 from pyflic.base.yaml_config import load_experiment_yaml  # noqa: E402
 
 PARAMS = {"feeding_threshold": 5, "feeding_minimum": 5, "tasting_minimum": 1,
@@ -661,7 +661,7 @@ def _value(widget):
 def test_the_wheel_scrolls_past_every_slice_dropdown(hubs, tmp_path):
     """A wheel over a Slice picker leaves the Slice alone and passes the scroll
     on to the window: picking a Slice reloads what the window shows."""
-    from pyflic.base.ui.widgets import NoWheelComboBox
+    from labkit.ui.widgets import NoWheelComboBox
 
     root = _project(tmp_path)
     hub = hubs(root)
@@ -681,7 +681,7 @@ def test_the_wheel_changes_nothing_on_any_hub_panel(app, tmp_path, told):
     Batch script above all, whose change is written to batch.yaml at once."""
     from PyQt6.QtWidgets import QAbstractSpinBox, QComboBox
 
-    from pyflic.base.ui.widgets import NoWheelComboBox, NoWheelDoubleSpinBox, NoWheelSpinBox
+    from labkit.ui.widgets import NoWheelComboBox, NoWheelDoubleSpinBox, NoWheelSpinBox
 
     batch = tmp_path / "batch"
     batch.mkdir()

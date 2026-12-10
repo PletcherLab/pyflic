@@ -251,8 +251,10 @@ def test_the_real_bench_runs_reports_have_no_error(tmp_path):
 def test_only_fonts_this_machine_has_are_asked_for(monkeypatch):
     """matplotlib logs "Font family … not found" for every listed face it
     lacks, on every text: a missing fallback flooded the console."""
-    monkeypatch.setattr(pubfigures, "_installed_fonts", lambda: frozenset({"Arial",
-                                                                           "DejaVu Sans"}))
+    from labkit.figures import render
+
+    monkeypatch.setattr(render, "installed_families", lambda: frozenset({"Arial",
+                                                                          "DejaVu Sans"}))
     assert pubfigures.resolve_font_family("Arial") == ["Arial", "DejaVu Sans", "sans-serif"]
     assert pubfigures.resolve_font_family("Helvetica Neue") == ["DejaVu Sans", "sans-serif"]
     assert pubfigures.resolve_font_family("serif")[0] == "serif"

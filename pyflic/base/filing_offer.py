@@ -27,7 +27,9 @@ from PyQt6.QtWidgets import (
 )
 
 from .recording_folder import DATA_DIRNAME, name_problem
-from .ui import ActionButton, Category
+from . import ui  # noqa: F401 - pyFLIC's choices for the UI kit
+from labkit.ui.theme import Category
+from labkit.ui.widgets import ActionButton
 
 MOVE_HERE = "Move them into data"
 NEW_FOLDER = "Into a new folder…"

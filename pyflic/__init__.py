@@ -27,11 +27,27 @@ except PackageNotFoundError:
 #: ``pyflic`` and stay so.
 APP_NAME = "pyFLIC"
 #: The app's signature: this Font Awesome 5 solid glyph, in white, on a rounded square
-#: of this colour (``pyflic.base.ui.icons.render_app_badge``).  The Pletcher Lab's Lab
+#: of this colour (``labkit.ui.icons.render_app_badge``).  The Pletcher Lab's Lab
 #: Hub draws the same badge on this app's card from ``labapp.toml``, which states the
 #: same name, glyph and colour; ``tests/test_app_identity.py`` holds the two together.
 APP_GLYPH = "fa5s.utensils"
 APP_COLOR = "#7c3aed"
+
+## Who this app is, said once to pyLabKit (``../pyLabKit``), the shell it shares with
+## the lab's other analysis apps: its badge, its ``Pyflic*`` object names, its settings
+## folder (``~/.config/pyflic``) and its Windows taskbar id.  ``labkit.appinfo`` imports
+## only the standard library, so ``import pyflic`` stays light.
+from labkit import appinfo as _appinfo  # noqa: E402
+
+_appinfo.configure(_appinfo.AppInfo(
+    name=APP_NAME,
+    package="pyflic",
+    glyph=APP_GLYPH,
+    color=APP_COLOR,
+    object_prefix="Pyflic",
+    config_folder="pyflic",
+    windows_app_id="PletcherLab.pyFLIC",
+))
 
 if TYPE_CHECKING:  # pragma: no cover - for type checkers and IDEs only
     from .base.analytics import (

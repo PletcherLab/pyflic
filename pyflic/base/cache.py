@@ -69,7 +69,7 @@ def _config_hash(experiment_dir: Path, config_name: str = "flic_config.yaml") ->
     if b"about" in data:
         import yaml
 
-        from .about import ABOUT_KEY
+        from labkit.about import ABOUT_KEY
 
         try:
             parsed = yaml.safe_load(data)

@@ -2,7 +2,7 @@
 
 The name, the glyph and the colour are stated once (``pyflic.APP_NAME``,
 ``APP_GLYPH``, ``APP_COLOR``).  The badge is drawn from them
-(``pyflic.base.ui.icons``), and every program that opens a window carries it as
+(``labkit.ui.icons``), and every program that opens a window carries it as
 its window and taskbar icon.  It is drawn nowhere inside a window: the title bar
 already shows it.  The Pletcher Lab's Lab Hub draws the same badge on this app's
 card from ``labapp.toml``, so that file must say what the constants say.
@@ -28,7 +28,8 @@ import pyflic.base  # noqa: E402,F401  (matplotlib before Qt: see its docstring)
 from PyQt6.QtGui import QColor, QIcon  # noqa: E402
 from PyQt6.QtWidgets import QApplication  # noqa: E402
 
-from pyflic.base.ui import icons  # noqa: E402
+from labkit import appinfo  # noqa: E402
+from labkit.ui import icons  # noqa: E402
 
 _REPO = Path(__file__).resolve().parent.parent
 
@@ -54,9 +55,12 @@ def test_the_signature_is_stated_once_and_is_the_labs():
     assert pyflic.APP_NAME == "pyFLIC"
     assert pyflic.APP_GLYPH == "fa5s.utensils"
     assert pyflic.APP_COLOR == "#7c3aed"
-    ## The icons module draws from the same three, not from a copy.
-    assert (icons.APP_NAME, icons.APP_GLYPH, icons.APP_COLOR) == (
+    ## pyLabKit, which draws the badge, is told the same three, not a copy.
+    info = appinfo.current()
+    assert (info.name, info.glyph, info.color) == (
         pyflic.APP_NAME, pyflic.APP_GLYPH, pyflic.APP_COLOR)
+    assert (info.package, info.config_folder, info.object_prefix) == (
+        "pyflic", "pyflic", "Pyflic")
 
 
 def test_the_app_manifest_says_what_the_constants_say():
@@ -193,7 +197,7 @@ def test_the_hub_program_says_who_it_is_before_it_opens_its_window(app, monkeypa
 
     monkeypatch.setattr(hub, "AnalysisHubWindow", Recorded)
     monkeypatch.setattr(hub, "sanitize_input_method_environment", lambda: None)
-    monkeypatch.setattr(hub, "apply_theme", lambda *args, **kwargs: None)
+    monkeypatch.setattr(hub, "apply_saved_theme", lambda *args, **kwargs: None)
     monkeypatch.setattr(QApplication, "exec", lambda *args: 0)
     monkeypatch.setattr(sys, "argv", ["pyflic-hub"])
     monkeypatch.delenv("LABHUB_PERSON", raising=False)

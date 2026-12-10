@@ -252,7 +252,7 @@ def test_an_optogenetic_experiment_gets_the_tab(opto_window):
 
 
 def test_the_tab_opens_on_the_worst_group_and_says_why(opto_window):
-    from pyflic.base.ui import ZoomableImageView
+    from labkit.ui.zoom import ZoomableImageView
 
     tab = opto_window._opto_tab
     assert tab._table.rowCount() == 12
@@ -367,7 +367,7 @@ def _sub_tabs(tab) -> list[str]:
 
 def test_a_generation_3_member_gets_the_program_sub_tab(v4_window):
     from pyflic.base.program_timeline import WELL_TABLE_COLUMNS
-    from pyflic.base.ui import ZoomableImageView
+    from labkit.ui.zoom import ZoomableImageView
 
     win = v4_window
     for dfm_id in (1, 2):

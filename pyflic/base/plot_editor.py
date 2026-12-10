@@ -65,11 +65,14 @@ from PyQt6.QtWidgets import (
 from . import project as project_mod
 from . import pubfigures
 from . import slices as slices_mod
-from .gui_env import install_excepthook, sanitize_input_method_environment
+from . import ui  # noqa: F401 - pyFLIC's choices for the UI kit
+from .ui import error_line, status_bar_errors
+from labkit.ui.excepthook import install_excepthook
+from labkit.gui_env import sanitize_input_method_environment
 from .. import APP_NAME
-from .ui import Category, apply_app_identity, apply_theme, icon
-from .ui import settings as ui_settings
-from .ui.widgets import (
+from labkit.ui.icons import apply_app_identity
+from labkit.ui.theme import Category, apply_saved_theme
+from labkit.ui.widgets import (
     ActionButton,
     Card,
     CardGroup,
@@ -93,7 +96,7 @@ def _add_help(group: CardGroup | Card, ref: str, tooltip: str) -> None:
     """Put a ``?`` opening *ref* at the top of *group* (a group box or a
     card), if help is available."""
     try:
-        from ..help import HelpButton
+        from labkit.help import HelpButton
     except Exception:  # noqa: BLE001 - help is optional, the editor is not
         return
     group.add_title_widget(HelpButton(ref, group, tooltip=tooltip))
@@ -185,7 +188,7 @@ class PlotEditorWindow(QMainWindow):
         """A ``?`` at the end of the toolbar, and F1, both opening this
         editor's topic.  Guarded: the editor must start without help."""
         try:
-            from ..help import HelpButton, install_help_shortcut
+            from labkit.help import HelpButton, install_help_shortcut
         except Exception:  # noqa: BLE001 - help is optional, the editor is not
             return
         toolbar.addWidget(HelpButton("app-plot-editor", self,
@@ -1077,10 +1080,10 @@ def main() -> None:
     app = QApplication.instance() or QApplication(sys.argv)
     apply_app_identity(app)
     app.setApplicationName("pyflic Plot Editor")
-    apply_theme(app, mode=ui_settings.get("theme", "auto"))
+    apply_saved_theme(app)
     target = sys.argv[1] if len(sys.argv) > 1 else None
     window = PlotEditorWindow(target)
-    install_excepthook(window)
+    install_excepthook(status_bar_errors(window), owner=window, message=error_line)
     window.show()
     raise SystemExit(app.exec())
 

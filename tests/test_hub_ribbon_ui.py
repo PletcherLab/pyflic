@@ -34,7 +34,7 @@ from pyflic.base.hub import (  # noqa: E402
 from pyflic.base.progressive_ratio_experiment import ProgressiveRatioExperiment  # noqa: E402
 from pyflic.base.single_well_experiment import SingleWellExperiment  # noqa: E402
 from pyflic.base.two_well_experiment import TwoWellExperiment  # noqa: E402
-from pyflic.base.ui.widgets import ActionButton, CardGroup  # noqa: E402
+from labkit.ui.widgets import ActionButton, CardGroup  # noqa: E402
 
 
 @pytest.fixture(scope="module")
@@ -282,7 +282,7 @@ def test_subtiles_are_compact_and_route_summaries_to_the_tooltip(hub):
     tile = hub.tiles["analyze"]
     assert tile.height() == tile.COMPACT_HEIGHT
     tile.set_summary(["ready", "faceted"])
-    assert tile.summary_text() == ""          # no summary lines on the chip
+    assert tile._summary_lbl.isHidden()       # no summary lines on the chip
     assert "ready" in tile.toolTip()
 
 
@@ -822,7 +822,7 @@ def test_the_subtile_panels_do_not_repeat_the_loaded_member(hub):
 
 
 def _help_refs(widget) -> list[str]:
-    from pyflic.help.button import HelpButton
+    from labkit.help import HelpButton
 
     return [b.ref for b in widget.findChildren(HelpButton)]
 
@@ -840,7 +840,7 @@ def test_general_help_sits_after_clear_errors(hub):
 
 
 def test_every_project_panel_card_has_help(hub):
-    from pyflic.base.ui.widgets import Card
+    from labkit.ui.widgets import Card
 
     cards = hub.panels["project"].findChildren(Card)
     assert [c.title() for c in cards][:3] == ["Create/Load", "Experiments", "Analysis"]
@@ -864,7 +864,7 @@ def _beside(group):
     """``(member, help)`` sharing the group's help row, else ``None``."""
     from PyQt6.QtWidgets import QWidget
 
-    from pyflic.help.button import HelpButton
+    from labkit.help import HelpButton
 
     helps = group.findChildren(HelpButton)
     if len(helps) != 1:
@@ -916,7 +916,7 @@ def test_a_card_group_places_its_title_widget_without_a_row_of_its_own(app):
     plain.reflow_title_widget()
     assert plain._title_member is second
     assert plain._body.itemAt(0).widget() is first and first.isHidden()
-    from pyflic.base.ui.widgets import _hidden_by_hand
+    from labkit.ui.widgets import _hidden_by_hand
 
     assert _hidden_by_hand(first) and not _hidden_by_hand(second)
     empty = CardGroup("Empty")
@@ -964,7 +964,7 @@ def test_the_muted_notes_are_readable_in_the_light_theme_and_after_a_toggle(app,
     at one grey for both themes: 1.8:1 on the light theme's band, so they
     read as empty boxes.  They take the family's muted colour now, and the
     theme toggle re-tints them."""
-    from pyflic.base.ui import apply_theme
+    from labkit.ui.theme import apply_theme
 
     apply_theme(app, mode="light")
     hub._restyle()

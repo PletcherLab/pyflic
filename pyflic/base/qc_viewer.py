@@ -80,14 +80,21 @@ import subprocess
 import pandas as pd
 import yaml
 
-from .ui import (
-    ActionButton, Card, Category, OutputLog, TopBar,
-    apply_app_identity, apply_theme, category_color, icon, resolved_mode,
+from . import ui  # noqa: F401 - pyFLIC's choices for the UI kit
+from .ui import error_line, status_bar_errors
+from labkit.ui.icons import apply_app_identity, icon
+from labkit.ui.theme import (
+    Category,
+    apply_saved_theme,
+    category_color,
+    resolved_mode,
+    toggle_theme,
 )
+from labkit.ui.widgets import ActionButton, Card, OutputLog, TopBar
 from . import slices as slices_mod
-from .gui_env import install_excepthook, sanitize_input_method_environment
-from .ui import settings as ui_settings
-from .ui.widgets import NoWheelComboBox
+from labkit.ui.excepthook import install_excepthook
+from labkit.gui_env import sanitize_input_method_environment
+from labkit.ui.widgets import NoWheelComboBox
 
 
 # ───────────────────────────────────────────────────────────────────────────
@@ -1218,7 +1225,7 @@ class _ProgramPanel(QtWidgets.QWidget):
 
             from PyQt6.QtGui import QPixmap
 
-            from .ui import ZoomableImageView
+            from labkit.ui.zoom import ZoomableImageView
 
             buf = io.BytesIO()
             program_timeline.plot_dfm(self._exp, self._dfm_id).savefig(
@@ -1927,7 +1934,7 @@ class OptoTab(QtWidgets.QWidget):
             import matplotlib.pyplot as plt
             from PyQt6.QtGui import QPixmap
 
-            from .ui import ZoomableImageView
+            from labkit.ui.zoom import ZoomableImageView
 
             figure = opto.plot_dfm(int(dfm_id), binsize_min=float(self._bin_spin.value()),
                                    base_font_size=9.0, groups=groups).draw()
@@ -1970,7 +1977,7 @@ class OptoTab(QtWidgets.QWidget):
 def _param_help_button(key: str, parent: QtWidgets.QWidget | None = None):
     """A ``?`` opening the parameter reference at *key*, or ``None``."""
     try:
-        from ..help import HelpButton
+        from labkit.help import HelpButton
     except Exception:  # noqa: BLE001 - help is optional, the viewer is not
         return None
     return HelpButton(
@@ -1982,7 +1989,7 @@ def _param_help_button(key: str, parent: QtWidgets.QWidget | None = None):
 def _add_card_help(card: Card, ref: str) -> None:
     """Put a ``?`` in *card*'s title row, if help is available."""
     try:
-        from ..help import HelpButton
+        from labkit.help import HelpButton
     except Exception:  # noqa: BLE001
         return
     card.add_title_widget(HelpButton(ref, card))
@@ -1991,7 +1998,7 @@ def _add_card_help(card: Card, ref: str) -> None:
 def _help_button(ref: str, tooltip: str, parent: QtWidgets.QWidget | None = None):
     """A ``?`` opening *ref* for a row or a tab bar, or ``None``."""
     try:
-        from ..help import HelpButton
+        from labkit.help import HelpButton
     except Exception:  # noqa: BLE001 - help is optional, the viewer is not
         return None
     return HelpButton(ref, parent, tooltip=tooltip)
@@ -2516,7 +2523,7 @@ class MainWindow(QtWidgets.QMainWindow):
         ## stays usable beside it.
         dlg.setWindowModality(Qt.WindowModality.WindowModal)
         try:
-            from ..help import install_help_shortcut
+            from labkit.help import install_help_shortcut
 
             install_help_shortcut(dlg, "app-qc-viewer#auto-filter")
         except Exception:  # noqa: BLE001 - help is optional, the viewer is not
@@ -2740,16 +2747,7 @@ class MainWindow(QtWidgets.QMainWindow):
         self.statusBar().showMessage(f"QC failed: {message}")
 
     def _toggle_theme(self) -> None:
-        from .ui import theme as _theme
-
-        new_mode = "light" if _theme.resolved_mode() == "dark" else "dark"
-        app = QtWidgets.QApplication.instance()
-        if app is not None:
-            apply_theme(app, mode=new_mode)
-        ui_settings.set_value("theme", new_mode)
-        self._btn_theme.setIcon(
-            icon("theme_dark" if _theme.resolved_mode() == "light" else "theme_light")
-        )
+        toggle_theme(button=self._btn_theme)
 
     # ──────────────────────────────────────────────────────────────────
     # Help
@@ -2759,10 +2757,10 @@ class MainWindow(QtWidgets.QMainWindow):
         """Add the top-bar ``?`` and bind F1 to the current tab's topic."""
         self._help_ref = "app-qc-viewer"
         try:
-            from ..help import install_help_shortcut, open_help
+            from labkit.help import install_help_shortcut, open_help
         except Exception:  # noqa: BLE001 - help is optional, the viewer is not
             return
-        from .ui.icons import help_color
+        from labkit.ui.icons import help_color
 
         btn = QToolButton()
         btn.setIcon(icon("help", color=help_color()))
@@ -2816,9 +2814,9 @@ def main() -> None:
     app = QtWidgets.QApplication(sys.argv)
     apply_app_identity(app)
     app.setApplicationName("FLIC QC Viewer")
-    apply_theme(app, mode=ui_settings.get("theme", "auto"))
+    apply_saved_theme(app)
     win = MainWindow(experiment_dir, qc_dir=qc_dir)
-    install_excepthook(win)
+    install_excepthook(status_bar_errors(win), owner=win, message=error_line)
     win.show()
     sys.exit(app.exec())
 

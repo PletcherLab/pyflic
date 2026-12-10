@@ -66,9 +66,13 @@ from .experiment_types.definition import (
     dump_definition,
     parse_definition,
 )
-from .gui_env import install_excepthook, sanitize_input_method_environment
-from .ui import Card, Category, TopBar, apply_app_identity, apply_theme, icon
-from .ui import settings as ui_settings
+from . import ui  # noqa: F401 - pyFLIC's choices for the UI kit
+from .ui import error_line, status_bar_errors
+from labkit.ui.excepthook import install_excepthook
+from labkit.gui_env import sanitize_input_method_environment
+from labkit.ui.icons import apply_app_identity, icon
+from labkit.ui.theme import Category, apply_saved_theme
+from labkit.ui.widgets import Card, TopBar
 
 #: The layout combo: (label, definition value).
 _LAYOUTS: tuple[tuple[str, str], ...] = (
@@ -94,7 +98,7 @@ def _split(text: str) -> list[str]:
 def _add_help(card: Card, ref: str, tooltip: str) -> None:
     """Put a ``?`` opening *ref* in *card*'s title row, if help is available."""
     try:
-        from ..help import HelpButton
+        from labkit.help import HelpButton
     except Exception:  # noqa: BLE001 - help is optional, the editor is not
         return
     card.add_title_widget(HelpButton(ref, card, tooltip=tooltip))
@@ -126,7 +130,7 @@ class ExperimentTypeEditor(QMainWindow):
         self._build()
         self._loading = False
         try:
-            from ..help import install_help_shortcut
+            from labkit.help import install_help_shortcut
 
             install_help_shortcut(self, "app-type-editor")
         except Exception:  # noqa: BLE001 - help is optional, the editor is not
@@ -982,10 +986,10 @@ def main() -> None:
     sanitize_input_method_environment()
     app = QApplication.instance() or QApplication(sys.argv)
     apply_app_identity(app)
-    apply_theme(app, mode=ui_settings.get("theme", "auto"))
+    apply_saved_theme(app)
     name = sys.argv[1] if len(sys.argv) > 1 else None
     window = ExperimentTypeEditor(name=name)
-    install_excepthook(window)
+    install_excepthook(status_bar_errors(window), owner=window, message=error_line)
     window.show()
     sys.exit(app.exec())
 

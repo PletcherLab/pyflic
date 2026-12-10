@@ -33,8 +33,10 @@ from PyQt6.QtCore import Qt  # noqa: E402
 from PyQt6.QtGui import QAction, QKeySequence, QShortcut  # noqa: E402
 from PyQt6.QtWidgets import QApplication, QDialog, QWidget  # noqa: E402
 
-from pyflic.base.ui import settings as _settings  # noqa: E402
-from pyflic.help import topics as _topics  # noqa: E402
+from labkit.help import parse_ref  # noqa: E402
+from labkit.ui import settings as _settings  # noqa: E402
+
+from pyflic.help import MANUAL  # noqa: E402
 
 #: The settings file this process would write without the patch below.
 _REAL_SETTINGS = Path(_settings.config_file())
@@ -72,14 +74,14 @@ def _isolated_settings(tmp_path, monkeypatch):
 @pytest.fixture
 def opened(monkeypatch) -> list[str]:
     """The help references asked for, in order.  No help window opens."""
-    import pyflic.help.button as button_mod
-    import pyflic.help.window as window_mod
+    import labkit.help.button as button_mod
+    import labkit.help.window as window_mod
 
     calls: list[str] = []
 
     def record(topic_id=None, anchor=None, guide_id=None):
         if topic_id and anchor is None:
-            topic_id, anchor = _topics.parse_ref(topic_id)
+            topic_id, anchor = parse_ref(topic_id)
         calls.append(f"{topic_id}#{anchor}" if anchor else str(topic_id))
 
     monkeypatch.setattr(window_mod, "open_help", record)
@@ -137,7 +139,7 @@ def press_f1(window: QWidget, opened: list[str]) -> str:
 
 
 def help_refs(widget: QWidget) -> list[str]:
-    from pyflic.help.button import HelpButton
+    from labkit.help import HelpButton
 
     return [b.ref for b in widget.findChildren(HelpButton)]
 
@@ -145,8 +147,8 @@ def help_refs(widget: QWidget) -> list[str]:
 def assert_resolves(refs) -> None:
     problems = []
     for ref in refs:
-        topic_id, anchor = _topics.parse_ref(ref)
-        topic = _topics.load(topic_id)
+        topic_id, anchor = parse_ref(ref)
+        topic = MANUAL.pages.load(topic_id)
         if topic is None:
             problems.append(f"{ref}: no such topic")
         elif anchor and not topic.has_anchor(anchor):
@@ -254,7 +256,7 @@ def test_the_project_design_dialog_opens_its_topic(app, opened, tmp_path):
     dialog = ProjectDesignDialog(start_dir=str(tmp_path / "new"))
     try:
         assert press_f1(dialog, opened) == "concepts-project#the-project-design-dialog"
-        from pyflic.base.ui.widgets import Card
+        from labkit.ui.widgets import Card
 
         cards = {c.title(): help_refs(c) for c in dialog.findChildren(Card)}
         assert cards["Project"][0] == "concepts-project#the-project-design-dialog"
@@ -276,7 +278,7 @@ def test_the_project_design_dialog_opens_its_topic(app, opened, tmp_path):
 
 def test_the_config_editors_f1_is_bound_once_and_opens_its_topic(app, opened):
     from pyflic.base.config_editor import FLICConfigEditor
-    from pyflic.base.ui.widgets import Card
+    from labkit.ui.widgets import Card
 
     editor = FLICConfigEditor()
     try:
@@ -306,7 +308,7 @@ def test_the_config_editors_f1_is_bound_once_and_opens_its_topic(app, opened):
 
 def test_the_type_editor_opens_its_topic_and_every_card_has_help(app, opened):
     from pyflic.base.type_editor import ExperimentTypeEditor
-    from pyflic.base.ui.widgets import Card
+    from labkit.ui.widgets import Card
 
     editor = ExperimentTypeEditor()
     try:
@@ -324,7 +326,7 @@ def test_the_type_editor_opens_its_topic_and_every_card_has_help(app, opened):
 
 def test_the_plot_editor_opens_its_topic_and_every_group_has_help(app, opened):
     from pyflic.base.plot_editor import PlotEditorWindow
-    from pyflic.base.ui.widgets import Card, CardGroup
+    from labkit.ui.widgets import Card, CardGroup
 
     window = PlotEditorWindow()
     try:
@@ -493,67 +495,3 @@ def test_every_help_button_the_viewer_builds_resolves(viewer):
     assert_resolves(help_refs(viewer))
     assert_resolves([*_DFM_SUBTAB_HELP.values(), *_OPTO_DETAIL_HELP.values(),
                      *MainWindow._TAB_HELP.values()])
-
-
-# ---------------------------------------------------------------------------
-# Help opened over a modal dialog
-# ---------------------------------------------------------------------------
-
-@pytest.fixture
-def real_help(app):
-    """The real help window, discarded afterwards without being closed:
-    closing is what saves its geometry, and these tests must save nothing
-    (the settings fixture would catch it in a temporary folder anyway)."""
-    import pyflic.help.window as window_mod
-
-    yield
-    win, window_mod._window = window_mod._window, None
-    if win is not None:
-        win.hide()
-        win.deleteLater()
-
-
-def test_help_over_an_application_modal_dialog_is_usable(real_help):
-    """An application-modal dialog blocks every other window, so help opened
-    from one was visible but took no input; it is modal itself then, and
-    modeless again when opened from anywhere else."""
-    from PyQt6.QtCore import QTimer
-
-    from pyflic.help.window import help_window, open_help
-
-    seen: list = []
-    dialog = QDialog()
-
-    def inside():
-        open_help("app-hub")
-        seen.append(help_window().windowModality())
-        ## Modal over the dialog, help is put away before the dialog can be.
-        help_window().hide()
-        dialog.accept()
-
-    QTimer.singleShot(0, inside)
-    dialog.exec()
-    open_help("app-hub")
-    seen.append(help_window().windowModality())
-    help_window().hide()
-    assert seen == [Qt.WindowModality.ApplicationModal, Qt.WindowModality.NonModal]
-
-
-def test_help_over_a_window_modal_dialog_stays_modeless(real_help):
-    from PyQt6.QtCore import QTimer
-
-    from pyflic.help.window import help_window, open_help
-
-    seen: list = []
-    dialog = QDialog()
-    dialog.setWindowModality(Qt.WindowModality.WindowModal)
-
-    def inside():
-        open_help("app-hub")
-        seen.append(help_window().windowModality())
-        dialog.accept()
-
-    QTimer.singleShot(0, inside)
-    dialog.exec()
-    help_window().hide()
-    assert seen == [Qt.WindowModality.NonModal]

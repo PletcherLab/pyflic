@@ -11,25 +11,49 @@ CSV format::
     group,dfm_id,chamber,note
     general,1,3,low lick count
     general,2,5,
-    Standard Analysis,1,4,noisy signal
+
+The reading and writing are pyLabKit's Exclusion Groups
+(``labkit.description.exclusions``, in ``../pyLabKit``); the format is pyFLIC's
+own, to the byte, and is said once in :data:`FORMAT`: its file name, its columns,
+its CRLF line ending, other groups' rows kept as they were and the group's rows
+after them, and a DFM or chamber read as a whole number.
 """
 
 from __future__ import annotations
 
-import csv
-import io
 from collections.abc import Sequence
 from pathlib import Path
 
-_FILENAME = "remove_chambers.csv"
-_FIELDNAMES = ["group", "dfm_id", "chamber", "note"]
+from labkit.description.exclusions import (
+    ExclusionFormat,
+    ExclusionsUnreadable,
+    read_file,
+    write_group,
+)
+
+
+def _whole_number(text: str) -> int | None:
+    """A DFM or chamber cell: ``int(text)``, or nothing (the row is ignored)."""
+    try:
+        return int(text)
+    except (TypeError, ValueError):
+        return None
+
+
+#: pyFLIC's ``remove_chambers.csv``.
+FORMAT = ExclusionFormat(
+    filename="remove_chambers.csv",
+    key=("dfm_id", "chamber"),
+    normalize={"dfm_id": _whole_number, "chamber": _whole_number},
+    unreadable="{path} cannot be read ({error}).",
+)
 
 
 def read_csv_text(path: str | Path) -> str:
     """The text of a CSV a person may have saved from Excel.
 
     Excel's "CSV UTF-8" starts the file with a byte-order mark, which as
-    plain UTF-8 makes the first header ``\ufeffgroup``, so no row had a group;
+    plain UTF-8 makes the first header ``﻿group``, so no row had a group;
     its "CSV (Comma delimited)" writes Windows-1252, where one ``°`` or ``é``
     is not UTF-8 and the whole file failed to decode.  Either way every
     declaration in it vanished without a word.  UTF-8 (with or without the
@@ -45,33 +69,26 @@ def read_csv_text(path: str | Path) -> str:
     return data.decode("latin-1")
 
 
+def _rows(experiment_dir: str | Path):
+    """The file's usable rows, or none when it cannot be read."""
+    try:
+        return read_file(experiment_dir, FORMAT).rows
+    except ExclusionsUnreadable:
+        return ()
+
+
 def read_exclusions(experiment_dir: str | Path) -> dict[str, dict[int, list[int]]]:
     """Read ``remove_chambers.csv`` and return ``{group: {dfm_id: [chamber, ...]}}``.
 
     Returns an empty dict if the file does not exist or cannot be parsed.
     Chamber lists within each group/DFM are sorted ascending.
     """
-    path = Path(experiment_dir) / _FILENAME
-    if not path.exists():
-        return {}
     result: dict[str, dict[int, list[int]]] = {}
-    try:
-        reader = csv.DictReader(io.StringIO(read_csv_text(path), newline=""))
-        for row in reader:
-            group = str(row.get("group", "") or "").strip()
-            try:
-                dfm_id = int(row["dfm_id"])
-                chamber = int(row["chamber"])
-            except (KeyError, ValueError, TypeError):
-                continue
-            if not group:
-                continue
-            group_dict = result.setdefault(group, {})
-            chambers = group_dict.setdefault(dfm_id, [])
-            if chamber not in chambers:
-                chambers.append(chamber)
-    except Exception:  # noqa: BLE001
-        return {}
+    for row in _rows(experiment_dir):
+        dfm_id, chamber = row.key
+        chambers = result.setdefault(row.group, {}).setdefault(dfm_id, [])
+        if chamber not in chambers:
+            chambers.append(chamber)
     for group_dict in result.values():
         for dfm_id in group_dict:
             group_dict[dfm_id] = sorted(group_dict[dfm_id])
@@ -88,23 +105,9 @@ def read_exclusion_notes(
     reads back as a blank reason, and re-applying the very sheet that wrote it
     reports a conflict — on every Batch Run, forever.
     """
-    path = Path(experiment_dir) / _FILENAME
-    if not path.exists():
-        return {}
     result: dict[str, dict[tuple[int, int], str]] = {}
-    try:
-        for row in csv.DictReader(io.StringIO(read_csv_text(path), newline="")):
-            group = str(row.get("group", "") or "").strip()
-            try:
-                key = (int(row["dfm_id"]), int(row["chamber"]))
-            except (KeyError, ValueError, TypeError):
-                continue
-            if not group:
-                continue
-            result.setdefault(group, {})[key] = str(
-                row.get("note", "") or "").strip()
-    except Exception:  # noqa: BLE001
-        return {}
+    for row in _rows(experiment_dir):
+        result.setdefault(row.group, {})[row.key] = row.note
     return result
 
 
@@ -163,45 +166,19 @@ def write_exclusions(
     Returns
     -------
     Path
-        Absolute path to the written ``remove_chambers.csv``.
+        Path to the written ``remove_chambers.csv``.
+
+    Raises ``OSError`` when the file is there but cannot be read: the rows it
+    holds are other analyses' declarations, and the audit trail besides, so it
+    is never replaced by this one group.
     """
-    path = Path(experiment_dir) / _FILENAME
     notes = notes or {}
-
-    # Preserve rows that belong to other groups.  A file that cannot be read
-    # raises rather than being replaced by this one group: the rows it holds
-    # are other analyses' declarations, and the audit trail besides.
-    existing_rows: list[dict] = []
-    kept_notes: dict[tuple[int, int], str] = {}
-    if path.exists():
-        reader = csv.DictReader(io.StringIO(read_csv_text(path), newline=""))
-        for row in reader:
-            if str(row.get("group", "") or "").strip() != group:
-                existing_rows.append(dict(row))
-                continue
-            try:
-                key = (int(row["dfm_id"]), int(row["chamber"]))
-            except (KeyError, ValueError, TypeError):
-                continue
-            note = str(row.get("note", "") or "").strip()
-            if note:
-                kept_notes.setdefault(key, note)
-
-    # Build new rows for the updated group
-    new_rows: list[dict] = []
+    rows = []
     for dfm_id in sorted(exclusions_by_dfm):
         for chamber in sorted(exclusions_by_dfm[dfm_id]):
             key = (int(dfm_id), int(chamber))
-            new_rows.append({
-                "group": group,
-                "dfm_id": dfm_id,
-                "chamber": chamber,
-                "note": notes[key] if key in notes else kept_notes.get(key, ""),
-            })
-
-    with path.open("w", newline="", encoding="utf-8") as f:
-        writer = csv.DictWriter(f, fieldnames=_FIELDNAMES, extrasaction="ignore")
-        writer.writeheader()
-        writer.writerows(existing_rows + new_rows)
-
-    return path
+            rows.append((dfm_id, chamber, notes[key]) if key in notes else (dfm_id, chamber))
+    try:
+        return write_group(experiment_dir, FORMAT, group, rows, keep_notes=True)
+    except ExclusionsUnreadable as err:
+        raise OSError(str(err)) from None

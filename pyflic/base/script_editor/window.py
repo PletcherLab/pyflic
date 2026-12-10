@@ -30,10 +30,10 @@ from PyQt6.QtWidgets import (
 )
 
 from ... import APP_NAME
-from ..ui import (
-    ActionButton, Category, TopBar, apply_app_identity, apply_theme, icon, resolved_mode,
-)
-from ..ui import settings as ui_settings
+from .. import ui  # noqa: F401 - pyFLIC's choices for the UI kit
+from labkit.ui.icons import apply_app_identity, icon
+from labkit.ui.theme import Category, apply_saved_theme, resolved_mode, toggle_theme
+from labkit.ui.widgets import ActionButton, TopBar
 from .actions import validation_issues
 from .canvas import Canvas
 from .inspector import Inspector
@@ -521,16 +521,7 @@ class ScriptEditorWindow(QMainWindow):
     # ==================================================================
 
     def _toggle_theme(self) -> None:
-        from ..ui import theme as _theme
-
-        new_mode = "light" if _theme.resolved_mode() == "dark" else "dark"
-        app = QApplication.instance()
-        if app is not None:
-            apply_theme(app, mode=new_mode)
-        ui_settings.set_value("theme", new_mode)
-        self._btn_theme.setIcon(
-            icon("theme_dark" if _theme.resolved_mode() == "light" else "theme_light")
-        )
+        toggle_theme(button=self._btn_theme)
 
     # ==================================================================
     # Help
@@ -539,10 +530,10 @@ class ScriptEditorWindow(QMainWindow):
     def _install_help_button(self) -> None:
         """Add the top-bar ``?``.  Silently skipped if help is unavailable."""
         try:
-            from ...help import open_help
+            from labkit.help import open_help
         except Exception:  # noqa: BLE001 - help is optional, the editor is not
             return
-        from ..ui.icons import help_color
+        from labkit.ui.icons import help_color
 
         btn = QToolButton()
         btn.setIcon(icon("help", color=help_color()))
@@ -569,7 +560,7 @@ class ScriptEditorWindow(QMainWindow):
         """A ``?`` beside each pane's title, opening that pane's section.
         Silently skipped if help is unavailable."""
         try:
-            from ...help import HelpButton
+            from labkit.help import HelpButton
         except Exception:  # noqa: BLE001 - help is optional, the editor is not
             return
         for pane in panes:
@@ -578,7 +569,7 @@ class ScriptEditorWindow(QMainWindow):
 
     def _install_help_shortcut(self) -> None:
         try:
-            from ...help import install_help_shortcut
+            from labkit.help import install_help_shortcut
         except Exception:  # noqa: BLE001
             return
         install_help_shortcut(self, "scripts-editor")
@@ -617,7 +608,7 @@ def launch(config_path: str | Path) -> None:
 
     app = QApplication.instance() or QApplication(sys.argv)
     apply_app_identity(app)
-    apply_theme(app, mode=ui_settings.get("theme", "auto"))
+    apply_saved_theme(app)
     win = ScriptEditorWindow(Path(config_path))
     win.show()
     raise SystemExit(app.exec())
