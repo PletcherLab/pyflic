@@ -24,7 +24,7 @@ def test_the_folder_follows_the_variable_on_every_call(tmp_path, monkeypatch):
     settings.set_value("theme", "dark")
     assert (tmp_path / "one" / "pyflic" / "ui.json").is_file()
     monkeypatch.setenv("XDG_CONFIG_HOME", str(tmp_path / "two"))
-    assert settings.get("theme") == "auto"
+    assert settings.get("theme") == "dark"  # pyLabKit's default since 2026-12-11
     settings.add_recent_project(tmp_path)
     assert (tmp_path / "two" / "pyflic" / "ui.json").is_file()
     assert library.default_library_dir() == tmp_path / "two" / "pyflic" / "experiment_types"
