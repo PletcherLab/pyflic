@@ -101,6 +101,7 @@ def test_saving_changes_only_about_the_design_and_chambers(app, tmp_path):
     assert saved["about"] == {
         "title": "Hedonic, replicate 1", "experimenter": "scott", "sex": ["female"],
         "organism": "Drosophila melanogaster",          # the default, when none is named
+        "genotype": "mixed",                            # its Genotype factor says which
         "protocol": {"name": "FLIC hedonic"},
         "factors": {"Genotype": {"kind": "genotype", "levels": {"Exp": "R12C11 > GtACR1"}}},
     }
@@ -289,6 +290,7 @@ ABOUT = {
     "series": "hedonic-2026",
     "organism": "Drosophila melanogaster",
     "sex": ["female"],
+    "genotype": "mixed",      # its Genotype factor says which (the Lab Hub's GENOTYPE_PLAN.md)
     "age_at_start": "5-7 days",
     "protocol": {"name": "FLIC hedonic", "version": "2", "link": "https://example.org/h",
                  "x_doi": "kept"},
@@ -308,7 +310,7 @@ ABOUT = {
     "x_lab": {"a": 1},
 }
 ABOUT_ORDER = ["run", "title", "purpose", "experimenter", "series", "organism", "sex",
-               "age_at_start", "protocol", "notes", "factors", "x_lab"]
+               "genotype", "age_at_start", "protocol", "notes", "factors", "x_lab"]
 
 
 def _filed(tmp_path: Path, about: dict = ABOUT, name: str = "exp") -> Path:
@@ -497,7 +499,8 @@ def test_an_about_that_is_not_a_mapping_is_kept_until_something_is_typed(app, tm
         assert editor.write(path, confirm=False)
     finally:
         editor.close()
-    assert _read(path)["about"] == {"title": "A title", "organism": "Drosophila melanogaster"}
+    assert _read(path)["about"] == {"title": "A title", "organism": "Drosophila melanogaster",
+                                    "genotype": "mixed"}      # its Genotype factor's
 
 
 # ---------------------------------------------------------------------------
@@ -685,7 +688,8 @@ def test_saving_as_into_another_folder_does_not_take_run_along(app, tmp_path, mo
 # replace of what this recording already says is asked about once, and No
 # changes nothing.  Nothing is written until the person saves.
 
-SHARED = ("experimenter", "series", "organism", "sex", "age_at_start", "protocol", "factors")
+SHARED = ("experimenter", "series", "organism", "sex", "genotype", "age_at_start", "protocol",
+          "factors")
 #: The earlier recording's whole About but its run:, which is what is taken.
 TAKEN = {k: v for k, v in ABOUT.items() if k != "run"}
 EARLIER = {
@@ -1431,7 +1435,8 @@ def test_an_about_that_is_not_a_mapping_is_kept_though_the_person_fills_the_expe
         assert editor.write(path, confirm=False)
     finally:
         editor.close()
-    assert _read(path)["about"] == {"title": "A title", "experimenter": "ada"}
+    assert _read(path)["about"] == {"title": "A title", "experimenter": "ada",
+                                    "genotype": "mixed"}      # its Genotype factor's
 
 
 def test_starting_from_another_recording_treats_the_persons_handle_as_stated_here(
@@ -1708,3 +1713,40 @@ def test_words_that_are_not_sexes_are_kept(app, tmp_path):
     finally:
         editor.close()
     assert _read(path)["about"]["sex"] == ["mixed", "mated"]
+
+
+# ---- The genotype (the Lab Hub's docs/GENOTYPE_PLAN.md) --------------------------------
+
+
+def test_the_genotype_field_sits_after_sex_and_keeps_what_the_file_says(app, tmp_path):
+    from labkit.description.genotype_field import GenotypeField
+
+    path = _filed(tmp_path, {**ABOUT, "genotype": "GEN-0012"})
+    editor = ExperimentEditor(path)
+    try:
+        assert isinstance(editor.genotype_field, GenotypeField)
+        assert editor.genotype() == "GEN-0012"
+        assert editor.write(path, confirm=False)
+        assert _read(path)["about"]["genotype"] == "GEN-0012"
+        assert any("about.genotype is GEN-0012" in line for line in editor.problems())
+        editor.genotype_field.box.setEditText("w1118 x UAS-GtACR1")
+        assert editor.write(path, confirm=False)
+    finally:
+        editor.close()
+    assert _read(path)["about"]["genotype"] == "w1118 x UAS-GtACR1"
+
+
+def test_a_genotype_factor_shows_mixed_as_soon_as_it_is_there(app, tmp_path):
+    path = _filed(tmp_path, {"title": "T"})
+    editor = ExperimentEditor(path)
+    try:
+        assert editor.genotype() == "mixed"                 # its Genotype factor, Ctrl and Exp
+        assert editor.genotype_field.note.text()
+        editor.genotype_field.box.setEditText("")           # cleared, the save says mixed
+        assert editor.genotype() == ""
+        editor.factor_table.add_row("Line", "", ["a", "b"])
+        assert editor.genotype() == "mixed"                 # and the field says so again
+        assert editor.write(path, confirm=False)
+    finally:
+        editor.close()
+    assert _read(path)["about"]["genotype"] == "mixed"

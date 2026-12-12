@@ -1213,3 +1213,46 @@ def test_write_atomically_writes_through_a_link_and_keeps_its_mode(tmp_path):
     assert link.is_symlink() and target.read_text(encoding="utf-8") == "new\n"
     assert os.stat(target).st_mode & 0o777 == 0o640
     assert sorted(p.name for p in target.parent.iterdir()) == ["a.yaml"]
+
+
+# ---------------------------------------------------------------------------
+# The genotype (the Lab Hub's docs/GENOTYPE_PLAN.md): one lab genotype, a name,
+# or mixed, which a Genotype factor of two or more levels makes it
+# ---------------------------------------------------------------------------
+
+GENOTYPED = {"global": {"experimental_design_factors": {"Genotype": ["Ctrl", "Exp"]}},
+             "dfms": [{"id": 1, "chambers": {1: "Ctrl", 2: "Exp"}}]}
+
+
+def test_a_genotype_is_asked_for_when_none_is_said(app, tmp_path, said):
+    folder = _recording(tmp_path / "rec", ids=(1,))
+    questions = {q["where"]: q["question"] for q in describe.show(folder, PERSON)["missing"]}
+    assert "lab's list of genotypes" in questions["about.genotype"]
+    answer = _set(folder, {"about": {"genotype": "GEN-0012"}}, commit=True)
+    assert answer["ok"], answer["problems"]
+    written = yaml.safe_load((folder / "flic_config.yaml").read_text(encoding="utf-8"))
+    assert written["about"]["genotype"] == "GEN-0012"
+    assert "about.genotype" not in [q["where"] for q in describe.show(folder, PERSON)["missing"]]
+    _editor_keeps_it(folder / "flic_config.yaml")
+
+
+def test_a_genotype_that_is_not_one_value_is_refused(app, tmp_path, said):
+    folder = _recording(tmp_path / "rec", ids=(1,))
+    answer = _set(folder, {"about": {"genotype": ["GEN-0001", "GEN-0002"]}})
+    assert not answer["ok"]
+    assert "about.genotype" in [p["where"] for p in answer["problems"]]
+
+
+def test_mixed_for_a_genotype_factor_is_listed_in_defaults(app, tmp_path, said):
+    folder = _recording(tmp_path / "rec", ids=(1,), config=GENOTYPED)
+    answer = _set(folder, {"about": {"title": "X"}}, commit=True)
+    assert answer["ok"], answer["problems"]
+    assert {"where": "about.genotype", "value": "mixed",
+            "from": "pyFLIC's, since the design has a Genotype factor and the recording "
+                    "names no genotype: a recording that holds more than one genotype is "
+                    "mixed"} in answer["result"]["defaults"]
+    _editor_keeps_it(folder / "flic_config.yaml")
+    ## Stated, it is not pyFLIC's; one genotype beside the factor is a warning.
+    stated = _set(folder, {"about": {"genotype": "GEN-0012"}})
+    assert "about.genotype" not in [d["where"] for d in stated["result"]["defaults"]]
+    assert any("about.genotype is GEN-0012" in m for m in _messages(stated, "warning"))

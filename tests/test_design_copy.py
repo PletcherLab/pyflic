@@ -330,6 +330,7 @@ FILED = {
     "series": "hedonic-2026",
     "organism": "Drosophila melanogaster",
     "sex": ["female"],
+    "genotype": "mixed",
     "age_at_start": "5-7 days",
     "protocol": {"name": "FLIC hedonic", "version": "2"},
     "notes": "Lid 3 was replaced.",

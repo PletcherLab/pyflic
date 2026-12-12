@@ -139,7 +139,11 @@ from .description import (  # noqa: F401 - each still importable from here
     dfms_without_data,
     program_group_problems,
 )
+from .description import has_genotype_factor as _has_genotype_factor
+from .description import odd_genotype as _odd_genotype
+from .description import read_genotype as _read_genotype
 from .description import read_sex as _read_sex
+from labkit.description.genotype_field import GenotypeField
 from .filing_offer import FilingNotice, ask_new_folder_name
 from . import ui  # noqa: F401 - pyFLIC's choices for the UI kit
 from .ui import error_line, status_bar_errors
@@ -483,6 +487,9 @@ class ExperimentEditor(QMainWindow):
         self._last_type: str | None = None
         #: Sex values the file holds that are not sexes; written back.
         self._other_sex: list[str] = []
+        #: ``about.genotype`` as the form says it; changed only by the person's
+        #: edits, so the lab's list arriving later never changes what is saved.
+        self._genotype = ""
         #: Why the sex shown is what it is, when the file did not say it in one word.
         self._sex_note = ""
         self._filling = False
@@ -655,6 +662,12 @@ class ExperimentEditor(QMainWindow):
         sex_row.addWidget(self.other_sex_label)
         sex_row.addStretch(1)
         form.addRow("Sex:", sex_row)
+        ## One genotype from the lab's list (asked of LabData through the Lab
+        ## Hub), a name typed, or mixed: pyLabKit's field, as every app has
+        ## (the Lab Hub's docs/GENOTYPE_PLAN.md).
+        self.genotype_field = GenotypeField()
+        self.genotype_field.changed.connect(self._on_genotype_edited)
+        form.addRow("Genotype:", self.genotype_field)
         self.age_edit = QLineEdit()
         self.age_edit.setPlaceholderText("At the start of the recording, such as 5-7 days")
         form.addRow("Age at start:", self.age_edit)
@@ -900,6 +913,7 @@ class ExperimentEditor(QMainWindow):
         self.meaning_table.refresh(factors)
         for widget in self._dfm_widgets:
             widget.update_factors(factors, by_name=True)
+        self._mixed_for_genotype_factor()       # shows what the save will write
 
     def _on_sex_toggled(self, value: str, on: bool) -> None:
         if self._filling:
@@ -928,6 +942,40 @@ class ExperimentEditor(QMainWindow):
         the recording holds more than one sex."""
         return any(name.strip().lower() == "sex" for name in self.factor_table.factors()) or any(
             kind == "sex" for kind in self.factor_table.kinds().values())
+
+    def _on_genotype_edited(self) -> None:
+        if self._filling:
+            return
+        self._genotype = self.genotype_field.value()
+        self.genotype_field.set_note("")
+
+    def genotype(self) -> str:
+        """``about.genotype`` as the form says it: a lab genotype's ID,
+        ``mixed``, a name typed, or ``""``."""
+        return self._genotype
+
+    def has_genotype_factor(self) -> bool:
+        """The design has a Genotype factor of two or more levels: the
+        recording holds more than one genotype."""
+        return _has_genotype_factor(self.factor_table.factors(), self.factor_table.kinds())
+
+    def _show_genotype(self, value: str, note: str = "") -> None:
+        self._genotype = value
+        self._filling = True
+        try:
+            self.genotype_field.set_value(value)
+            self.genotype_field.set_note(note)
+        finally:
+            self._filling = False
+
+    def _mixed_for_genotype_factor(self) -> None:
+        """With no genotype given, a Genotype factor of two or more levels makes
+        the recording mixed (a genotype given is kept, and :meth:`problems`
+        says it disagrees)."""
+        loaded = about_mod.read_about(self._loaded_raw)
+        if self._genotype or _odd_genotype(loaded) or not self.has_genotype_factor():
+            return
+        self._show_genotype(about_mod.MIXED_GENOTYPE, self.genotype_field.labels.factor_note)
 
     def _mixed_for_sex_factor(self) -> None:
         """With no sex given, a Sex factor makes the recording mixed (a sex given
@@ -1302,6 +1350,7 @@ class ExperimentEditor(QMainWindow):
         shown = dict(self._design) if self._design else dict(own)
         self._load_design(shown, about)
         self._mixed_for_sex_factor()
+        self._mixed_for_genotype_factor()
         self._note_declared()
         self._clear_dfms()
         chamber_size = _layout_chamber_size(self.chamber_layout())
@@ -1358,6 +1407,7 @@ class ExperimentEditor(QMainWindow):
         self._sex_note = (
             f"the file says {', '.join(known)}: read as {chosen}" if len(known) > 1 else "")
         self._show_other_sex()
+        self._show_genotype(_read_genotype(about))
         protocol = about.get(about_mod.PROTOCOL_KEY)
         if isinstance(protocol, str):
             protocol = {"name": protocol}
@@ -1511,6 +1561,7 @@ class ExperimentEditor(QMainWindow):
         notes = about_mod.factor_notes(merged)
         self.factor_table.set_kinds({k: v["kind"] for k, v in notes.items()})
         self._mixed_for_sex_factor()
+        self._mixed_for_genotype_factor()
         self.meaning_table.refresh(self.factor_table.factors(),
                                    {k: v["levels"] for k, v in notes.items()})
         self._note_declared()
@@ -1545,6 +1596,9 @@ class ExperimentEditor(QMainWindow):
         there = about_mod.sex_values(merged.get(about_mod.SEX_KEY))
         if here and here != there:
             lines.append(f"Sex: {', '.join(here)} → {', '.join(there) or 'none'}")
+        here, there = _read_genotype(mine), _read_genotype(merged)
+        if here and here != there:
+            lines.append(f"Genotype: {here} → {there or 'none'}")
         here = _protocol_text(mine.get(about_mod.PROTOCOL_KEY))
         there = _protocol_text(merged.get(about_mod.PROTOCOL_KEY))
         if here and here != there:
@@ -1808,6 +1862,9 @@ class ExperimentEditor(QMainWindow):
         values = {"organism": DEFAULT_ORGANISM}
         if self.person:
             values["experimenter"] = self.person
+        if self.has_genotype_factor():
+            ## A Genotype factor makes a blank genotype mixed: not typing either.
+            values[about_mod.GENOTYPE_KEY] = about_mod.MIXED_GENOTYPE
         return values
 
     def about_section(self) -> dict:
@@ -1831,6 +1888,14 @@ class ExperimentEditor(QMainWindow):
         ## (a file's [female, male] reads as mixed and stays as it is).
         same = was_chosen == chosen and sorted(was_other) == sorted(self._other_sex)
         section[about_mod.SEX_KEY] = was if same else ticked
+        genotype = " ".join(self._genotype.split())
+        if not genotype and _odd_genotype(loaded):
+            section[about_mod.GENOTYPE_KEY] = copy.deepcopy(loaded[about_mod.GENOTYPE_KEY])
+        else:
+            ## A Genotype factor of two or more levels makes a blank genotype
+            ## mixed, whenever the factor came (the Lab Hub's GENOTYPE_PLAN.md).
+            section[about_mod.GENOTYPE_KEY] = genotype or (
+                about_mod.MIXED_GENOTYPE if self.has_genotype_factor() else "")
         loaded_protocol = loaded.get(about_mod.PROTOCOL_KEY)
         protocol = {k: v for k, v in loaded_protocol.items()
                     if k not in about_mod.PROTOCOL_FIELDS} \

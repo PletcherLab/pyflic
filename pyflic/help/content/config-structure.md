@@ -101,6 +101,7 @@ about:
   series: pr-sucrose-2026            # shared by replicate recordings
   organism: Drosophila melanogaster
   sex: [female]                      # one word: female, male or mixed
+  genotype: mixed                    # a lab genotype (GEN-0012), or mixed: see below
   age_at_start: 5-7 days
   protocol: {name: FLIC progressive ratio, version: "2", link: https://...}
   notes: Free text.
@@ -123,13 +124,15 @@ adds what only it knows:
 | Field | Written by |
 |---|---|
 | `run` | the catalogue only: the recording's id there. pyFLIC shows it and never edits it |
-| `title`, `purpose`, `experimenter`, `series`, `organism`, `sex`, `age_at_start`, `protocol`, `notes` | you; the catalogue after it has filed the recording |
+| `title`, `purpose`, `experimenter`, `series`, `organism`, `sex`, `genotype`, `age_at_start`, `protocol`, `notes` | you; the catalogue after it has filed the recording |
 | a factor's `kind` | you; the catalogue after it has filed the recording |
 | a level's text, or its mapping's `definition` | you. A level is one line of text, or a mapping whose `definition` is that text |
 | a level mapping's `term`, `label`, `role` | the catalogue only: its registry's name for the level. pyFLIC keeps them and never edits them |
 
 A key pyFLIC does not know, anywhere in the section, is kept as it is. The section is
 written in the order above, with unknown keys last.
+
+`genotype` is the flies' genotype: one from the lab's list, by its ID such as `GEN-0012`, or `mixed` when the recording holds more than one. Opened from the Lab Hub, the About's **Genotype** box offers the lab's list; otherwise type the name. `mixed` needs a Genotype factor of two or more levels in the design, which says which chambers are which, and the About fills it in when the design has one. A Genotype factor of one level is flagged: give that genotype here instead, and take the factor out.
 
 - **This recording's alone,** like `data_folder`: never under `global:`, never in a
   Project's design, never inherited.

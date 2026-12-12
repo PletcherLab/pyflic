@@ -131,9 +131,14 @@ Read the files first, and ask only what they do not say. The order:
    side well A is on, left or right. A new recording starts as `two_well`
    with PI Direction `left`. Those are where pyFLIC starts, not facts: ask.
 4. **The About.** Title (one line of at most 60 characters), purpose,
-   experimenter, series, sex (female, male or mixed), age at start, protocol
-   (name, version, link) and notes; and for each factor its kind (genotype,
-   treatment, diet, condition, sex or other) and what each level means.
+   experimenter, series, sex (female, male or mixed), genotype, age at start,
+   protocol (name, version, link) and notes; and for each factor its kind
+   (genotype, treatment, diet, condition, sex or other) and what each level
+   means. The genotype is one from the lab's list (its ID, such as
+   `GEN-0012`, or its name; a name not on the list yet is kept as said), or
+   `mixed` when the flies are of more than one genotype: then a Genotype
+   factor of two or more levels says which chambers are which. A Genotype
+   factor of one level is never right: that genotype is the recording's.
 
 Ask a few questions at a time, in the person's terms, not as a form.
 `missing` is your list; it shrinks as the description grows. "I don't
@@ -144,7 +149,7 @@ right. Do not change either to make them agree. For example: they describe
 a DFM the data does not hold (a warning in `problems` says so), or the
 data holds DFMs they do not describe (`dfms_in_data`, and a question in
 `missing`); Program.txt names another protocol; they say one sex while a
-factor is Sex.
+factor is Sex, or one genotype while a factor is Genotype.
 
 ## 3. Show, then write
 

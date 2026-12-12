@@ -548,6 +548,30 @@ def _chamber_text(chambers: Any) -> dict[int, str]:
     return out
 
 
+def read_genotype(about: Mapping[str, Any]) -> str:
+    """``about.genotype`` as the form holds it: one value, ``mixed`` in lower
+    case, ``""`` for none or for a value that is not one (kept as read, see
+    :func:`odd_genotype`).  The Lab Hub's docs/GENOTYPE_PLAN.md."""
+    value = about_mod.genotype_value(about.get(about_mod.GENOTYPE_KEY))
+    return about_mod.MIXED_GENOTYPE if about_mod.is_mixed_genotype(value) else value
+
+
+def odd_genotype(about: Mapping[str, Any]) -> bool:
+    """The file's ``genotype:`` is not one value (a list, a mapping): written
+    back as read while the form's genotype is blank."""
+    raw = about.get(about_mod.GENOTYPE_KEY)
+    return isinstance(raw, (Mapping, list, tuple, set)) and bool(raw)
+
+
+def has_genotype_factor(factors: Mapping[str, Any], kinds: Mapping[str, str]) -> bool:
+    """The design has a Genotype factor of two or more levels (a factor of kind
+    genotype, or one named Genotype with no kind): more than one genotype."""
+    about = {about_mod.FACTORS_KEY: {name: {"kind": kind} for name, kind in kinds.items()
+                                     if kind}}
+    found = about_mod.genotype_factors(about, factors)
+    return any(len(levels) > 1 for levels in found.values())
+
+
 def read_sex(words: list[str]) -> tuple[str, list[str]]:
     """``(choice, other words)`` from a file's sex words: one known sex is that
     sex; ``mixed`` among them, or more than one sex, is ``mixed``. Words that
@@ -936,6 +960,8 @@ class Form:
         self.age = ""
         self.notes = ""
         self.sex = ""
+        #: A lab genotype's ID, ``mixed``, a name typed, or "".
+        self.genotype = ""
         self.protocol = {field: "" for field in about_mod.PROTOCOL_FIELDS}
         ## The Design tab.
         self.type_name: str = "Custom"
@@ -1066,6 +1092,18 @@ class Form:
         if self.sex or not self.has_sex_factor():
             return
         self.sex = MIXED_SEX
+
+    def has_genotype_factor(self) -> bool:
+        return has_genotype_factor(self.factors(), self.kinds())
+
+    def _mixed_for_genotype_factor(self) -> None:
+        """With no genotype given, a Genotype factor of two or more levels makes
+        the recording mixed (a genotype given is kept, and :meth:`problems` says
+        it disagrees)."""
+        loaded = about_mod.read_about(self.raw)
+        if self.genotype or odd_genotype(loaded) or not self.has_genotype_factor():
+            return
+        self.genotype = about_mod.MIXED_GENOTYPE
 
     # ---- the DFMs ----------------------------------------------------------
 
@@ -1200,6 +1238,7 @@ class Form:
         shown = dict(self.design) if self.design else dict(own)
         self._load_design(shown, about)
         self._mixed_for_sex_factor()
+        self._mixed_for_genotype_factor()
         self._note_declared()
         self.dfms = []
         chamber_size = _layout_chamber_size(self.chamber_layout())
@@ -1234,6 +1273,7 @@ class Form:
         self.notes = text(about.get("notes"))
         words = about_mod.sex_values(about.get(about_mod.SEX_KEY))
         self.sex, self._other_sex = read_sex(words)
+        self.genotype = read_genotype(about)
         protocol = about.get(about_mod.PROTOCOL_KEY)
         if isinstance(protocol, str):
             protocol = {"name": protocol}
@@ -1336,6 +1376,7 @@ class Form:
         notes = about_mod.factor_notes(merged)
         self._set_kinds({k: v["kind"] for k, v in notes.items()})
         self._mixed_for_sex_factor()
+        self._mixed_for_genotype_factor()
         self._refresh_meanings(self.factors(), {k: v["levels"] for k, v in notes.items()})
         self._note_declared()
         stated = [key for key, value in earlier.items()
@@ -1355,6 +1396,9 @@ class Form:
         there = about_mod.sex_values(merged.get(about_mod.SEX_KEY))
         if here and here != there:
             lines.append(f"Sex: {', '.join(here)} → {', '.join(there) or 'none'}")
+        here, there = read_genotype(mine), read_genotype(merged)
+        if here and here != there:
+            lines.append(f"Genotype: {here} → {there or 'none'}")
         here = _protocol_text(mine.get(about_mod.PROTOCOL_KEY))
         there = _protocol_text(merged.get(about_mod.PROTOCOL_KEY))
         if here and here != there:
@@ -1566,6 +1610,9 @@ class Form:
         values = {"organism": DEFAULT_ORGANISM}
         if self.person:
             values["experimenter"] = self.person
+        if self.has_genotype_factor():
+            ## A Genotype factor makes a blank genotype mixed: not typing either.
+            values[about_mod.GENOTYPE_KEY] = about_mod.MIXED_GENOTYPE
         return values
 
     def about_section(self) -> dict:
@@ -1583,6 +1630,14 @@ class Form:
         was_chosen, was_other = read_sex(was)
         same = was_chosen == chosen and sorted(was_other) == sorted(self._other_sex)
         section[about_mod.SEX_KEY] = was if same else ticked
+        genotype = " ".join(self.genotype.split())
+        if not genotype and odd_genotype(loaded):
+            section[about_mod.GENOTYPE_KEY] = copy.deepcopy(loaded[about_mod.GENOTYPE_KEY])
+        else:
+            ## A Genotype factor of two or more levels makes a blank genotype
+            ## mixed, whenever the factor came (the Lab Hub's GENOTYPE_PLAN.md).
+            section[about_mod.GENOTYPE_KEY] = genotype or (
+                about_mod.MIXED_GENOTYPE if self.has_genotype_factor() else "")
         loaded_protocol = loaded.get(about_mod.PROTOCOL_KEY)
         protocol = {k: v for k, v in loaded_protocol.items()
                     if k not in about_mod.PROTOCOL_FIELDS} \

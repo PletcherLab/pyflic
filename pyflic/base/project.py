@@ -1304,7 +1304,8 @@ class Project:
         from labkit.about import meaning_spread, read_about
 
         self.about_warnings = meaning_spread(
-            {name: read_about(self.configs[name]) for name in self.member_names})
+            {name: read_about(self.configs[name]) for name in self.member_names},
+            getattr(self, "design_factors", None))
         self.warnings.extend(self.about_warnings)
         ## Members that inherit everything still load; they just cannot be
         ## read on their own until the Design Copy is written (ADR-0025).

@@ -127,7 +127,9 @@ def test_a_dry_run_answers_as_the_standard_says_and_writes_nothing(tmp_path, cap
     assert result["created"] and result["person"] == "ada"
     assert "+  title: Replicate 1\n" in result["diff"]
     assert result["description"]["about"]["experimenter"] == "ada"
-    assert {d["where"] for d in result["defaults"]} == {"about.organism", "about.experimenter"}
+    ## The description's design has a Genotype factor: the recording is mixed (GENOTYPE_PLAN).
+    assert {d["where"] for d in result["defaults"]} == {"about.organism", "about.experimenter",
+                                                        "about.genotype"}
     assert _snapshot(tmp_path) == before
 
 
@@ -430,7 +432,8 @@ def test_show_says_what_is_missing_as_questions(tmp_path, capsys):
     answer = json.loads(capsys.readouterr().out)
     assert answer["lookup"] == "describe show"
     missing = {m["where"]: m["question"] for m in answer["missing"]}
-    assert set(missing) == {"about.purpose", "about.age_at_start", "about.protocol.name",
+    assert set(missing) == {"about.purpose", "about.genotype", "about.age_at_start",
+                            "about.protocol.name",
                             "about.factors.G.kind", "about.factors.G.levels.a",
                             "about.factors.G.levels.b", "global.well_names.A",
                             "global.well_names.B", "dfms"}

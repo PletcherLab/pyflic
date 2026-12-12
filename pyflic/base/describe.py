@@ -4,8 +4,8 @@
 The **description** is what the Experiment Editor shows and edits, in
 ``flic_config.yaml``'s own keys and no others:
 
-* ``about:`` -- title, purpose, experimenter, series, organism, sex, age at
-  start, protocol (name, version, link), notes, and each design factor's kind
+* ``about:`` -- title, purpose, experimenter, series, organism, sex, genotype,
+  age at start, protocol (name, version, link), notes, and each design factor's kind
   and each level's meaning (``about.factors``);
 * the design, in ``global:`` -- ``experiment_type``, ``chamber_layout``,
   ``well_names``, ``experimental_design_factors`` and ``control_level``;
@@ -57,6 +57,7 @@ from .description import (
     PR_GROUPS_SINGLE,
     SEX_OPTIONS,
     ChamberMap,
+    read_genotype,
     DescriptionError,
     Form,
     _declared,
@@ -319,6 +320,14 @@ def defaults_of(form: Form, config: dict, stated: Mapping[str, Any] | None = Non
                     "from": "pyFLIC's, since the design has a Sex factor and the recording "
                             "names no sex: a recording that holds more than one sex is "
                             "mixed"})
+    genotype = about_mod.GENOTYPE_KEY
+    if read_genotype(written) == about_mod.MIXED_GENOTYPE and form.has_genotype_factor() \
+            and genotype not in stated \
+            and not any(read_genotype(about) for about in abouts):
+        out.append({"where": f"about.{genotype}", "value": written[genotype],
+                    "from": "pyFLIC's, since the design has a Genotype factor and the "
+                            "recording names no genotype: a recording that holds more than "
+                            "one genotype is mixed"})
     ## A DFM's paired chambers are the tab's default unless a file or the
     ## description says which chamber of each group is paired.
     said = {node["id"] for raw in files for node in dfm_nodes(raw)
@@ -358,6 +367,12 @@ def missing(form: Form, config: dict, program: dict | None) -> list[dict]:
                               "is pyFLIC's default.)")
     if not read_sex(about_mod.sex_values(about.get(about_mod.SEX_KEY)))[0]:
         ask("about.sex", "Were the flies female, male, or mixed (more than one sex)?")
+    if not read_genotype(about):
+        ask("about.genotype", "Which genotype were the flies?  Give one from the lab's "
+                              "list of genotypes, by its ID (such as GEN-0012) or its "
+                              "name, or mixed when the recording holds more than one: "
+                              "then a Genotype factor in the design says which chambers "
+                              "are which.")
     if not text(about.get("age_at_start")):
         ask("about.age_at_start", "How old were the flies when the recording started, "
                                   "for example 5-7 days?")
@@ -547,6 +562,8 @@ class _Typing:
                 self.stated.append((("about", key), value, "text"))
             elif key == about_mod.SEX_KEY:
                 self.sex(value)
+            elif key == about_mod.GENOTYPE_KEY:
+                self.genotype(value)
             elif key == about_mod.PROTOCOL_KEY:
                 self.protocol(value)
             elif key == about_mod.FACTORS_KEY:
@@ -571,6 +588,17 @@ class _Typing:
             return
         self.form.sex = read_sex(words)[0]
         self.stated.append((("about", about_mod.SEX_KEY), value, "sex"))
+
+    def genotype(self, value: Any) -> None:
+        """One genotype: a lab term's ID, its name, a name not on the list yet,
+        or ``mixed``.  LabData matches a name to a term when it files the
+        recording; the rule for mixed is a warning, as in the Editor."""
+        if isinstance(value, (Mapping, list, tuple, set)):
+            self.error("about.genotype", "about.genotype should be one genotype: a lab "
+                                         "term such as GEN-0012, its name, or mixed")
+            return
+        self.form.genotype = read_genotype({about_mod.GENOTYPE_KEY: value})
+        self.stated.append((("about", about_mod.GENOTYPE_KEY), value, "genotype"))
 
     def protocol(self, value: Any) -> None:
         where = "about.protocol"
@@ -1079,6 +1107,8 @@ def _design_value(key: str, value: Any) -> Any:
 def _canonical(kind: str, value: Any) -> Any:
     if kind == "sex":
         return read_sex(about_mod.sex_values(value))[0]
+    if kind == "genotype":
+        return read_genotype({about_mod.GENOTYPE_KEY: value})
     if kind == "factors":
         return _design_value("experimental_design_factors", value)
     if kind == "chamber":

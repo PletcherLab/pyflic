@@ -61,6 +61,7 @@ ABOUT = {
     "series": "two-choice-2026",
     "organism": "Drosophila melanogaster",
     "sex": ["female"],
+    "genotype": "mixed",      # its Genotype factor says which (the Lab Hub's GENOTYPE_PLAN.md)
     "age_at_start": "5-7 days",
     "protocol": {"name": "FLIC two-choice", "version": "2", "link": "https://example.org/tc"},
     "notes": "Lid 3 was replaced.",
