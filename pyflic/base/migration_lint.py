@@ -201,12 +201,16 @@ def check_directory(directory: Path, *, in_project: bool = False
     issues: list[MigrationIssue] = []
     rel = str(directory)
 
+    ## A hidden file is no config: a Mac writing to a share or a USB drive
+    ## leaves a ``._flic_config.yaml`` beside the config, which Windows and
+    ## Linux list.
     configs = sorted(p for p in directory.glob("*.yaml")
                      if p.name not in ("project.yaml", "batch.yaml",
                                        "plot_specs.yaml", "experiment_type.yaml",
                                        ## Names the recording's config (ADR-0031).
-                                       "flic_member.yaml"))
-    configs += sorted(directory.glob("*.yml"))
+                                       "flic_member.yaml")
+                     and not p.name.startswith("."))
+    configs += sorted(p for p in directory.glob("*.yml") if not p.name.startswith("."))
     canonical = directory / "flic_config.yaml"
 
     if len(configs) > 1:

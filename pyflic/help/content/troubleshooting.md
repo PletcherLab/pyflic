@@ -371,6 +371,13 @@ Inside a Project the ticks belong to the Project's design, `design.global.omit` 
 Selection of one member's own: a member that must be analysed differently belongs in another
 Project.
 
+### "Permission denied" on Windows
+
+A file pyFLIC must write is open in another program, most often a results table in Excel or
+a report in a PDF reader: Windows lets nothing write over, rename or replace an open file,
+so the run stops with *Permission denied* (or *being used by another process*) and the
+file's name. Close it, and run again.
+
 ### Analyze all did not follow my ticks
 
 It is not meant to. The Project panel's **Analyze all**, and a script's
@@ -416,3 +423,13 @@ changed inputs. Clear it to reclaim disk space, not to fix results.
   panel does the same for the open Project and all its members.
 - The Hub's Output tab carries the full message from any failure, and the Errors tab
   collects the warnings and failures on their own.
+
+## Stuck?
+
+Ask Claude. Press **Chat with Claude…** at the top of the Lab Hub, choose the folder you are
+working in, and tell Claude what you were doing and the message you saw, word for word.
+Claude can read your folder and the lab's help and guides, explain what the message means
+and what to do next, and do the work with you. It asks before it saves anything, and it
+never changes anything already filed or writes in the Lab Data Store. A Chat needs Claude
+Code on the computer, signed in to your own Claude account (see the Lab Hub's help, *Chat
+with Claude*). If it does not help, ask the person who looks after the lab's software.

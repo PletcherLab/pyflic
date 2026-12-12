@@ -587,3 +587,23 @@ def test_the_dfm_tab_colours_the_problem_cells(app, tmp_path):
                                               {w: 15.0 for w in wells})
     finally:
         tab.deleteLater()
+
+
+def test_the_auto_filter_criteria_are_shown_in_a_fixed_width_font(app, member, monkeypatch):
+    """The criteria were set in "Monospace", a family only Linux's fontconfig
+    knows: on Windows and macOS they came out proportional, out of line."""
+    from PyQt6.QtGui import QFont
+    from PyQt6.QtWidgets import QDialog, QPlainTextEdit
+
+    from labkit.ui.fonts import fixed_family
+
+    shown: list[QDialog] = []
+    monkeypatch.setattr(QDialog, "exec", lambda dialog: shown.append(dialog) or 0)
+    win = qc_viewer.MainWindow(member)
+    try:
+        win._on_view_filter_criteria()
+        text, = shown[0].findChildren(QPlainTextEdit)
+        assert text.font().family() == fixed_family()
+        assert text.font().styleHint() == QFont.StyleHint.Monospace
+    finally:
+        win.close()

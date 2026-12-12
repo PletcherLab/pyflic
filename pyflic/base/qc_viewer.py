@@ -2532,8 +2532,15 @@ class MainWindow(QtWidgets.QMainWindow):
 
         text = QtWidgets.QPlainTextEdit()
         text.setReadOnly(True)
+        ## "Monospace" is a family only Linux's fontconfig knows: on Windows
+        ## and macOS Qt fell back to the proportional default, and the
+        ## summary's columns no longer lined up.
+        from PyQt6.QtGui import QFont
+        from labkit.ui.fonts import fixed_family
+
         font = text.font()
-        font.setFamily("Monospace")
+        font.setFamily(fixed_family())
+        font.setStyleHint(QFont.StyleHint.Monospace)
         text.setFont(font)
         text.setPlainText(summary)
         layout.addWidget(text)

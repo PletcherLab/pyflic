@@ -2090,3 +2090,13 @@ exclusion counts per treatment (section 9).
 | Every rule check column is `NA` | no `Program.txt` section for the DFM, or an older recording (generation 1 or 2) | copy the `Program.txt` exported for this recording into `data/`; an older recording keeps the checks of section 6 |
 | A rule check subsection says nothing could be judged | every Activation was merged with other light or cut short, as held FixedInterval contact with a lockout shorter than `ActivationMs` does | it is not a failure, only light whose length cannot be read; the not-judged count is in the group's notes (section 7.1) |
 | *no training information* on a Progressive Ratio member | an older recording: PyMCU 4 with DFM firmware 3.x or older (generation 2) | nothing to fix here: each group is one `Recording` facet; update the DFM for the next recording |
+
+**Stuck? Ask Claude.** Press **Chat with Claude…** at the top of the Lab
+Hub, choose the folder you are working in, and tell Claude what you were
+doing and the message you saw, word for word. Claude can read your folder
+and the lab's help and guides, explain what the message means and what to
+do next, and do the work with you. It asks before it saves anything, and it
+never changes anything already filed or writes in the Lab Data Store. A Chat
+needs Claude Code on the computer, signed in to your own Claude account (see
+the Lab Hub's help, *Chat with Claude*). If it does not help, ask the person
+who looks after the lab's software.

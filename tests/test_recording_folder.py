@@ -181,6 +181,21 @@ def test_a_member_filed_by_the_project_files_baselines_into_data_too(tmp_path):
     assert into["Dfm5_0.csv"] == "extra_files"
 
 
+@pytest.mark.parametrize("name", ["Thumbs.db", "desktop.ini", "Icon\r"])
+def test_a_file_the_file_manager_keeps_for_the_folder_stays(tmp_path, name):
+    """Windows Explorer holds Thumbs.db open while it shows the folder, on the
+    lab's share too: moving it into extra_files/ failed, and the move stopped
+    there.  It, desktop.ini and a Mac's folder icon stay where they are, as a
+    hidden file does, in both fillings."""
+    folder = _loose(tmp_path / "rec")
+    _write(folder / name)
+    plan = rf.plan(folder)
+    assert name not in [move.name for move in plan.moves]
+    assert (name, "a file the computer keeps for the folder") in plan.left
+    assert name not in [os.path.basename(s) for s, _d in layout.plan_filing(folder).moves]
+    assert rf.file_here(folder).ok and (folder / name).is_file()
+
+
 def test_with_nothing_chosen_nothing_changes(tmp_path):
     folder = _everything(tmp_path / "rec")
     before = sorted(str(p.relative_to(folder)) for p in folder.rglob("*"))

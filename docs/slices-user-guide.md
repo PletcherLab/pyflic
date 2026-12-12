@@ -248,6 +248,10 @@ when their ends are more than the tolerance apart.
      paired.
    - **Exclusion group and Slices:** set them as in sections 2 and 3, one Slice per range the
      old script ran.
+   - **Combined analysis:** **Treat each experiment as a factor** is ticked unless you untick
+     it. The pooled tests then take each member as an experiment, and the pooled figures are
+     corrected where the experiments differ, which the old R pooling never did. Untick it to
+     pool as before; the help's *Projects and members* explains it.
 3. **Save.** When asked, let the window remove each member's own copy of the old
    settings, so they all follow the design. If you changed the design factors, update each
    member's chamber assignments in the Config Editor.
@@ -260,6 +264,15 @@ when their ends are more than the tolerance apart.
 
 `test_data/MBabap` was converted this way. Its original settings are kept in each member's
 `extra_files/flic_config.yaml.orig`.
+
+**Stuck? Ask Claude.** Press **Chat with Claude…** at the top of the Lab Hub, choose the
+folder you are working in, and tell Claude what you were doing and the message you saw,
+word for word. Claude can read your folder and the lab's help and guides, explain what the
+message means and what to do next, and do the work with you. It asks before it saves
+anything, and it never changes anything already filed or writes in the Lab Data Store. A
+Chat needs Claude Code on the computer, signed in to your own Claude account (see the Lab
+Hub's help, *Chat with Claude*). If it does not help, ask the person who looks after the
+lab's software.
 
 ---
 

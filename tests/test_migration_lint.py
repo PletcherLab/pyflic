@@ -59,6 +59,14 @@ def test_multiple_config_yamls_are_an_error_that_refuses_to_guess(tmp_path: Path
     assert "cannot be automated" in text
 
 
+def test_the_file_a_mac_leaves_beside_the_config_is_no_second_config(tmp_path: Path):
+    """A Mac writing to a share or a USB drive leaves an AppleDouble
+    ``._flic_config.yaml`` beside the config, which Windows and Linux list."""
+    root = _experiment(tmp_path / "exp", {"global": {}, "dfms": []})
+    (root / "._flic_config.yaml").write_bytes(b"\x00\x05\x16\x07\x00\x02\x00\x00Mac OS X")
+    assert "exactly one" not in _messages(check_directory(root))
+
+
 def test_a_differently_named_single_config_is_an_error(tmp_path: Path):
     root = _experiment(tmp_path / "exp", {"global": {}, "dfms": []},
                        name="my_config.yaml")

@@ -8,7 +8,7 @@ pyflic is a complete port of the original R-based FLIC analysis pipeline (FLICFu
 
 - **Signal processing pipeline** -- baseline subtraction (running median), dual-threshold feeding detection, event linking, tasting detection, and preference index computation
 - **Batch / Project / Experiment structure** -- members of one design live in a Project whose `design:` section is the authority for their shared settings; a Batch runs one Project Script across many Projects unattended, finding them recursively so grouping folders are transparent
-- **Pooled analysis** -- member summaries stacked into a Combined Analysis, with pooled per-chamber tests beside a mixed model (DFM nested within Experiment)
+- **Pooled analysis** -- member summaries stacked into a Combined Analysis. With **Treat each experiment as a factor** (on by default), the headline tests take the experiment as a fixed factor, each measure is tested for a difference between the experiments, and where they differ the pooled figures are corrected for it; pooled per-chamber tests and a mixed model (DFM nested within Experiment) stay beside them
 - **Experiment Types** -- a named assay (Hedonic, Progressive Ratio, Custom, or one a lab builds in the Experiment Type Editor from pyflic's Analysis Modules) selects a chamber layout, states the light it expects, and constrains the facets, quality cutoffs, analyses, and report
 - **Facets** -- a time window is a column, not a directory: one `analysis/` per experiment carries every phase
 - **YAML configuration** -- experiment structure, parameters, factorial designs, and two levels of automated scripting
@@ -20,17 +20,32 @@ pyflic is a complete port of the original R-based FLIC analysis pipeline (FLICFu
 
 ### Install
 
-Requires Python 3.13+. Install from GitHub:
+In the Pletcher Lab the Lab Hub builds and starts pyflic for you; setting up a computer
+is in the Lab Hub's user guide, chapter 2, *Setting up a computer*
+(`PletcherLabHub/docs/user-guide/2-running-the-lab-hub.md`). To install pyflic by hand,
+on Windows, macOS or Linux, you need [git](https://git-scm.com/downloads),
+[uv](https://docs.astral.sh/uv/getting-started/installation/), and a GitHub account with
+access to the lab's private repositories. pyflic needs **pyLabKit**, the library the
+lab's analysis apps share, cloned beside it in one folder, the **Software Folder**, under
+the name `pyLabKit` exactly. Put that folder on the computer's own disk, never in an
+online, synced folder (OneDrive, iCloud Drive, including a Mac's synced Desktop and
+Documents, Dropbox or Google Drive): syncing makes building and running pyflic slow, and
+can lock or half-sync files. `C:\LabSoftware` on Windows and `~/LabSoftware` on a Mac
+are good places. Make the folder, go into it, and type these commands, the same in
+PowerShell on Windows:
 
 ```bash
-pip install git+https://github.com/PletcherLab/pyflic.git
+git clone -b alpha_trial https://github.com/spletcher1/pyLabKit.git
+git clone -b alpha_trial https://github.com/PletcherLab/pyflic.git
+cd pyflic
+uv sync                       # Python 3.13 and every package; pyLabKit from ../pyLabKit
+uv run pyflic                 # the Analysis Hub
 ```
 
-Or with [uv](https://docs.astral.sh/uv/):
-
-```bash
-uv add git+https://github.com/PletcherLab/pyflic.git
-```
+pyflic cannot be installed with `pip install git+…` or `uv add git+…`: pyLabKit comes
+from the folder beside it. [Getting Started](docs/GETTING_STARTED.md) walks through every
+step for someone new to all of this. On Windows, close a results file open in Excel
+before running again: Windows lets nothing write over an open file.
 
 ### Set up a project
 
@@ -96,9 +111,11 @@ pyflic config my_experiment/
 
 An example config, with scripts, is in [examples/flic_config.yaml](examples/flic_config.yaml).
 
-Say what the recording is — its title, purpose, flies and what each level means — in the
-config's optional `about:` section, which the Experiment Editor fills in and pyflic never
-analyses:
+Say what the recording is — its title, purpose, flies (organism, sex, genotype, age) and
+what each level means — in the config's optional `about:` section, which the Experiment
+Editor fills in and pyflic never analyses. **Genotype** is one from the lab's list, which
+the Experiment Editor offers when the Lab Hub opens it, or *mixed* when the design has a
+Genotype factor:
 
 ```bash
 pyflic experiment my_experiment/
@@ -180,7 +197,7 @@ pyflic batch my_study/
 | `pyflic project init <dir>` | Make a Project of a folder of recordings, as **Initialize existing directory…** does (a dry run unless `--commit`) |
 | `pyflic project create <dir> --recording R …` | Make a new Project whose members read recordings where they are, through a `flic_member.yaml` (a dry run unless `--commit`) |
 | `pyflic run-qc <dir>` | Run QC on a recording, or on every member of a Project, as the Hub's **Run QC** does |
-| `pyflic run-analysis <dir>` | Run the analysis, as the Hub's **Run analysis** does; on a Project, **Analyze all members** and the Combined Analysis |
+| `pyflic run-analysis <dir>` | Run the analysis, as the Hub's **Run analysis** does; on a Project, **Analyze all** and then **Combine** |
 | `pyflic report <dir>` | Write an experiment or project report; with `--json`, say what it wrote |
 | `pyflic batch <dir>` | Run the designated Project Script in every Project |
 | `pyflic clear-cache <dir>` | Remove cached feeding summaries |
@@ -333,12 +350,23 @@ pyflic reproduces the output of the R FLIC analysis pipeline. Key correspondence
 
 Parameter names use underscores instead of dots (e.g. `Feeding.Threshold` becomes `feeding_threshold`). The YAML config replaces the combination of R parameter objects and `ExpDesign.csv` files.
 
+## Stuck?
+
+Ask Claude. Press **Chat with Claude…** at the top of the Lab Hub, choose the folder you
+are working in, and tell Claude what you were doing and the message you saw, word for
+word. Claude can read your folder and the lab's help and guides, explain what the message
+means and what to do next, and do the work with you. It asks before it saves anything,
+and it never changes anything already filed or writes in the Lab Data Store. A Chat needs
+Claude Code on the computer, signed in to your own Claude account (see the Lab Hub's
+help, *Chat with Claude*). If it does not help, ask the person who looks after the lab's
+software.
+
 ## For developers
 
-Clone and install in editable mode with the dev dependency group:
+Clone pyflic beside pyLabKit, as in [Install](#install), and install it in editable mode
+with the dev dependency group:
 
 ```bash
-git clone https://github.com/PletcherLab/pyflic.git
 cd pyflic
 uv sync
 ```

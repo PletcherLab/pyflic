@@ -1007,8 +1007,8 @@ breaking point is the main result.
 
 | Question | Test | Where |
 |---|---|---|
-| **Is the paired fly different from its yoked partner?** (pairs only) | Each treatment's Test-phase differences against zero: the paired t-test (a one-sample t-test on the differences), with the Wilcoxon signed-rank test beside it; in a Project, also a mixed model's intercept | both reports; `<project>_Stats.txt` |
-| **Do treatments differ in the paired − yoked difference?** (pairs only) | Welch's t-test for two treatments, Tukey HSD for three or more; in a Project, also a mixed model | both reports; `<project>_Stats.txt` |
+| **Is the paired fly different from its yoked partner?** (pairs only) | Each treatment's Test-phase differences against zero: the paired t-test (a one-sample t-test on the differences), with the Wilcoxon signed-rank test beside it; in a Project, also a mixed model's intercept, and, with the experiment as a factor, `p_fixed` (the mean of the experiments' means) | both reports; `<project>_Stats.txt` |
+| **Do treatments differ in the paired − yoked difference?** (pairs only) | Welch's t-test for two treatments, Tukey HSD for three or more; in a Project, also a mixed model, and, with the experiment as a factor, `p_fixed` (`Value ~ Treatment + Experiment`) | both reports; `<project>_Stats.txt` |
 | **Do treatments differ in breaking point?** | The same tests on `BreakingPoint`, plus a pairwise **log-rank test** on the ratio reached | both reports; `<project>_Stats.txt` |
 | **What fraction of flies reached each ratio?** | Kaplan-Meier estimate (the still-responding curve) | both reports; `pr_still_responding.png` |
 
@@ -1018,8 +1018,26 @@ reported, as a secondary section.
 In a Project with two or more members, the **mixed model** treats each
 experiment, and each DFM within it, as a source of variation of its own
 (DFM nested within Experiment). It is reported beside the pooled p-value.
-**When they disagree, prefer the mixed model**: it doesn't treat groups on
-the same device, or in the same recording, as independent.
+
+With **Treat each experiment as a factor**, on unless the Project turns it
+off (the **Project** card of **Project design…**), the headline is the test
+with the experiment as a fixed factor: `p_fixed` in `<project>_Stats.txt`,
+the one the star follows, with the pooled test and the mixed model beside it.
+The breaking point and the Paired-Yoked Difference are also tested for a
+difference between the experiments. Where the experiments differ (p < 0.05),
+the breaking point figures, the simulated yoked breaking point and the
+paired − yoked dot plots are corrected to the average experiment, and
+`<project>_BreakingPoint_corrected.csv` and
+`<project>_PairedYokedDiff_corrected.csv` hold the values they show. The
+paired − yoked time course and the still-responding curve are never
+corrected: where the experiments differ they draw each experiment's own thin
+line beside the pooled one. Each figure says under it which it is, and
+`<project>_ExperimentTests.csv` lists every test. The help's *Projects and
+members* explains the option.
+
+With it off, **when the pooled test and the mixed model disagree, prefer the
+mixed model**: it doesn't treat groups on the same device, or in the same
+recording, as independent.
 
 ### What a result lets you say
 
@@ -1041,8 +1059,8 @@ the same device, or in the same recording, as independent.
 
 ### Cautions before you conclude
 
-1. **Censored breaking points.** The t-test, Tukey and the mixed model
-   enter a censored count as if it were the true value, which **biases
+1. **Censored breaking points.** The t-test, Tukey, the mixed model and
+   the model with the experiment as a factor enter a censored count as if it were the true value, which **biases
    that treatment's mean downward**. The log-rank test and the
    still-responding curve treat censoring correctly. Count the censored
    groups per treatment (open symbols, `n+`). When censoring is common or
@@ -1094,7 +1112,8 @@ the same device, or in the same recording, as independent.
 - Whether the design had yoked controls, and any DFM restart that ended a
   Test window.
 - Whether the conclusion survives the breaking-point sensitivity table.
-- For pooled data: the mixed-model p-values.
+- For pooled data: the p-values with the experiment as a factor, or the
+  mixed-model p-values, and whether the experiments differed.
 
 ---
 
@@ -1131,3 +1150,13 @@ the same device, or in the same recording, as independent.
 | Older recording: every group removed, with "training never completed" | a generation 1 file with no light data: no training flags | check the DFM files are version 3 with `OptoCol1` |
 | Older recording: "no training flag on any well of group *g*" | same as above, or the run never entered training | as above |
 | "no training information: recorded with DFM firmware older than 4.0.0" | PyMCU 4 recorded a DFM with older firmware: there is no record of Training | nothing is removed; each group is one `Recording` phase with no breaking point. Update the DFM's firmware for the next recording |
+
+**Stuck? Ask Claude.** Press **Chat with Claude…** at the top of the Lab
+Hub, choose the folder you are working in, and tell Claude what you were
+doing and the message you saw, word for word. Claude can read your folder
+and the lab's help and guides, explain what the message means and what to
+do next, and do the work with you. It asks before it saves anything, and it
+never changes anything already filed or writes in the Lab Data Store. A Chat
+needs Claude Code on the computer, signed in to your own Claude account (see
+the Lab Hub's help, *Chat with Claude*). If it does not help, ask the person
+who looks after the lab's software.

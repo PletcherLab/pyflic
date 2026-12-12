@@ -224,7 +224,28 @@ def _project(rest: list[str]) -> int:
     return 2
 
 
+def _utf8_output() -> None:
+    """Write stdout and stderr as UTF-8, whatever the system's code page.
+
+    On Windows a stream sent to a file or a pipe (the log the Lab Hub keeps
+    of a window, or ``pyflic batch DIR > log.txt``) takes the ANSI code page,
+    cp1252, which has no "→": a progress line holding one stopped the run
+    with a UnicodeEncodeError.  A console on Windows, and Linux and macOS,
+    are UTF-8 already and are left as they are.
+    """
+    for stream in (sys.stdout, sys.stderr):
+        encoding = str(getattr(stream, "encoding", None) or "").lower().replace("-", "")
+        reconfigure = getattr(stream, "reconfigure", None)
+        if reconfigure is None or encoding in ("utf8", "utf_8"):
+            continue
+        try:
+            reconfigure(encoding="utf-8", errors="backslashreplace")
+        except (ValueError, OSError):      # a stream that cannot change; leave it
+            pass
+
+
 def main() -> None:
+    _utf8_output()
     argv = sys.argv[1:]
     if argv and argv[0] in ("-h", "--help"):
         _print_help()

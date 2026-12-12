@@ -65,8 +65,8 @@ design:
 ```
 
 It belongs to the Combined Analysis alone, so changing it asks no member to run again:
-build the Combined Analysis again (**Build combined analysis**, **Analyze all members**, or
-`pyflic run-analysis` on the Project). A value that is neither `true` nor `false` stops the
+build the Combined Analysis again (**Combine** on the Hub's Project panel, a Project
+Script's **Build combined analysis** step, or `pyflic run-analysis` on the Project). A value that is neither `true` nor `false` stops the
 Project loading, as a design problem does. Scripts, `batch` and `pyflic run-analysis` and
 `pyflic report` read it from the file; no command takes it as an option.
 

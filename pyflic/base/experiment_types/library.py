@@ -127,6 +127,11 @@ def library_definitions(directory: str | Path | None = None
         return found, problems
     seen: set[str] = set()
     for path in sorted(folder.glob("*.yaml")):
+        ## A hidden file is no type: a Mac writing to a share or a USB drive
+        ## leaves a ``._<name>.yaml`` beside each file, which Windows and
+        ## Linux list, and which read as a type that cannot be used.
+        if path.name.startswith("."):
+            continue
         try:
             definition = read_definition(path)
         except ValueError as err:

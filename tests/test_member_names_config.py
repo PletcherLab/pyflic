@@ -247,6 +247,20 @@ def test_the_member_files_data_folder_names_the_data_and_wins(tmp_path):
     assert Path(where.path) != (run / "data").resolve()
 
 
+def test_a_member_file_written_on_windows_is_followed_on_every_system(tmp_path):
+    """A Project is shared between systems: a Member File written on Windows
+    names its recording with backslashes, which macOS and Linux read as part
+    of a name, so the member found nothing there."""
+    run = _recording(tmp_path)
+    elsewhere = write_simple(tmp_path / "repaired", seed=3)
+    write_member(tmp_path / "p" / "m", {"config": "..\\..\\runs\\R1\\flic_config.yaml",
+                                        "data_folder": "..\\..\\repaired"})
+    found = layout.config_location(tmp_path / "p" / "m")
+    assert not found.problem and Path(found.path) == (run / prj.CONFIG_FILENAME).resolve()
+    where = layout.data_location(tmp_path / "p" / "m")
+    assert not where.problem and Path(where.path) == elsewhere.resolve()
+
+
 def test_the_named_configs_own_data_folder_is_read_from_its_folder(tmp_path):
     run = tmp_path / "runs" / "R1"
     write_simple(run / "raw")

@@ -445,8 +445,8 @@ def _lint_data_folder(issues: list[LintIssue], path: Path, cfg: dict) -> Path | 
     location = data_location(path.parent, config=cfg)
     value = cfg.get(DATA_FOLDER_KEY)
     if location.referenced and isinstance(value, str):
-        ## Said before any error: on Linux a backslashed value names a folder
-        ## that does not exist, and this is why.
+        ## Said before any error.  pyflic reads a backslash as a separator on
+        ## every system, but a reader that does not would find no folder.
         if PurePosixPath(value).is_absolute() or PureWindowsPath(value).is_absolute():
             _emit(issues, "warning",
                   f"{DATA_FOLDER_KEY}: {value} is an absolute path.  It works, but it is "

@@ -32,7 +32,8 @@ So ``data/`` ends up holding the recording and nothing else.
 every other ``.yaml``/``.yml``, and an Exclusion Sheet, as filing a member
 leaves them (in a new folder, they go to its top).  **Every other loose file**
 goes into ``extra_files/``, as filing a member puts it.  Hidden files, Excel's
-lock files, shortcuts (symlinks) and subfolders are left where they are.
+lock files, the files a file manager keeps for the folder (``Thumbs.db``,
+``desktop.ini``), shortcuts (symlinks) and subfolders are left where they are.
 
 **Safety.**  Every move is one ``os.rename`` within one parent folder, so it is
 a rename on one drive: nothing is copied, and a file keeps its name and its
@@ -397,6 +398,9 @@ def plan(folder, new_name: str | None = None, *, check_access: bool = True) -> P
         if name.startswith(_IGNORED_PREFIXES):
             result.left.append((name, "a hidden file" if name.startswith(".")
                                 else "a lock file Excel left"))
+            continue
+        if name.lower() in layout.SYSTEM_FILES:
+            result.left.append((name, "a file the computer keeps for the folder"))
             continue
         if is_recording_file(name):
             result.moves.append(Move(source, os.path.join(data, name), INTO_DATA))

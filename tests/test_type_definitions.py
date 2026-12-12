@@ -164,6 +164,17 @@ def test_a_lab_type_cannot_take_a_shipped_name(lab):
     assert any("shipped type's name" in p for p in problems)
 
 
+def test_the_file_a_mac_leaves_beside_a_lab_type_is_no_type(lab):
+    """A Mac writing to a share or a USB drive leaves an AppleDouble
+    ``._<name>.yaml`` beside each file, which Windows and Linux list."""
+    definition, _ = _definition()
+    library.save_to_library(definition)
+    (lab / "._HedonicClosedLoop.yaml").write_bytes(b"\x00\x05\x16\x07\x00\x02\x00\x00Mac OS X")
+    found, problems = library.library_definitions()
+    assert [d.name for d in found] == ["HedonicClosedLoop"]
+    assert problems == []
+
+
 def test_the_copy_beside_the_data_wins_and_travels(lab, tmp_path):
     project = tmp_path / "proj"
     member = project / "rep1"

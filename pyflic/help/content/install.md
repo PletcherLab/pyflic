@@ -1,60 +1,64 @@
 # Installing pyFLIC
 
+In the Pletcher Lab the Lab Hub builds and starts pyFLIC for you: setting up a computer is
+in the Lab Hub's user guide, chapter 2, *Setting up a computer*. What follows is the same
+by hand, on Windows, macOS or Linux.
+
 ## Requirements
 
-- **Python 3.13 or later**
-- [uv](https://docs.astral.sh/uv/getting-started/installation/) (recommended) or pip
+- [git](https://git-scm.com/downloads)
+- [uv](https://docs.astral.sh/uv/getting-started/installation/), which fetches Python 3.13
+  itself
+- a GitHub account with access to the lab's private repositories
 
 Everything else — PyQt6, matplotlib, pandas, numpy, statsmodels, plotnine — is installed
-automatically as a dependency.
+automatically as a dependency, except **pyLabKit**, the library the lab's analysis apps
+share, which is a folder of its own beside pyFLIC.
 
-## From GitHub
+## The Software Folder
 
-The usual way to install.
+pyFLIC and pyLabKit are cloned side by side in one folder, the **Software Folder**, and
+pyLabKit's folder must be named exactly `pyLabKit`. Put the Software Folder on the
+computer's own disk, never inside an online, synced folder (OneDrive, iCloud Drive,
+including a Mac's synced Desktop and Documents, Dropbox or Google Drive): syncing makes
+building and running pyFLIC slow, and can lock or half-sync files. `C:\LabSoftware` on
+Windows and `~/LabSoftware` on a Mac are good places.
 
-```bash
-uv add git+https://github.com/PletcherLab/pyflic.git
-```
-
-To pin a version, which is what you want once an analysis is underway, name its release
-tag in place of `<version>`, for example the version `pyflic version` prints:
-
-```bash
-uv add git+https://github.com/PletcherLab/pyflic.git@v<version>
-```
-
-Into a standalone environment, or with pip:
+Make the folder, go into it, and type these commands, the same in PowerShell on Windows:
 
 ```bash
-uv pip install git+https://github.com/PletcherLab/pyflic.git
-pip install git+https://github.com/PletcherLab/pyflic.git
+git clone -b alpha_trial https://github.com/spletcher1/pyLabKit.git
+git clone -b alpha_trial https://github.com/PletcherLab/pyflic.git
+cd pyflic
+uv sync
+uv run pyflic
 ```
 
-## From a wheel file
+`uv sync` installs Python 3.13, every package, and pyLabKit from the folder beside it; the
+first time takes a few minutes. `uv run pyflic` opens the Analysis Hub.
 
-If you were sent a `.whl`, use its file name, which carries its version:
-
-```bash
-uv add pyflic-<version>-py3-none-any.whl
-uv pip install pyflic-<version>-py3-none-any.whl
-pip install pyflic-<version>-py3-none-any.whl
-```
+pyFLIC cannot be installed with `uv add git+…`, `pip install git+…` or a wheel file on its
+own: pyLabKit comes from the folder beside it.
 
 ## Checking it worked
 
+From the `pyflic` folder:
+
 ```bash
-pyflic version
+uv run pyflic version
 ```
 
 Then open the help you are reading now:
 
 ```bash
-pyflic help
+uv run pyflic help
 ```
 
 Both working means the package and its GUI dependencies are installed correctly.
 
 ## Commands
+
+From the `pyflic` folder, put `uv run` in front of each: `uv run pyflic qc my_experiment`.
 
 | Command | What it does |
 |---|---|
@@ -73,7 +77,7 @@ Both working means the package and its GUI dependencies are installed correctly.
 | `pyflic project init <folder>` | Make a Project of a folder of recordings, as **Initialize existing directory…** does; a dry run unless `--commit` |
 | `pyflic project create <folder> --recording R …` | Make a new Project whose members read recordings where they are, each through a `flic_member.yaml`; a dry run unless `--commit` |
 | `pyflic run-qc <folder>` | Run QC on a recording, or on every member of a Project, as **Run QC** does, and say what it found and wrote |
-| `pyflic run-analysis <folder>` | Run the analysis, as **Run analysis** does (on a Project, **Analyze all members** and **Build combined analysis**), and say what it wrote |
+| `pyflic run-analysis <folder>` | Run the analysis, as **Run analysis** does (on a Project, **Analyze all** and then **Combine**), and say what it wrote |
 | `pyflic report <folder>` | Write the PDF report of a Project or an Experiment Directory; with `--json`, say what it wrote |
 | `pyflic batch <folder> [script]` | Run the designated Project Script in every Project under the folder |
 | `pyflic clear-cache <experiment>` | Remove an Experiment Directory's cached feeding summaries |
@@ -112,15 +116,21 @@ that loads no Skill.
 
 ## Updating
 
+On a computer with the Lab Hub, its **Get the latest** updates pyFLIC, pyLabKit and every
+other app at once. By hand, run `git pull` in both folders, pyLabKit first, then
+`uv run pyflic` as usual, which installs anything new:
+
 ```bash
-uv add --upgrade git+https://github.com/PletcherLab/pyflic.git
-pip install --upgrade --force-reinstall git+https://github.com/PletcherLab/pyflic.git
+cd pyLabKit          # in the Software Folder
+git pull
+cd ../pyflic
+git pull
 ```
 
-Pin a version for work in progress. Detection parameters and their defaults can change
-between releases, and re-analysing half of an experiment on a different version is a
-reproducibility problem that is very hard to notice afterwards. Record the output of
-`pyflic version` alongside your results.
+Update between experiments, not in the middle of one. Detection parameters and their
+defaults can change between releases, and re-analysing half of an experiment on a
+different version is a reproducibility problem that is very hard to notice afterwards.
+Record the output of `pyflic version` alongside your results.
 
 ## Version control for your data
 

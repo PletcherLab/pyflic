@@ -10,8 +10,16 @@ This guide takes you from nothing installed to pyflic running on your computer. 
 assumes no experience with Python, GitHub, or the command line. Setup takes about
 15 minutes, most of it waiting for downloads.
 
+> **In the Pletcher Lab, the Lab Hub usually does this for you.** It builds pyFLIC's
+> environment and starts its windows from its own card. Setting up a computer for the Lab
+> Hub and every app is in the Lab Hub's user guide, chapter 2, *Setting up a computer*
+> (`PletcherLabHub/docs/user-guide/2-running-the-lab-hub.md` in the Software Folder). Use
+> this guide to install and run pyFLIC by hand.
+
 It covers **Windows**, **macOS**, and **Linux**. Where the steps differ, each system
-gets its own section. Follow the one for your computer and skip the others.
+gets its own section. Follow the one for your computer and skip the others. On Windows
+every command is typed in PowerShell, and is the same as on the other systems unless the
+guide says otherwise.
 
 ---
 
@@ -25,12 +33,11 @@ You will do these things once:
 2. **Install uv.** uv is a free tool that installs Python and every package pyflic
    needs, then runs pyflic. You do not need to install Python yourself; uv does it for
    you and keeps it separate from anything else on your computer.
-3. **Download pyflic** from GitHub, the website where pyflic's code is stored. You can
-   do this in one of two ways:
-   - **Option A: download a ZIP file** with your web browser. Nothing extra to
-     install. **Choose this if you are new to all of this.**
-   - **Option B: use Git**, a tool for downloading and updating code. It takes one extra
-     install, but updating pyflic later becomes a single command.
+3. **Download pyflic and pyLabKit** from GitHub, the website where their code is stored,
+   with **Git**, a tool for downloading and updating code. pyLabKit is the library pyflic
+   shares with the lab's other analysis apps, and pyflic does not run without it. The two
+   go side by side in one folder, the **Software Folder**. pyLabKit is private: you need a
+   GitHub account that the lab has given access to its code.
 4. **Install pyflic's packages and run it.**
 
 After that, starting pyflic takes two commands (see [Everyday use](#everyday-use)).
@@ -95,50 +102,33 @@ found", see [Troubleshooting](#troubleshooting).
 
 ---
 
-## Step 3: Download pyflic
+## Step 3: Download pyflic and pyLabKit
 
-Pick **one** option. Both end with a folder named `pyflic` inside your **Documents**
-folder, so the rest of the guide is the same whichever you choose.
+**You need a GitHub account with access to the lab's code.** pyLabKit, and several of the
+lab's other repositories, are private: ask the person who looks after the lab's software
+to give your account access.
 
-### Option A: Download a ZIP (no Git needed)
-
-1. In your web browser, go to <https://github.com/PletcherLab/pyflic>.
-2. Click the green **Code** button near the top of the page, then click
-   **Download ZIP**. A file named `pyflic-main.zip` downloads, usually into your
-   **Downloads** folder.
-3. Unzip it:
-   - **Windows:** open your Downloads folder in File Explorer, right-click
-     `pyflic-main.zip`, and choose **Extract All…**, then **Extract**.
-   - **macOS:** double-click `pyflic-main.zip` in Finder. (Safari sometimes unzips it
-     for you, in which case there is already a `pyflic-main` folder.)
-   - **Linux:** right-click the file and choose **Extract Here**, or run
-     `unzip ~/Downloads/pyflic-main.zip -d ~/Downloads`.
-4. Find the right folder. It is named `pyflic-main`, and **inside it you should see
-   files such as `pyproject.toml` and `README.md`**. On Windows the unzipped folder
-   often has *another* `pyflic-main` folder inside it; if so, use that inner one.
-5. Move that folder into your **Documents** folder (drag it there).
-6. Rename it from `pyflic-main` to **`pyflic`**. (Right-click → **Rename** on Windows
-   and Linux; click the name once and press **Enter** on macOS.)
-
-You now have a `Documents/pyflic` folder. Go on to [Step 4](#step-4-install-pyflics-packages).
-
-### Option B: Download with Git
-
-**First, install Git** if you don't have it. To check, type this in the terminal:
+**Install Git** if you don't have it. To check, type this in the terminal:
 
 ```
 git --version
 ```
 
 If you see something like `git version 2.45.1`, Git is already installed; skip ahead to
-**Clone pyflic** below. If you see an error such as "not recognized" or "command not
-found", install it:
+**Make the Software Folder** below. If you see an error such as "not recognized" or
+"command not found", install it:
 
 - **Windows:** go to <https://git-scm.com/downloads/win>, download the installer
   ("64-bit Git for Windows Setup"), and run it. Clicking **Next** on every screen and
-  keeping the default choices is fine. Then **close PowerShell and open a new one**.
+  keeping the default choices is fine. It brings Git Credential Manager, which signs you
+  in to GitHub in your browser. Then **close PowerShell and open a new one**.
 - **macOS:** running `git --version` offers to install the **Command Line Developer
   Tools**. Click **Install** and wait for it to finish (this can take several minutes).
+  To sign in to GitHub in your browser, as on Windows, also install Git Credential
+  Manager (the `.pkg` for macOS on its
+  [releases page](https://github.com/git-ecosystem/git-credential-manager/releases)).
+  Without it, Git asks for your GitHub user name and a personal access token in place of
+  a password.
 - **Linux:** use your distribution's package manager:
   - Ubuntu / Debian: `sudo apt update && sudo apt install git`
   - Fedora: `sudo dnf install git`
@@ -149,19 +139,45 @@ found", install it:
 
 Run `git --version` again to confirm it worked.
 
-**Clone pyflic.** Move the terminal into your Documents folder:
+**Make the Software Folder.** One folder holds pyflic and pyLabKit side by side (and, on a
+computer with the Lab Hub, the Lab Hub and every other app). **Put it on the computer's
+own disk, never in an online, synced folder** such as OneDrive, iCloud Drive, Dropbox or
+Google Drive: each folder holds thousands of small files of installed software, and
+syncing them makes building and running pyflic slow, and can lock or half-sync files.
+Windows often keeps Documents and the Desktop in OneDrive, and a Mac may keep them in
+iCloud Drive, so keep it out of those too. Make it and move the terminal into it:
 
-- Windows: `cd ~\Documents`
-- macOS / Linux: `cd ~/Documents`
+- **Windows (PowerShell):** `C:\LabSoftware`, a short path that also keeps clear of
+  Windows' limit on the length of a path:
 
-Then download the code (this command is the same on every system):
+  ```powershell
+  mkdir C:\LabSoftware
+  cd C:\LabSoftware
+  ```
+
+- **macOS / Linux:** a folder `LabSoftware` in your home folder, not in Documents or on
+  the Desktop:
+
+  ```bash
+  mkdir ~/LabSoftware
+  cd ~/LabSoftware
+  ```
+
+`cd` means "change directory" (a directory is a folder). `~` is short for your home
+folder.
+
+**Clone pyLabKit and pyflic.** These two commands are the same on every system. They
+fetch the `alpha_trial` branch, the code the lab is testing:
 
 ```
-git clone https://github.com/PletcherLab/pyflic.git
+git clone -b alpha_trial https://github.com/spletcher1/pyLabKit.git
+git clone -b alpha_trial https://github.com/PletcherLab/pyflic.git
 ```
 
-Git creates a `pyflic` folder inside Documents and downloads the code into it.
-Downloading with Git is called **cloning**.
+Git makes a `pyLabKit` folder and a `pyflic` folder in the Software Folder. Downloading
+with Git is called **cloning**. The first clone asks you to sign in to GitHub. **Keep the
+folders' names as Git makes them:** pyflic finds pyLabKit beside it by the name
+`pyLabKit`, capitals and all.
 
 ---
 
@@ -172,17 +188,14 @@ First, move the terminal into the `pyflic` folder:
 **Windows (PowerShell):**
 
 ```powershell
-cd ~\Documents\pyflic
+cd C:\LabSoftware\pyflic
 ```
 
 **macOS / Linux:**
 
 ```bash
-cd ~/Documents/pyflic
+cd ~/LabSoftware/pyflic
 ```
-
-`cd` means "change directory" (a directory is a folder). `~` is short for your home
-folder.
 
 Then run:
 
@@ -191,8 +204,9 @@ uv sync
 ```
 
 uv now downloads the right version of Python (3.13) and all the packages pyflic
-depends on. **The first run takes a few minutes** and prints a long list of package
-names. When the list stops and the prompt returns, it is done.
+depends on, and installs pyLabKit from the folder beside it. **The first run takes a few
+minutes** and prints a long list of package names. When the list stops and the prompt
+returns, it is done.
 
 You only need to do this once. After updating pyflic, `uv run` in the next step
 installs anything new automatically.
@@ -213,8 +227,7 @@ seconds.
 That's it: pyflic is installed and running. 🎉
 
 To check from the terminal, run `uv run pyflic version`, which prints the installed
-version number. (If you used the ZIP download, it prints `0.0.0`. That's expected,
-because a ZIP doesn't carry version information.)
+version number, worked out from the code Git fetched.
 
 ### Other pyflic commands
 
@@ -294,6 +307,13 @@ In outline:
    Always name the folder. Started without one, the config editor opens the
    `flic_config.yaml` of the folder the terminal is in, if it has one. Anywhere else it
    opens empty, and **File → Save** asks where to save.
+
+   The Experiment Editor (`uv run pyflic experiment "path/to/my_experiment"`) writes the
+   same file with fewer settings, and its **About** tab says what the recording is: its
+   title and purpose, and the flies, including **Sex** (female, male or mixed) and
+   **Genotype**. Genotype is one from the lab's list, or *mixed* when the design has a
+   Genotype factor; opened from the Lab Hub the box offers the lab's list, and otherwise
+   you type the name.
 3. **Open the hub on the folder:**
 
    ```
@@ -323,7 +343,21 @@ whose `project.yaml` holds the design they share. The hub's **Project** panel se
 (**Create project…**, or **Initialize existing directory…** for a folder of recordings you
 already have), and you load a member by double-clicking its row. In a Project the boxes are
 saved in `project.yaml` and apply to every member. The Project panel's **Analyze all** runs
-every member's QC, analysis and report in one go, whatever the boxes say.
+every member's QC, analysis and report in one go, whatever the boxes say, and **Combine**
+pools the members into the Combined Analysis.
+
+Give a Project a name that would do as a file name: pyflic names the Project's results
+after it (`<name>_Summary.csv`, `<name>_report.pdf`), and Windows allows none of
+`< > : " / \ | ? *` in a file name.
+
+When a Project pools more than one member, **Treat each experiment as a factor**, under
+**Combined analysis** on the **Project** card of **Project design…**, is ticked unless you
+untick it. Each member is one experiment: the Project's tests then include which
+experiment a chamber came from, each measure is tested for a difference between the
+experiments, and where they differ the pooled figures are corrected for it and say so
+under the figure. The tables as measured are kept, with `_corrected.csv` tables beside
+them. Changing the box asks no member to run again: press **Combine** again. The help's
+*Projects and members* explains it.
 
 ### Which Experiment Type?
 
@@ -333,7 +367,7 @@ and states the light the recording should have: a recording whose `Program.txt` 
 other light fails to load, with the Paradigm named. Whatever the type, pyflic judges the
 light against each Paradigm's own rule and reports its own measures.
 
-pyflic ships three types. The config editor's menu names them as below, with the name
+pyflic ships four types. The config editor's menu names them as below, with the name
 `flic_config.yaml` stores in brackets:
 
 | Your experiment | Experiment Type |
@@ -341,6 +375,7 @@ pyflic ships three types. The config editor's menu names them as below, with the
 | No light, or any light program you do not want to declare | **Custom Experiment** (`Custom`), with its chamber layout: single-well or two-well |
 | A two-well hedonic design, where bout duration matters, without light | **Hedonic Feeding** (`Hedonic`) |
 | A ratio program (ProgressiveRatio or FixedRatio Paradigms), with or without yoked controls, and no other light but open-loop intervals | **Progressive Ratio** (`ProgressiveRatio`) |
+| One fly in each chamber of a single-well DFM, twelve to a DFM, each chamber offering one food, and no light | **Simple 12-well** (`Simple12Well`) |
 | Anything your lab runs again and again: a hedonic design under closed-loop light, ClosedLoop Training before a ratio, a genotype panel against its control | a **type of your own**, built once in the Experiment Type Editor |
 
 A paired and yoked design under Custom, or under a type with the *Paired and yoked*
@@ -348,7 +383,7 @@ module, gets its paired − yoked comparison.
 
 **The Experiment Type Editor** builds a type of your own. Open it with
 `uv run pyflic-types`, with **Experiment type editor** on the hub's **Tools** panel, or
-with **New type…** beside the Experiment Type menu. The three shipped types open
+with **New type…** beside the Experiment Type menu. The four shipped types open
 read-only; **New from…** copies one under a name of your own, as a starting point. A type
 states its chamber layout, the light it expects, the wells and design factors it needs,
 its **Analysis Modules** (Progressive Ratio, Hedonic, Paired and yoked, Light and dark),
@@ -375,30 +410,41 @@ Once setup is done, each time you want to use pyflic:
 
 1. Open a terminal ([Step 1](#step-1-open-a-terminal)).
 2. Go to the pyflic folder:
-   - Windows: `cd ~\Documents\pyflic`
-   - macOS / Linux: `cd ~/Documents/pyflic`
+   - Windows: `cd C:\LabSoftware\pyflic`
+   - macOS / Linux: `cd ~/LabSoftware/pyflic`
 3. Start pyflic: `uv run pyflic`, or open the hub straight on your work with
    `uv run pyflic hub "path/to/my_project"`.
 4. In the hub, open your Project from the **Project** panel (**Open Project**) and
    double-click a member to load it; then use its **QC**, **Analyze** and **Plots** tiles,
    as in [Next steps](#next-steps-your-first-analysis).
 
-Keep your own experiment data **outside** the pyflic folder, for example in
+Keep your own experiment data **outside** the Software Folder, for example in
 `Documents/FLIC data`. Then updating pyflic can never touch your data.
+
+**On Windows, close a results file before you run again.** A CSV or PDF open in Excel
+or another program cannot be written over, so a run that reaches it stops with
+*Permission denied* and the file's name. Close it, and run again.
 
 ### Updating pyflic
 
-**If you used the ZIP (Option A):**
+On a computer with the Lab Hub, its **Get the latest** updates pyflic, pyLabKit and
+every other app at once. By hand, run `git pull` in both folders, pyLabKit first:
 
-1. Delete (or rename) your `Documents/pyflic` folder. Make sure nothing of yours is
-   stored inside it first.
-2. Repeat [Option A](#option-a-download-a-zip-no-git-needed) to download the latest
-   ZIP and set up a fresh `Documents/pyflic` folder.
-3. Run `uv run pyflic` as usual. uv installs any new packages automatically.
+**Windows (PowerShell):**
 
-**If you used Git (Option B):** from inside the `pyflic` folder, run
-
+```powershell
+cd C:\LabSoftware\pyLabKit
+git pull
+cd C:\LabSoftware\pyflic
+git pull
 ```
+
+**macOS / Linux:**
+
+```bash
+cd ~/LabSoftware/pyLabKit
+git pull
+cd ~/LabSoftware/pyflic
 git pull
 ```
 
@@ -419,18 +465,26 @@ installed before they opened. If it still fails on macOS or Linux, run
 This affects the uv install command. Make sure you pasted the full command from
 [Step 2](#step-2-install-uv), including `-ExecutionPolicy ByPass`.
 
-**"Cannot find path … Documents\pyflic" or "No such file or directory"**
-The folder isn't where the command expects. Check that `Documents` contains a folder
-named exactly `pyflic` (not `pyflic-main`, and not a `.zip` file). If you used the ZIP,
-see steps 4–6 of [Option A](#option-a-download-a-zip-no-git-needed).
+**"Cannot find path … LabSoftware\pyflic" or "No such file or directory"**
+The folder isn't where the command expects. Check that the Software Folder holds folders
+named exactly `pyflic` and `pyLabKit`, side by side
+([Step 3](#step-3-download-pyflic-and-pylabkit)).
 
 **"No `pyproject.toml` found" or "Failed to spawn: pyflic"**
 The terminal isn't inside the right folder. `cd` into it
 ([Everyday use](#everyday-use), step 2) and try again. On Windows, `dir` lists the files
 in the current folder; on macOS/Linux, `ls` does. You should see `pyproject.toml` and
-`README.md` among them. If you only see another folder, the code is one level further
-in: `cd` into that folder, or move it up as described in
-[Option A](#option-a-download-a-zip-no-git-needed).
+`README.md` among them.
+
+**`uv sync` stops with an error naming `pylabkit` or `pyLabKit`**
+pyflic installs pyLabKit from the folder beside it, `../pyLabKit`. Clone pyLabKit into the
+Software Folder ([Step 3](#step-3-download-pyflic-and-pylabkit)), keep its folder's name
+exactly `pyLabKit`, and run `uv sync` again.
+
+**Cloning pyLabKit says "Repository not found"**
+GitHub says this when your account may not see a private repository, or when Git signed
+in to another account. Ask the person who looks after the lab's software to give your
+GitHub account access, then clone again.
 
 **"fatal: destination path 'pyflic' already exists"**
 You have already cloned pyflic. Carry on with [Step 4](#step-4-install-pyflics-packages).
@@ -466,11 +520,36 @@ Its box was unticked, perhaps by someone else in the same Project. The log lists
 a run left out. Tick the box and run again. A run never removes a file, so the copy from
 an earlier run stays until a run writes it again.
 
+**Windows: a run stops with "Permission denied" and a file's name**
+The file is open in Excel or another program, and Windows lets nothing write over a file
+that is open. Close it, and run again: the run writes everything again.
+
+**Windows: a file that is plainly there cannot be found, deep in a folder**
+Windows refuses a path longer than 260 characters unless long paths are turned on. Keep
+your Projects in a short folder near the top of the drive, or ask the person who looks
+after the lab's software to turn on long paths.
+
+**A member says its recording's config "does not exist", on another computer**
+A member that reads a recording kept elsewhere names it in its `flic_member.yaml`. One
+made by `pyflic project create`, as Claude does in a Chat, names it by its full path on
+the computer that made it, such as `Z:\runs\…` or `/Volumes/lab/runs/…`. Open the
+Project on a computer that reaches the recordings at the same path (on Windows, the same
+drive letter), or ask the person who looks after the lab's software.
+
 **Loading fails with "does not satisfy experiment_type"**
 The recording does not fit the Experiment Type its config names. When the message says
 *the Opto Program runs ClosedLoop* (or another Paradigm type), the `Program.txt` runs light
 that type does not expect: choose another type, or build one that expects that light in
 the Experiment Type Editor ([Which Experiment Type?](#which-experiment-type)).
+
+**Stuck? Ask Claude.**
+Press **Chat with Claude…** at the top of the Lab Hub, choose the folder you are working
+in, and tell Claude what you were doing and the message you saw, word for word. Claude can
+read your folder and the lab's help and guides, explain what the message means and what to
+do next, and do the work with you. It asks before it saves anything, and it never changes
+anything already filed or writes in the Lab Data Store. A Chat needs Claude Code on the
+computer, signed in to your own Claude account (see the Lab Hub's help, *Chat with
+Claude*). If it does not help, ask the person who looks after the lab's software.
 
 **Something else**
 Copy the full error text from the terminal and include it when you ask for help, or
@@ -488,13 +567,14 @@ open an issue at <https://github.com/PletcherLab/pyflic/issues>.
 | **`cd`** | "Change directory": moves the terminal into a folder. |
 | **GitHub** | The website where pyflic's code is stored. |
 | **Repository (repo)** | A project's folder of code, as stored on GitHub. |
-| **ZIP file** | A single compressed file holding a folder. Unzipping (extracting) it gives you the folder back. |
-| **Git** | An optional tool that downloads code and keeps it up to date. |
+| **Git** | A tool that downloads code and keeps it up to date. |
 | **Clone** | Download a repository with Git so it can be updated later. |
+| **Software Folder** | The one folder that holds pyflic and pyLabKit side by side, and on a computer with the Lab Hub every other app too. On the computer's own disk, never in OneDrive, iCloud Drive, Dropbox or Google Drive. |
+| **pyLabKit** | The library pyflic shares with the lab's other analysis apps: its windows' look, its help and its reports. pyflic runs only with pyLabKit beside it. |
 | **Python** | The programming language pyflic is written in. uv installs it for you. |
 | **uv** | A tool that installs Python and pyflic's packages, and runs pyflic. |
 | **Package** | A piece of code that pyflic depends on (for example, for plotting). |
 | **Analysis Hub (hub)** | pyflic's main window, which `uv run pyflic` opens. |
 | **Experiment Directory** | One recording's folder: its `flic_config.yaml`, its `data/` folder of DFM files, and the `qc/` and `analysis/` folders pyflic writes. |
 | **Project** | A folder with a `project.yaml` whose Experiment Directories, its **members**, are different experiments addressing one question. The Project's design is shared by every member, and the Project pools their results. |
-| **Experiment Type** | The assay a recording is analysed as. pyflic ships Custom, Hedonic and ProgressiveRatio; a lab builds its own in the Experiment Type Editor. |
+| **Experiment Type** | The assay a recording is analysed as. pyflic ships Custom, Hedonic, ProgressiveRatio and Simple12Well; a lab builds its own in the Experiment Type Editor. |

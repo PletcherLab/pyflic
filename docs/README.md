@@ -7,8 +7,10 @@ longer guides, the developer references and the decision records.
 
 ## Guides for researchers
 
-- [Getting Started](GETTING_STARTED.md): installing and running pyflic, for
-  someone new to Python.
+- [Getting Started](GETTING_STARTED.md): installing and running pyflic, with
+  pyLabKit beside it, on Windows, macOS or Linux, for someone new to Python.
+  In the lab, the Lab Hub's user guide, chapter 2, *Setting up a computer*,
+  sets up every app at once.
 - [Checking your data](qc-user-guide.md): every quality-control check, table
   and figure, including the optogenetic light QC and each Paradigm's rule
   checks.
@@ -104,8 +106,10 @@ git show 82aace9:docs/v4-data-plan.md      # for example
   beside the data, the light check, Control Comparisons (stream C), the
   Experiment Type Editor (stream D) and lint (stream E). ADR-0019 records the
   decision. Not built, as its "As built" list says: a mixed model for the
-  Project's Role comparisons and Treatment controls, which use Welch's t and
-  Dunnett's test on pooled chambers; and, in the editor, reordering the
+  Project's Role comparisons and Treatment controls, which used Welch's t and
+  Dunnett's test on pooled chambers (since 2026-12-11 their headline **p**
+  takes the experiment as a fixed factor, with those tests beside it: help
+  topic *Projects and members*); and, in the editor, reordering the
   picked plots and resetting the library to its default folder. Still open:
   whether the real Progressive Ratio dataset's program fits the shipped
   ProgressiveRatio type
