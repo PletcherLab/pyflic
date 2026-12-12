@@ -265,10 +265,10 @@ when their ends are more than the tolerance apart.
 `test_data/MBabap` was converted this way. Its original settings are kept in each member's
 `extra_files/flic_config.yaml.orig`.
 
-**Stuck? Ask Claude.** Press **Chat with Claude…** at the top of the Lab Hub, choose the
-folder you are working in, and tell Claude what you were doing and the message you saw,
-word for word. Claude can read your folder and the lab's help and guides, explain what the
-message means and what to do next, and do the work with you. It asks before it saves
+**Stuck? Ask Claude.** Press **Chat with Claude…** at the top of the Lab Hub and tell
+Claude what you were doing and the message you saw, word for word. Claude reads the lab's
+help and guides, explains what the message means and what to do next, and does the work
+with you, asking for your folder when the work needs one. It asks before it saves
 anything, and it never changes anything already filed or writes in the Lab Data Store. A
 Chat needs Claude Code on the computer, signed in to your own Claude account (see the Lab
 Hub's help, *Chat with Claude*). If it does not help, ask the person who looks after the
