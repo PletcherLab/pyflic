@@ -2198,7 +2198,8 @@ class ExperimentEditor(QMainWindow):
             if elsewhere:
                 cfg, left_out = self._for_another_folder(cfg, path)
             path.write_text(
-                yaml.safe_dump(cfg, sort_keys=False, allow_unicode=True), encoding="utf-8")
+                yaml.safe_dump(cfg, sort_keys=False, allow_unicode=True), encoding="utf-8",
+                newline="\n")
             self._write_type_copy(path)
         except Exception as err:  # noqa: BLE001
             self._loaded_raw, self._design, self._design_source = before

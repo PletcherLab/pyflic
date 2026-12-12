@@ -48,7 +48,8 @@ PROJECT_INSTRUCTIONS = (
 
 def _read_csv_text(path: str, budget: int) -> tuple[str, int]:
     try:
-        with open(path, encoding="utf-8") as handle:
+        ## utf-8-sig: pyFLIC writes its tables with the byte-order mark, for Excel.
+        with open(path, encoding="utf-8-sig") as handle:
             text = handle.read(budget + 1)
     except OSError:
         return "", budget

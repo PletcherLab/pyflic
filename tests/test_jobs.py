@@ -152,6 +152,22 @@ def test_commit_writes_whole_and_leaves_nothing_beside_it(tmp_path, capsys):
     assert again["ok"] and again["would_write"] == [] and again["result"]["changed"] == []
 
 
+def test_a_config_has_the_same_line_ends_on_every_system(tmp_path, capsys):
+    """Written with \n everywhere (Scott, 2026-12-12).  One saved on Windows
+    before, with \r\n, is written again once, with nothing else changed."""
+    folder = _recording(tmp_path / "rec")
+    source = str(_description_file(tmp_path))
+    _code, dry = _job(capsys, "describe set", str(folder), "--from", source)
+    _job(capsys, "describe set", str(folder), "--from", source, "--commit",
+         "--if-unchanged", dry["basis"])
+    written = (folder / "flic_config.yaml").read_bytes()
+    assert b"\r\n" not in written and describe.as_written("a\nb\n") == b"a\nb\n"
+    (folder / "flic_config.yaml").write_bytes(written.replace(b"\n", b"\r\n"))
+    _code, again = _job(capsys, "describe set", str(folder), "--from", source)
+    assert again["ok"] and again["would_write"] == [str(folder / "flic_config.yaml")]
+    assert again["result"]["changed"] == [] and again["result"]["diff"] == ""
+
+
 def test_a_stale_basis_writes_nothing(tmp_path, capsys):
     folder = _recording(tmp_path / "rec", config={"about": {"title": "x"}})
     source = str(_description_file(tmp_path))
@@ -721,3 +737,35 @@ def test_the_manifest_publishes_describe_show_and_the_jobs_at_format_2():
     assert (recording["kind"], recording["required"], recording["many"],
             recording["writes"]) == ("folder", True, True, False)
     assert jobs_["report"]["run"] == ["pyflic", "report", "{folder}", "--json"]
+
+
+# --------------------------------------------------------------------------- a file held open
+
+@pytest.mark.parametrize("windows", [True, False])
+def test_a_file_held_open_on_windows_is_named_with_what_to_do(tmp_path, capsys, monkeypatch,
+                                                             windows):
+    """Windows will not let a table open in Excel be written over: the Job says
+    so, where "Check that you may change the folder" sent a person to the
+    folder's permissions.  Elsewhere a refusal is the folder's."""
+    from pyflic.base import utils
+
+    monkeypatch.setattr(utils, "OPEN_FILES_ARE_LOCKED", windows)
+    table = str(tmp_path / "analysis" / "feeding_summary.csv")
+
+    def refused(*_args, **_kwargs):
+        raise PermissionError(13, "Permission denied", table)
+
+    monkeypatch.setattr(jobs, "_run", refused)
+    code, answer = _job(capsys, "run-analysis", str(tmp_path))
+    assert code == 1 and not answer["ok"]
+    message = answer["problems"][0]["message"]
+    if windows:
+        assert message == (f"pyFLIC could not write {table}: it may be open in another "
+                           "program, such as Excel.  Close it and run again.")
+    else:
+        assert "Check that you may change the folder" in message
+    if windows:
+        assert utils.error_text(PermissionError(13, "Permission denied", table)) == (
+            "feeding_summary.csv could not be written: it may be open in another program, "
+            "such as Excel.  Close it and run again.")
+    assert utils.error_text(ValueError("no treatment")) == "no treatment"

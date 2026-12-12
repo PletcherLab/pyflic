@@ -525,7 +525,7 @@ def _read_yaml(path: Path) -> dict:
 
 def _write_yaml(path: Path, payload: dict) -> None:
     ## As project.create_project_file and adopt_design write it.
-    with open(path, "w", encoding="utf-8") as handle:
+    with open(path, "w", encoding="utf-8", newline="\n") as handle:
         yaml.safe_dump(payload, handle, sort_keys=False, allow_unicode=True)
 
 

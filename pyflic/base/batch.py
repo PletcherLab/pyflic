@@ -445,7 +445,7 @@ def save_batch_designation(path, script_name: str | None) -> None:
         payload["script"] = script_name
     text = yaml.safe_dump(payload, sort_keys=False, allow_unicode=True)
     temporary = file_path + ".tmp"
-    with open(temporary, "w", encoding="utf-8") as handle:
+    with open(temporary, "w", encoding="utf-8", newline="\n") as handle:
         handle.write(text)
     os.replace(temporary, file_path)
 

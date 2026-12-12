@@ -347,8 +347,9 @@ every member's QC, analysis and report in one go, whatever the boxes say, and **
 pools the members into the Combined Analysis.
 
 Give a Project a name that would do as a file name: pyflic names the Project's results
-after it (`<name>_Summary.csv`, `<name>_report.pdf`), and Windows allows none of
-`< > : " / \ | ? *` in a file name.
+after it (`<name>_Summary.csv`, `<name>_report.pdf`). A new name Windows cannot make is
+refused on every computer: one holding any of `< > : " / \ | ? *`, ending in a dot or a
+space, or a name Windows keeps for a device, such as `CON` or `NUL`.
 
 When a Project pools more than one member, **Treat each experiment as a factor**, under
 **Combined analysis** on the **Project** card of **Project design…**, is ticked unless you
@@ -422,8 +423,9 @@ Keep your own experiment data **outside** the Software Folder, for example in
 `Documents/FLIC data`. Then updating pyflic can never touch your data.
 
 **On Windows, close a results file before you run again.** A CSV or PDF open in Excel
-or another program cannot be written over, so a run that reaches it stops with
-*Permission denied* and the file's name. Close it, and run again.
+or another program cannot be written over, so a run that reaches it stops and names the
+file: *… could not be written: it may be open in another program, such as Excel. Close it
+and run again.* The tables open in Excel as written, `µ` and `é` included.
 
 ### Updating pyflic
 
@@ -520,9 +522,10 @@ Its box was unticked, perhaps by someone else in the same Project. The log lists
 a run left out. Tick the box and run again. A run never removes a file, so the copy from
 an earlier run stays until a run writes it again.
 
-**Windows: a run stops with "Permission denied" and a file's name**
-The file is open in Excel or another program, and Windows lets nothing write over a file
-that is open. Close it, and run again: the run writes everything again.
+**Windows: a run stops with "could not be written: it may be open in another program"**
+The file it names is open in Excel or another program, and Windows lets nothing write
+over a file that is open. Close it, and run again: the run writes everything again. A
+message that says *Permission denied* and a file's name means the same.
 
 **Windows: a file that is plainly there cannot be found, deep in a folder**
 Windows refuses a path longer than 260 characters unless long paths are turned on. Keep
@@ -530,11 +533,14 @@ your Projects in a short folder near the top of the drive, or ask the person who
 after the lab's software to turn on long paths.
 
 **A member says its recording's config "does not exist", on another computer**
-A member that reads a recording kept elsewhere names it in its `flic_member.yaml`. One
-made by `pyflic project create`, as Claude does in a Chat, names it by its full path on
-the computer that made it, such as `Z:\runs\…` or `/Volumes/lab/runs/…`. Open the
-Project on a computer that reaches the recordings at the same path (on Windows, the same
-drive letter), or ask the person who looks after the lab's software.
+A member that reads a recording kept elsewhere names it in its `flic_member.yaml`.
+`pyflic project create`, as Claude uses it in a Chat, names it relative to the member's
+folder, so the Project opens on any computer that reaches the Project and its recordings
+in the same shared folder. A Project made before 12 December 2026, or one whose
+recordings are on another drive than the Project, names them by their full path on the
+computer that made it, such as `Z:\runs\…` or `/Volumes/lab/runs/…`. Open it on a
+computer that reaches the recordings at the same path (on Windows, the same drive
+letter), or ask the person who looks after the lab's software.
 
 **Loading fails with "does not satisfy experiment_type"**
 The recording does not fit the Experiment Type its config names. When the message says

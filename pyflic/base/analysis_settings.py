@@ -118,7 +118,7 @@ def write(analysis_dir: str | Path, recorded: Mapping[str, Any]) -> Path:
                         "with; pyFLIC compares them with the config to say "
                         "whether a re-run is needed.",
                "settings": dict(recorded)}
-    path.write_text(json.dumps(payload, indent=2), encoding="utf-8")
+    path.write_text(json.dumps(payload, indent=2), encoding="utf-8", newline="\n")
     return path
 
 

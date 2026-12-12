@@ -88,8 +88,10 @@ class DescribeFailure(Exception):
 
 def as_written(text: str) -> bytes:
     """The bytes the Experiment Editor's ``Path.write_text`` writes for *text*:
-    UTF-8, with the platform's line ends."""
-    return text.replace("\n", os.linesep).encode("utf-8")
+    UTF-8, with ``\n`` line ends on every system, so a config is the same bytes
+    on Windows as on macOS and Linux, and one shared between them is not
+    rewritten for its line ends alone (Scott, 2026-12-12)."""
+    return text.encode("utf-8")
 
 
 def _problem(level: str, where: str | None, message: str, fix: str | None = None) -> dict:
@@ -1314,7 +1316,7 @@ def write_atomically(path: Path, text: str) -> None:
     path = Path(os.path.realpath(path))
     fd, temporary = tempfile.mkstemp(prefix=f".{path.name}.", suffix=".tmp", dir=path.parent)
     try:
-        with os.fdopen(fd, "w", encoding="utf-8") as handle:
+        with os.fdopen(fd, "w", encoding="utf-8", newline="\n") as handle:
             handle.write(text)
             handle.flush()
             os.fsync(handle.fileno())
@@ -1471,7 +1473,8 @@ def set_description(target, text: str, *, start_from=None, person: str | None = 
             f"{', '.join(changes)} would change.  The Editor fills an empty Organism with "
             "pyFLIC's default, and an empty Experimenter with the person it is opened for."))
 
-    old_text = before_bytes.decode("utf-8", "replace").replace(os.linesep, "\n") \
+    ## A config saved on Windows before 2026-12-12 has \r\n line ends.
+    old_text = before_bytes.decode("utf-8", "replace").replace("\r\n", "\n") \
         if before_bytes is not None else ""
     copy_action, copy_path, copy_text = _type_copy(form)
     writes_config = new_bytes != before_bytes

@@ -47,6 +47,7 @@ import traceback
 from contextlib import redirect_stdout
 from pathlib import Path
 
+from . import utils
 from .describe import DescribeFailure, _empty_answer, _problem, set_description
 from .lookups import UsageError, _one_line
 
@@ -461,8 +462,10 @@ and its DFM files in data/ (or where its data_folder: says).
 
 What it writes: the folder; in it, a member folder for each recording, named
 as the recording's folder is, holding a flic_member.yaml whose config: and
-data_folder: name the recording's config and data by absolute paths
-(pyFLIC's ADR-0031: the file LabData writes, with the same keys); then
+data_folder: name the recording's config and data by paths relative to the
+member folder, with /, so the Project opens on Windows, macOS and Linux
+alike (absolute only on another drive; pyFLIC's ADR-0031: the file LabData
+writes, with the same keys); then
 project.yaml, as project init writes it, with the design read off the
 recordings.  Nothing is ever written beside a recording: the analysis goes
 into the member folders.
@@ -727,6 +730,18 @@ _ORDER = ("ok", "dry_run", "cannot_write", "basis", "problems", "would_write",
           "would_remove", "would_move", "wrote", "removed", "moved", "result", "app")
 
 
+def _os_error_sentence(err: OSError, folder) -> str:
+    """What a Job says when the system refused it.  On Windows a refused
+    write is most often a file open in another program (a table in Excel, a
+    report in a PDF reader), which no folder permission explains."""
+    where = err.filename or folder
+    if isinstance(err, PermissionError) and utils.OPEN_FILES_ARE_LOCKED:
+        return (f"pyFLIC could not write {where}: it may be open in another program, "
+                "such as Excel.  Close it and run again.")
+    return (f"pyFLIC could not read or write {where} ({err.strerror or err}).  Check "
+            "that you may change the folder.")
+
+
 def main(command: str, argv) -> int:
     """Run the Job *command* (``describe set``, ``move-into-data``,
     ``project init``, ``project create``, ``run-qc``, ``run-analysis`` or
@@ -745,9 +760,7 @@ def main(command: str, argv) -> int:
             except OSError as err:
                 answer = _empty_answer(command in _DRY_RUN and "--commit" not in options)
                 answer["problems"].append(_problem(
-                    "error", err.filename, f"pyFLIC could not read or write "
-                    f"{err.filename or folders[0]} ({err.strerror or err}).  Check that you "
-                    "may change the folder."))
+                    "error", err.filename, _os_error_sentence(err, folders[0])))
             except UsageError:
                 raise
             except Exception as err:  # noqa: BLE001 - a fault must still end in a sentence

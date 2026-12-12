@@ -926,6 +926,7 @@ class ProjectDesignDialog(QDialog):
             except Exception:  # noqa: BLE001 - an unreadable file prefills nothing
                 meta = {}
             self.name_edit.setText(str(meta.get("name") or ""))
+            self._loaded_name = self.name_edit.text().strip()
             self.notes_edit.setPlainText(str(meta.get("notes") or ""))
             try:
                 self.experiment_box.setChecked(experiment_factor_mod.read_option(meta))
@@ -1221,6 +1222,20 @@ class ProjectDesignDialog(QDialog):
                 "not a Project.  Choose its parent folder instead — the "
                 "experiment then becomes one of the Project's members.")
             return
+        if not self._initialize:
+            ## A new name must be one every computer can make: the one typed,
+            ## or a new folder's.  A Project's name as saved is taken as it is.
+            typed = self.name_edit.text().strip()
+            if typed:
+                new_name = "" if typed == getattr(self, "_loaded_name", "") else typed
+            elif os.path.isdir(directory):
+                new_name = ""
+            else:
+                new_name = os.path.basename(os.path.normpath(directory))
+            why = project_mod.project_name_problem(new_name) if new_name else ""
+            if why:
+                self._warn(why)
+                return
         if self._missing_type is not None:
             name, why = self._missing_type
             self._warn(

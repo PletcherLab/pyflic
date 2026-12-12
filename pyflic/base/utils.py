@@ -2,7 +2,7 @@ from __future__ import annotations
 
 import os
 import re
-from pathlib import Path
+from pathlib import Path, PureWindowsPath
 from typing import Iterable, Sequence
 
 
@@ -69,6 +69,23 @@ def dfm_files_for(folder, dfm_id: int) -> tuple[list[Path], int]:
     return [], 0
 
 
+#: How a table pyFLIC writes for people is encoded: UTF-8 with the
+#: byte-order mark, which Excel needs to read a ``µ``, an ``é`` or a ``¹¹¹⁸``
+#: as written; without it Excel on Windows reads the file in its own code
+#: page (Scott, 2026-12-12).  Read with it too: ``utf-8-sig`` reads a table
+#: with the mark and one without alike.
+RESULT_CSV_ENCODING = "utf-8-sig"
+
+
+def write_result_csv(frame, path, **options) -> None:
+    """Write *frame* to *path* as a table for people: with the byte-order mark
+    (:data:`RESULT_CSV_ENCODING`), and ``\n`` line ends on every system, so
+    the file is the same bytes on Windows as on macOS and Linux.  *options*
+    are ``DataFrame.to_csv``'s.  Not for what pyFLIC reads as its input, nor
+    for the exclusion files, which other programs read as plain UTF-8."""
+    frame.to_csv(path, encoding=RESULT_CSV_ENCODING, lineterminator="\n", **options)
+
+
 #: What ``pd.read_csv`` reads as missing by default, for the columns that
 #: hold numbers (pandas' own list).
 _DEFAULT_NA = ("", "#N/A", "#N/A N/A", "#NA", "-1.#IND", "-1.#QNAN", "-NaN", "-nan",
@@ -90,15 +107,16 @@ def read_result_csv(path, label_columns=()):
     import pandas as pd
 
     wanted = set(label_columns)
+    encoding = RESULT_CSV_ENCODING
     if not wanted:
-        return pd.read_csv(path)
-    header = list(pd.read_csv(path, nrows=0).columns)
+        return pd.read_csv(path, encoding=encoding)
+    header = list(pd.read_csv(path, nrows=0, encoding=encoding).columns)
     labels = [c for c in header if c in wanted]
     if not labels:
-        return pd.read_csv(path)
+        return pd.read_csv(path, encoding=encoding)
     na_values = {c: ([""] if c in wanted else list(_DEFAULT_NA)) for c in header}
     return pd.read_csv(path, keep_default_na=False, na_values=na_values,
-                       dtype={c: str for c in labels})
+                       dtype={c: str for c in labels}, encoding=encoding)
 
 
 def is_environmental_monitor(dfm_id) -> bool:
@@ -153,3 +171,20 @@ def range_bounds(rng: Sequence[float]) -> tuple[float, float]:
         b = float("inf")
     return a, b
 
+
+#: Whether a refused write is most likely a file another program holds open:
+#: Windows will not let a table open in Excel, or a PDF open in a reader, be
+#: written over, renamed or replaced.  A test sets it to try Windows' words.
+OPEN_FILES_ARE_LOCKED = os.name == "nt"
+
+
+def error_text(err: BaseException) -> str:
+    """*err* in words a person can act on (Scott, 2026-12-12).  On Windows a
+    ``PermissionError`` is most often a file open in another program, so the
+    file is named with what to do; otherwise it is the exception's own words,
+    as they were."""
+    if isinstance(err, PermissionError) and OPEN_FILES_ARE_LOCKED:
+        name = PureWindowsPath(str(err.filename)).name if err.filename else "A file"
+        return (f"{name} could not be written: it may be open in another program, "
+                "such as Excel.  Close it and run again.")
+    return str(err)

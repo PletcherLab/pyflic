@@ -371,12 +371,12 @@ Inside a Project the ticks belong to the Project's design, `design.global.omit` 
 Selection of one member's own: a member that must be analysed differently belongs in another
 Project.
 
-### "Permission denied" on Windows
+### "could not be written: it may be open in another program" on Windows
 
 A file pyFLIC must write is open in another program, most often a results table in Excel or
 a report in a PDF reader: Windows lets nothing write over, rename or replace an open file,
-so the run stops with *Permission denied* (or *being used by another process*) and the
-file's name. Close it, and run again.
+so the run stops and names the file. Close it, and run again. A message with *Permission
+denied* (or *being used by another process*) and the file's name means the same.
 
 ### Analyze all did not follow my ticks
 

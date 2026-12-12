@@ -44,6 +44,12 @@ experiment's light table, `analysis/light_summary.csv`: what each chamber's ligh
 last, `analysis/experiment_report.pdf`: quality control, the type's results with
 statistics, and the parameters used. See [Reports](reports.md).
 
+The tables open in Excel as they are: each is UTF-8 with a byte-order mark, which Excel
+needs to show a `µ`, an `é` or a `w¹¹¹⁸` as written. pandas reads them as any CSV; R reads
+them with `read.csv(path, fileEncoding = "UTF-8-BOM")`. `removed_chambers.csv`, which other
+programs read as an exclusion file, has no mark. On Windows, close a table open in Excel
+before you run again: Windows lets nothing write over an open file.
+
 Untick what you do not need. The choice is saved with the member — in a Project, with every
 member — so the next run and a script's `run_analysis` leave out the same. See
 [The ticks are configuration](app-hub.md#the-ticks-are-configuration).

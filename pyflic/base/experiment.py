@@ -13,6 +13,7 @@ from .dfm import DFM
 from .experiment_design import ExperimentDesign
 from .paradigm_state import GENERATION_DESCRIPTIONS
 from .. import APP_NAME
+from .utils import write_result_csv
 
 if TYPE_CHECKING:
     from .slices import Slice
@@ -754,11 +755,11 @@ class Experiment:
             integrity = {k: v for k, v in r["integrity"].items()
                          if k not in ("lost_record_gaps", "paradigm_sequence", "restarts")}
             path = directory / f"DFM{dfm_id}_integrity_report.csv"
-            pd.DataFrame([integrity]).to_csv(path, index=False)
+            write_result_csv(pd.DataFrame([integrity]), path, index=False)
             written.append(path)
             if r.get("integrity_text"):
                 path = directory / f"DFM{dfm_id}_integrity_report.txt"
-                path.write_text(str(r["integrity_text"]), encoding="utf-8")
+                path.write_text(str(r["integrity_text"]), encoding="utf-8", newline="\n")
                 written.append(path)
         return written
 
@@ -777,7 +778,7 @@ class Experiment:
                 breaks = self.dfms[dfm_id].data_breaks(multiplier=float(multiplier))
                 if breaks is not None:
                     path = directory / f"DFM{dfm_id}_data_breaks.csv"
-                    breaks.to_csv(path, index=False)
+                    write_result_csv(breaks, path, index=False)
                     written.append(path)
         return written
 
@@ -823,7 +824,7 @@ class Experiment:
                 directory = out / "simultaneous_feeding"
                 directory.mkdir(parents=True, exist_ok=True)
                 path = directory / f"DFM{dfm_id}_simultaneous_feeding_matrix.csv"
-                sim_df.to_csv(path)
+                write_result_csv(sim_df, path)
                 written.append(path)
         return written
 
@@ -835,9 +836,9 @@ class Experiment:
                 directory = out / "bleeding"
                 directory.mkdir(parents=True, exist_ok=True)
                 matrix = directory / f"DFM{dfm_id}_bleeding_matrix.csv"
-                bleed["Matrix"].to_csv(matrix)
+                write_result_csv(bleed["Matrix"], matrix)
                 alldata = directory / f"DFM{dfm_id}_bleeding_alldata.csv"
-                bleed["AllData"].to_csv(alldata, header=True)
+                write_result_csv(bleed["AllData"], alldata, header=True)
                 written += [matrix, alldata]
         return written
 
@@ -2648,7 +2649,7 @@ class Experiment:
                 path = self.analysis_dir / "binned_feeding_summary.csv"
             out = Path(path).expanduser().resolve()
             out.parent.mkdir(parents=True, exist_ok=True)
-            df.to_csv(out, index=False)
+            write_result_csv(df, out, index=False)
 
         return df
 
@@ -2724,7 +2725,7 @@ class Experiment:
                 path = self.analysis_dir / "moving_median_duration.csv"
             out = Path(path).expanduser().resolve()
             out.parent.mkdir(parents=True, exist_ok=True)
-            df.to_csv(out, index=False)
+            write_result_csv(df, out, index=False)
 
         return df
 
@@ -2757,7 +2758,7 @@ class Experiment:
         out = Path(path).expanduser().resolve()
         out.parent.mkdir(parents=True, exist_ok=True)
         df = self.feeding_summary(range_minutes=range_minutes, transform_licks=transform_licks)
-        df.to_csv(out, index=False)
+        write_result_csv(df, out, index=False)
         if (self.analysis_settings is not None and self.analysis_dir is not None
                 and out == (self.analysis_dir / "feeding_summary.csv").expanduser().resolve()):
             from . import analysis_settings
@@ -3029,7 +3030,7 @@ class Experiment:
             path = self.analysis_dir / "feeding_summary_facet.csv"
         out = Path(path).expanduser().resolve()
         out.parent.mkdir(parents=True, exist_ok=True)
-        df.to_csv(out, index=False, na_rep="NA")
+        write_result_csv(df, out, index=False, na_rep="NA")
         return out
 
     def write_parsed_feeding_summary(
@@ -3151,7 +3152,7 @@ class Experiment:
                 qc_data_breaks_multiplier=qc_data_breaks_multiplier,
                 qc_bleeding_cutoff=qc_bleeding_cutoff,
             ),
-            encoding="utf-8",
+            encoding="utf-8", newline="\n",
         )
         return out
 

@@ -24,7 +24,7 @@ from .experiment import Experiment
 from .single_well_experiment import SingleWellExperiment
 from .slices import WHOLE_RECORDING_LABEL
 from .two_well_experiment import TwoWellExperiment
-from .utils import lick_total, range_bounds
+from .utils import lick_total, range_bounds, write_result_csv
 
 
 # ---------------------------------------------------------------------------
@@ -1125,7 +1125,7 @@ def write_yoked_comparison(experiment: Experiment, out_dir: Any = None, *,
     frame = yoked_comparison(experiment, range_minutes=range_minutes,
                              transform_licks=transform_licks)
     path.parent.mkdir(parents=True, exist_ok=True)
-    frame.to_csv(path, index=False, na_rep="NA")
+    write_result_csv(frame, path, index=False, na_rep="NA")
     return path
 
 

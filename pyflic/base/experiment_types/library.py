@@ -112,7 +112,7 @@ def set_library_dir(path: str | Path | None) -> None:
         data[LIBRARY_KEY] = str(Path(path).expanduser())
     target = _config_dir() / "ui.json"
     target.parent.mkdir(parents=True, exist_ok=True)
-    target.write_text(json.dumps(data, indent=2, sort_keys=True), encoding="utf-8")
+    target.write_text(json.dumps(data, indent=2, sort_keys=True), encoding="utf-8", newline="\n")
 
 
 def library_definitions(directory: str | Path | None = None

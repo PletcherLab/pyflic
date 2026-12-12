@@ -225,6 +225,28 @@ def test_run_analysis_lists_tables_figures_and_reports(tmp_path):
     binned = pd.read_csv(rec / "analysis" / "binned_feeding_summary.csv")
     assert binned.shape[0] > 0
     assert longest_number_list(answer) < 20
+    ## Tables for people carry the byte-order mark, which Excel needs to read
+    ## a µ or an é as written, and \n line ends on every system (2026-12-12).
+    ## removed_chambers.csv, which other programs read as an exclusion file,
+    ## has none.
+    for table in result["tables"]:
+        if table.endswith(".csv"):
+            data = Path(table).read_bytes()
+            marked = not table.endswith("removed_chambers.csv")
+            assert data.startswith(b"\xef\xbb\xbf") is marked, table
+            assert b"\r\n" not in data, table
+
+
+def test_a_results_table_is_read_with_its_byte_order_mark_or_without(tmp_path):
+    from pyflic.base.utils import read_result_csv, write_result_csv
+
+    frame = pd.DataFrame({"Treatment": ["NA", "µM"], "Licks": [1, 2]})
+    write_result_csv(frame, tmp_path / "with.csv", index=False)
+    frame.to_csv(tmp_path / "without.csv", index=False)
+    for name in ("with.csv", "without.csv"):
+        back = read_result_csv(tmp_path / name, ("Treatment",))
+        assert list(back.columns) == ["Treatment", "Licks"]
+        assert list(back["Treatment"]) == ["NA", "µM"]
 
 
 def test_on_a_project_run_analysis_analyzes_all_then_combines(tmp_path):
@@ -235,6 +257,7 @@ def test_on_a_project_run_analysis_analyzes_all_then_combines(tmp_path):
     assert [m["failed"] for m in result["members"]] == [[], []]
     assert [c["slice"] for c in result["combined"]] == [None, "early", "late"]
     assert str(proj / "analysis" / "proj_Summary.csv") in result["combined"][0]["written"]
+    assert (proj / "analysis" / "proj_Summary.csv").read_bytes().startswith(b"\xef\xbb\xbf")
     assert any(p["where"] == "binsize" for p in answer["problems"])
     ## The Experiment as a factor, read from project.yaml (on, unstated),
     ## and what each Combined Analysis's tests found.

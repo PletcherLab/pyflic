@@ -191,6 +191,11 @@ Three ways in, because a folder can be in three states: it already has a `projec
 (**Open Project**), it does not exist yet (**Create project…**), or it exists without one
 (**Initialize existing directory…**). Each refuses the other two's case rather than guessing.
 
+The Project's name goes into the names of its tables and report (`<name>_Summary.csv`,
+`<name>_report.pdf`), so a new name Windows cannot make is refused on every computer: one
+holding any of `< > : " / \ | ? *`, ending in a dot or a space, or a name Windows keeps for
+a device, such as `CON`. A Project already saved keeps its name.
+
 The button reads **Project design… (none set)** for a Project with no `design:` block. Such
 a Project still loads, but it validates its members against *each other* instead of against
 an authority: whichever member happens to be first becomes the standard, silently, and

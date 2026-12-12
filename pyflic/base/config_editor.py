@@ -3653,7 +3653,7 @@ class FLICConfigEditor(QMainWindow):
             cfg = self._collect_yaml()
             path.write_text(
                 yaml.dump(cfg, default_flow_style=False, allow_unicode=True, sort_keys=False),
-                encoding="utf-8",
+                encoding="utf-8", newline="\n",
             )
             self._write_type_copy(path)
         except Exception as exc:

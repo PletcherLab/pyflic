@@ -64,7 +64,7 @@ def generate_project_narrative(project, provider: str = "anthropic",
     text = summarizer.summarize(payload, PROJECT_INSTRUCTIONS)
     os.makedirs(project.analysis_path, exist_ok=True)
     path = narrative_path(project)
-    with open(path, "w", encoding="utf-8") as handle:
+    with open(path, "w", encoding="utf-8", newline="\n") as handle:
         handle.write(text.rstrip() + "\n\n"
                      f"— written by {summarizer.display_name} "
                      f"({summarizer.model}) from this report's own content.\n")
@@ -137,7 +137,7 @@ def generate_batch_narrative(batch_dir, provider: str,
     payload = SummaryPayload(text="\n\n".join(sections))
     text = summarizer.summarize(payload, batch_mod.BATCH_NARRATIVE_PROMPT)
     path = os.path.join(root, BATCH_NARRATIVE_FILENAME)
-    with open(path, "w", encoding="utf-8") as handle:
+    with open(path, "w", encoding="utf-8", newline="\n") as handle:
         handle.write(text.rstrip() + "\n\n"
                      f"— written by {summarizer.display_name} "
                      f"({summarizer.model}) from {len(sections)} Project "

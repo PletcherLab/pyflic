@@ -517,7 +517,7 @@ def write_record(root: str | Path, slice_: Slice, *, tol: float,
         "actual_end_minutes": (None if not dfm_ends
                                else round(actual_end(slice_, dfm_ends), 4)),
     }
-    path.write_text(json.dumps(record, indent=2), encoding="utf-8")
+    path.write_text(json.dumps(record, indent=2), encoding="utf-8", newline="\n")
     return path
 
 

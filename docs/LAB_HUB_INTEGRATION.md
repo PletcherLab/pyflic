@@ -187,9 +187,18 @@ usually with no test failing in this repository.
       `read_text`, `write_text`, and in `subprocess.run(..., text=True)`. Windows'
       default is its own code page, which garbles `µ` or `w¹¹¹⁸`, or cannot write them.
       Excel on Windows saves CSV in cp1252: read UTF-8 first, then cp1252.
-    - Write a path inside a file with `/`, relative where it can be, and read `\` too. A
-      relative path cannot cross drives on Windows (`os.path.relpath` raises
-      `ValueError`): say so in a sentence.
+    - Write the tables an analysis writes for people (results, summaries, statistics,
+      exports) as `encoding="utf-8-sig"`, so Excel on Windows shows `µ` and `°`; read
+      them back as `utf-8-sig` (Scott, 2026-12-12). LabData's readers accept the mark.
+      Exclusion files, member files, configs and other files read as input keep their
+      own encoding.
+    - Write every text file with `\n` line endings, on Windows too (`newline="\n"`;
+      a `csv` writer keeps `newline=""`), so a file is the same bytes on every computer
+      (Scott, 2026-12-12). pyLabKit's `atomic_write_text` does so unless told otherwise.
+    - Write a path inside a file with `/`, relative to the file's folder (a Project's
+      member paths too: Scott, 2026-12-12), and read `\` too. A relative path cannot
+      cross drives on Windows (`os.path.relpath` raises `ValueError`): then write it
+      absolute, or say so in a sentence.
     - Compare paths without regard to case on Windows and on a Mac. `os.path.normcase`
       folds case only on Windows.
     - Expect a file to be open in another program on Windows (a CSV in Excel, a PDF in a
@@ -197,8 +206,12 @@ usually with no test failing in this repository.
       close it. pyLabKit's `atomic_write_text` tries again for a moment, then says so.
     - Refuse a name a person types for a new folder or file that Windows cannot make:
       one holding `< > : " / \ | ? *`, ending in a dot or a space, or `CON`, `PRN`,
-      `AUX`, `NUL`, `COM1` to `COM9`, `LPT1` to `LPT9`. The Lab Hub refuses such a `name`
-      value before a Job starts.
+      `AUX`, `NUL`, `COM1` to `COM9`, `LPT1` to `LPT9`. pyLabKit's `labkit.names` holds
+      the rule (`name_problem`). A folder already on disk is taken as it is. The Lab Hub
+      refuses such a `name` value before a Job starts.
+    - When a task fails in a window, say why in the message, not only in the log:
+      pyLabKit's worker puts the reason on the failure's first line, and `{reason}` in a
+      `failure_text`.
     - Start any subprocess on Windows with `creationflags=subprocess.CREATE_NO_WINDOW`,
       so no console flashes up.
 
@@ -415,17 +428,19 @@ folder", "pyflic" and "The `about:` section").
 - **Written by LabData and by pyFLIC, read by pyFLIC:** `flic_member.yaml` in each member
   folder of an analysis, naming the run's own config and data (`config:`, `data_folder:`;
   pyFLIC's ADR-0031). pyFLIC's `project create` writes it too, with the same keys and
-  meaning and absolute paths (agreed 2026-12-03). Everything pyFLIC writes for such a member stays in the analysis folder,
-  never in the run's folder.
+  meaning (agreed 2026-12-03). Since 2026-12-12 its paths are relative to the member
+  folder, with `/`, as LabData writes them, and absolute only for a run on another drive
+  (Scott's decision, so a Project opens on every computer). Everything pyFLIC writes for
+  such a member stays in the analysis folder, never in the run's folder.
 - **Filed by LabData as an analysis of runs** (T26 step 8, on LabData's `claudecode`):
   `labdata file-project`, and so **Add Package Project...** and an AI submission of kind
   `analysis`, files a Project whose members' `flic_member.yaml` name runs already filed as
   an analysis of those runs, and files no run again. `config:` and `data_folder:` must name
   the run's own `flic_config.yaml` and `data/`: any other place in the Lab Data Store is
-  refused, naming the member. Absolute paths, as `project create` writes them, are read as
-  they are. A `flic_member.yaml` naming a recording that is not filed is refused: "File
-  that recording first (labdata new-run --from), and name its run's own flic_config.yaml
-  and data". In a Chat it says instead to submit that recording on its own first, and the
+  refused, naming the member. A relative path is read from the member folder, and an
+  absolute one as it is. A `flic_member.yaml` naming a recording that is not filed is
+  refused: "File that recording first (labdata new-run --from), and name its run's own
+  flic_config.yaml and data". In a Chat it says instead to submit that recording on its own first, and the
   Project again once a registry owner has accepted it. Two members that name one run are
   refused, naming both, and nothing is written in a run filed already.
 - **Read by people, for LabData's Code version:** the version at the head of `summary.txt`

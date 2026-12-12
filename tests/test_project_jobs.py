@@ -420,15 +420,60 @@ def test_create_makes_members_that_read_the_recordings_where_they_are(tmp_path, 
     assert answer["ok"], answer["problems"]
     assert answer["wrote"] == dry["would_write"]
     assert _tree(filed) == before
-    member = yaml.safe_load((mine / "runA" / "flic_member.yaml").read_text())
-    assert member == {"config": str(filed / "runA" / "flic_config.yaml"),
-                      "data_folder": str(filed / "runA" / "data")}
-    assert (mine / "runA" / "flic_member.yaml").read_text().startswith("# A pyFLIC member")
+    member = yaml.safe_load((mine / "runA" / "flic_member.yaml").read_text(encoding="utf-8"))
+    ## Relative to the member's folder, with /, so the Project opens on every
+    ## computer wherever the shared folder is mounted.
+    assert member == {"config": "../../filed/runA/flic_config.yaml",
+                      "data_folder": "../../filed/runA/data"}
+    assert (mine / "runA" / "flic_member.yaml").read_text(
+        encoding="utf-8").startswith("# A pyFLIC member")
     found = layout.config_location(mine / "runA")
     assert found.referenced and not found.problem
     assert layout.data_location(mine / "runA").path == str(filed / "runA" / "data")
     project = project_mod.Project(mine)
     assert project.member_names == ["runA", "runB"] and project.name == "mine"
+
+
+def test_create_refuses_a_project_name_windows_cannot_make(tmp_path):
+    """The name goes into the Project's tables and report (Scott, 2026-12-12):
+    the one stated, or a new folder's."""
+    _recording(tmp_path / "filed" / "runA", dict(DESIGN))
+    run = [str(tmp_path / "filed" / "runA")]
+    answer = project_create(tmp_path / "mine", run, "name: 'drug: trial'\n")
+    assert not answer["ok"]
+    assert _errors(answer)[0].startswith("The Project cannot be named 'drug: trial': ")
+    answer = project_create(tmp_path / "trial.", run)
+    assert not answer["ok"] and "ends in a dot" in _errors(answer)[0]
+    assert project_create(tmp_path / "mine", run, "name: drug trial\n")["ok"]
+
+
+def test_a_created_project_opens_where_the_shared_folder_is_mounted_elsewhere(tmp_path):
+    """The Project and its recordings, moved together (another computer, the
+    share mounted elsewhere), still open: nothing names where they were."""
+    import shutil
+
+    _recording(tmp_path / "share" / "filed" / "runA", dict(DESIGN))
+    answer = project_create(tmp_path / "share" / "mine",
+                            [str(tmp_path / "share" / "filed" / "runA")], commit=True)
+    assert answer["ok"], answer["problems"]
+    moved = tmp_path / "elsewhere" / "share"
+    shutil.move(str(tmp_path / "share"), str(moved))
+    assert project_mod.Project(moved / "mine").member_names == ["runA"]
+    assert layout.data_location(moved / "mine" / "runA").path == str(
+        moved / "filed" / "runA" / "data")
+
+
+def test_a_recording_no_relative_path_reaches_is_named_whole(tmp_path, monkeypatch):
+    """On Windows a recording on another drive has no path relative to the
+    member: it is named whole, as before."""
+    from pyflic.base import project_jobs
+
+    def other_drive(*_args):
+        raise ValueError("path is on mount 'Z:', start on mount 'C:'")
+
+    monkeypatch.setattr(project_jobs.os.path, "relpath", other_drive)
+    config = tmp_path / "filed" / "runA" / "flic_config.yaml"
+    assert project_jobs.member_path(config, tmp_path / "mine" / "runA") == str(config)
 
 
 def _geno_panel():

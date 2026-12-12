@@ -307,7 +307,7 @@ class ScriptEditorWindow(QMainWindow):
                 yaml.dump(
                     raw, default_flow_style=False, allow_unicode=True, sort_keys=False
                 ),
-                encoding="utf-8",
+                encoding="utf-8", newline="\n",
             )
         except Exception as exc:  # noqa: BLE001
             QMessageBox.critical(

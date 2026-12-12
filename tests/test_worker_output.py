@@ -52,6 +52,28 @@ def test_a_tasks_result_reaches_the_hub_and_its_prints_the_log(app):
         hub.close()
 
 
+def test_a_failed_tasks_box_says_why(app, monkeypatch):
+    """The box shows the worker's first line, "<task> failed: <reason>", not the
+    traceback's last line."""
+    shown: list[str] = []
+    monkeypatch.setattr(QMessageBox, "critical",
+                        lambda _parent, _title, text, *a, **k: shown.append(text))
+    hub = AnalysisHubWindow()
+
+    def task():
+        raise ValueError("the design names no treatment")
+
+    try:
+        assert hub._start(task, "Build combined analysis")
+        assert hub._worker.wait(5000)
+        for _ in range(10):
+            app.processEvents()
+        assert shown == ["Build combined analysis failed: the design names no treatment"]
+        assert "Traceback" in hub.log.toPlainText()
+    finally:
+        hub.close()
+
+
 def _hub_running_a_task(app, release: threading.Event) -> AnalysisHubWindow:
     hub = AnalysisHubWindow()
     hub.show()

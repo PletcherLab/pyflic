@@ -149,7 +149,7 @@ def write_markdown(doc: rl.ReportDocument, path: str | Path) -> Path:
     path.parent.mkdir(parents=True, exist_ok=True)
     with doc._rc():
         text = _Writer(doc, path).render()
-    path.write_text(text, encoding="utf-8")
+    path.write_text(text, encoding="utf-8", newline="\n")
     return path
 
 

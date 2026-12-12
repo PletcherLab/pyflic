@@ -27,6 +27,7 @@ from . import opto_program as op
 from . import opto_qc as oq
 from .paradigm_state import GENERATION_DESCRIPTIONS, GENERATION_FLAG, GENERATION_PARADIGM
 from .pr_light_qc import VERDICT_FAILED, VERDICT_OK, VERDICT_WARNING
+from .utils import write_result_csv
 
 #: ``qc/<QC_SUBDIR>/`` holds the files this module writes.
 QC_SUBDIR = "opto"
@@ -798,7 +799,7 @@ class OptoLightQC:
         written: dict[str, Path] = {}
         for key, frame in tables.items():
             path = out / QC_FILES[key]
-            frame.to_csv(path, index=False, na_rep="NA")
+            write_result_csv(frame, path, index=False, na_rep="NA")
             written[key] = path
         return written
 

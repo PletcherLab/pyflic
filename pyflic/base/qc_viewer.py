@@ -82,6 +82,7 @@ import yaml
 
 from . import ui  # noqa: F401 - pyFLIC's choices for the UI kit
 from .ui import error_line, status_bar_errors
+from .utils import RESULT_CSV_ENCODING, write_result_csv
 from labkit.ui.icons import apply_app_identity, icon
 from labkit.ui.theme import (
     Category,
@@ -314,7 +315,7 @@ def _csv_widget(path: Path) -> QtWidgets.QWidget:
     layout.setContentsMargins(8, 8, 8, 8)
     if path.exists():
         try:
-            df = pd.read_csv(path, index_col=0)
+            df = pd.read_csv(path, index_col=0, encoding=RESULT_CSV_ENCODING)
             layout.addWidget(_DfTableWidget(df))
         except Exception as exc:
             layout.addWidget(QtWidgets.QLabel(f"Could not load {path.name}:\n{exc}"))
@@ -1154,7 +1155,7 @@ class FeedingSummaryTab(QtWidgets.QWidget):
             self, "Export included chambers", "", "CSV files (*.csv)"
         )
         if path:
-            self._table.included_dataframe().to_csv(path, index=False)
+            write_result_csv(self._table.included_dataframe(), path, index=False)
 
 
 # ───────────────────────────────────────────────────────────────────────────
@@ -1368,7 +1369,7 @@ class DfmTab(QtWidgets.QWidget):
             top_layout.setContentsMargins(0, 0, 0, 4)
             if integ_csv.exists():
                 try:
-                    df = pd.read_csv(integ_csv)
+                    df = pd.read_csv(integ_csv, encoding=RESULT_CSV_ENCODING)
                     top_layout.addWidget(_DfTableWidget(df))
                 except Exception as exc:
                     top_layout.addWidget(QtWidgets.QLabel(f"Error reading CSV: {exc}"))
@@ -1400,7 +1401,7 @@ class DfmTab(QtWidgets.QWidget):
             sim_layout = QtWidgets.QVBoxLayout(sim_widget)
             sim_layout.setContentsMargins(8, 8, 8, 8)
             try:
-                df = pd.read_csv(sim_path, index_col=0)
+                df = pd.read_csv(sim_path, index_col=0, encoding=RESULT_CSV_ENCODING)
                 table = _DfTableWidget(df)
                 for r, (tier, why) in crosstalk_tiers(df).items():
                     table.mark(r, None, tier, why)
@@ -1427,7 +1428,7 @@ class DfmTab(QtWidgets.QWidget):
                 top_lay.setContentsMargins(0, 0, 0, 0)
                 top_lay.addWidget(QtWidgets.QLabel("<b>Bleeding matrix:</b>"))
                 try:
-                    df = pd.read_csv(bleed_mat, index_col=0)
+                    df = pd.read_csv(bleed_mat, index_col=0, encoding=RESULT_CSV_ENCODING)
                     table = _DfTableWidget(df)
                     feeding_max, feeding_min = self._feeding_thresholds(dfm_id)
                     for (r, c), (tier, why) in bleeding_tiers(
@@ -1446,7 +1447,7 @@ class DfmTab(QtWidgets.QWidget):
                 bot_lay.setContentsMargins(0, 0, 0, 0)
                 bot_lay.addWidget(QtWidgets.QLabel("<b>All data:</b>"))
                 try:
-                    df = pd.read_csv(bleed_all, index_col=0)
+                    df = pd.read_csv(bleed_all, index_col=0, encoding=RESULT_CSV_ENCODING)
                     bot_lay.addWidget(_DfTableWidget(df))
                 except Exception as exc:
                     bot_lay.addWidget(QtWidgets.QLabel(f"Error: {exc}"))

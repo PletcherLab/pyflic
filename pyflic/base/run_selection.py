@@ -31,6 +31,7 @@ from typing import Any, Callable, Iterable, Iterator
 
 from . import selections as sel
 from .selections import ANALYSES, PLOTS, QC, Item
+from .utils import write_result_csv
 
 #: The time window every item reads: all of the loaded experiment, the whole
 #: recording or the Slice it was loaded as (ADR-0020).
@@ -205,7 +206,7 @@ def _event_statistics(exp, ctx: _Context) -> list[Path]:
     df = analytics.tidy_events(exp, kind="feeding")
     out = Path(exp.analysis_dir) / "tidy_feeding_events.csv"
     out.parent.mkdir(parents=True, exist_ok=True)
-    df.to_csv(out, index=False)
+    write_result_csv(df, out, index=False)
     ctx.log(f"  {len(df)} bouts")
     return [out]
 
@@ -474,7 +475,7 @@ def _append_selection(summary: Path, run: SelectionRun, todo: list[Item]) -> Non
              "feeding_summary.csv, feeding_summary_facet.csv (with Facets)",
              "Included: " + (", ".join(f"{i.label} ({i.id})" for i in todo) or "(none)")]
     lines += run.lines() or ["Left out: (none)"]
-    with open(summary, "a", encoding="utf-8") as handle:
+    with open(summary, "a", encoding="utf-8", newline="\n") as handle:
         handle.write("\n".join(lines) + "\n")
 
 

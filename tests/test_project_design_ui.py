@@ -133,6 +133,35 @@ def test_the_experiment_factor_box_round_trips_project_yaml(app, tmp_path):
     assert yaml.safe_load((root / "project.yaml").read_text())["experiment_factor"] is True
 
 
+@pytest.mark.parametrize("name", ["drug:trial", "a/b", "trial.", "CON"])
+def test_a_new_project_name_windows_cannot_make_is_refused(app, tmp_path, monkeypatch, name):
+    """The name goes into the Project's tables and report: one Windows cannot
+    make is refused on every computer (Scott, 2026-12-12)."""
+    root = tmp_path / "fresh"
+    root.mkdir()
+    dialog = ProjectDesignDialog(start_dir=str(root))
+    warned: list[str] = []
+    monkeypatch.setattr(dialog, "_warn", warned.append)
+    dialog.name_edit.setText(name)
+    dialog.factors_widget.load_factors({"Treatment": ["Ctrl", "Exp"]})
+    dialog._save()
+    assert dialog.saved_dir is None and not (root / "project.yaml").exists()
+    assert warned and warned[0].startswith(f"The Project cannot be named '{name}': ")
+
+
+def test_a_project_name_already_saved_is_taken_as_it_is(app, tmp_path, monkeypatch):
+    root = tmp_path / "old"
+    _write(root / "project.yaml", {"name": "drug:trial", "design": {"global": {
+        "experimental_design_factors": {"Treatment": ["Ctrl", "Exp"]}}}})
+    dialog = ProjectDesignDialog(start_dir=str(root))
+    warned: list[str] = []
+    monkeypatch.setattr(dialog, "_warn", warned.append)
+    dialog._save()
+    assert dialog.saved_dir == str(root) and not warned
+    assert yaml.safe_load((root / "project.yaml").read_text(
+        encoding="utf-8"))["name"] == "drug:trial"
+
+
 def test_design_dialog_refuses_an_experiment_directory(app, tmp_path,
                                                        monkeypatch):
     root = tmp_path / "standalone"

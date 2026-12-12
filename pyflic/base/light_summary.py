@@ -103,6 +103,7 @@ from . import paradigm_families as pfam
 from . import windowing
 from .opto_roles import ROLE_OPEN
 from .paradigm_state import GENERATION_PARADIGM, NO_TRAINING_INFORMATION  # noqa: F401
+from .utils import write_result_csv
 
 #: The Paradigm Families' columns (stream S2), grouped by family as
 #: :data:`paradigm_families.FAMILIES` declares them.
@@ -1115,7 +1116,7 @@ def write(exp, out_dir=None, *, range_minutes: Any = (0, 0)) -> dict:
         if key.endswith("_facet") and frame.empty:
             continue
         path = out / FILES[key]
-        frame.to_csv(path, index=False, na_rep="NA")
+        write_result_csv(frame, path, index=False, na_rep="NA")
         written[key] = path
     return written
 

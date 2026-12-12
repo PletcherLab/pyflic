@@ -39,7 +39,13 @@ import yaml
 
 from . import analysis_settings, experiment_types, slices, windowing
 from . import experiment_factor as experiment_factor_mod
-from .utils import dfm_file_id, is_environmental_monitor
+from .utils import (
+    RESULT_CSV_ENCODING,
+    dfm_file_id,
+    error_text,
+    is_environmental_monitor,
+    write_result_csv,
+)
 
 #: The Paired-Yoked Difference columns the pooled statistics test, between
 #: treatments and against zero, when a Member's table has them.
@@ -309,6 +315,22 @@ def _normalize(value):
     return value
 
 
+def project_name_problem(name: str) -> str:
+    """Why *name* cannot be a new Project's name, in a sentence; ``""`` when
+    it can.  The name goes into the names of the Project's tables and report
+    (``<name>_Summary.csv``, ``<name>_report.pdf``), so a name Windows cannot
+    make is refused on every computer (Scott, 2026-12-12).  Only a new name is
+    checked: a Project already on disk is taken as it is."""
+    from labkit.names import name_problem
+
+    why = name_problem(name)
+    if not why:
+        return ""
+    return (f"The Project cannot be named '{name}': {why}.  The name goes into the names "
+            "of the Project's tables and report, which must open on every computer, so "
+            "choose another.")
+
+
 def create_project_file(project_dir, name: str | None = None,
                         notes: str = "", design: dict | None = None, *,
                         experiment_factor: bool | None = None) -> str:
@@ -326,7 +348,7 @@ def create_project_file(project_dir, name: str | None = None,
     payload = project_file_payload(project_dir, name, notes, design,
                                    experiment_factor=experiment_factor)
     os.makedirs(str(project_dir), exist_ok=True)
-    with open(path, "w", encoding="utf-8") as handle:
+    with open(path, "w", encoding="utf-8", newline="\n") as handle:
         yaml.safe_dump(payload, handle, sort_keys=False, allow_unicode=True)
     return path
 
@@ -846,7 +868,7 @@ def adopt_design(project_dir, names=None) -> list[str]:
         if wanted is None or cfg.get("global") == wanted:
             continue
         cfg = _with_global(cfg, wanted)
-        with open(path, "w", encoding="utf-8") as handle:
+        with open(path, "w", encoding="utf-8", newline="\n") as handle:
             yaml.safe_dump(cfg, handle, sort_keys=False, allow_unicode=True)
         changed.append(name)
     return changed
@@ -1746,7 +1768,7 @@ class Project:
             raise FileExistsError(f"'{name}' already has a {CONFIG_FILENAME}")
         os.makedirs(os.path.join(directory, "data"), exist_ok=True)
         config, notes = self.scaffold_member_config(name)
-        with open(config_path, "w", encoding="utf-8") as handle:
+        with open(config_path, "w", encoding="utf-8", newline="\n") as handle:
             yaml.safe_dump(config, handle, sort_keys=False, allow_unicode=True)
         self.member_names.append(name)
         self.member_names.sort()
@@ -1810,7 +1832,7 @@ class Project:
                 reasons.append(f"Slice {self.slice.name} has changed since it was run")
         if status["analyzed"]:
             try:
-                status["chambers"] = len(pd.read_csv(summary))
+                status["chambers"] = len(pd.read_csv(summary, encoding=RESULT_CSV_ENCODING))
             except Exception:  # noqa: BLE001
                 pass
             declaration = os.path.join(directory, "remove_chambers.csv")
@@ -1889,7 +1911,7 @@ class Project:
                     log(f"[{tag}] not covered — left out of this Slice: {err.reason}")
                     continue
                 except Exception as err:  # noqa: BLE001
-                    failures.append(f"{tag}: {err}")
+                    failures.append(f"{tag}: {error_text(err)}")
                     log(f"[{tag}] FAILED: {type(err).__name__}: {err}")
                     continue
                 try:
@@ -1898,7 +1920,8 @@ class Project:
                         from .pdf_report import write_experiment_report
                         write_experiment_report(exp)
                 except Exception as err:  # noqa: BLE001
-                    failures.append(f"{tag}: {err}")
+                    ## On Windows, a table open in Excel is named, with what to do.
+                    failures.append(f"{tag}: {error_text(err)}")
                     log(f"[{tag}] FAILED: {type(err).__name__}: {err}")
         return failures
 
@@ -2032,7 +2055,8 @@ class Project:
             path = os.path.join(analysis, filename)
             if os.path.isfile(path):
                 try:
-                    values = pd.to_numeric(pd.read_csv(path, usecols=["Generation"])
+                    values = pd.to_numeric(pd.read_csv(path, usecols=["Generation"],
+                                                         encoding=RESULT_CSV_ENCODING)
                                            ["Generation"], errors="coerce").dropna()
                     if not values.empty:
                         return sorted({int(v) for v in values})
@@ -2063,7 +2087,7 @@ class Project:
                                 "feeding_summary_facet.csv")
             if os.path.isfile(path):
                 try:
-                    labels = set(pd.read_csv(path, usecols=["Facet"])["Facet"].astype(str))
+                    labels = set(pd.read_csv(path, usecols=["Facet"], encoding=RESULT_CSV_ENCODING)["Facet"].astype(str))
                 except (ValueError, KeyError, OSError):
                     labels = set()
                 if "Recording" in labels:
@@ -2106,7 +2130,7 @@ class Project:
                                 "removed_chambers.csv")
             if os.path.isfile(auto):
                 try:
-                    adf = pd.read_csv(auto)
+                    adf = pd.read_csv(auto, encoding=RESULT_CSV_ENCODING)
                     for _, row in adf.iterrows():
                         rows.append({
                             "Experiment": name,
@@ -2143,11 +2167,11 @@ class Project:
         coverage = self.slice_coverage_frame()
         if coverage is not None:
             path = os.path.join(self.analysis_path, f"{self.name}_SliceCoverage.csv")
-            coverage.to_csv(path, index=False, na_rep="NA")
+            write_result_csv(coverage, path, index=False, na_rep="NA")
             written.append(path)
 
         path = os.path.join(self.analysis_path, f"{self.name}_Summary.csv")
-        summary.to_csv(path, index=False, na_rep="NA")
+        write_result_csv(summary, path, index=False, na_rep="NA")
         written.append(path)
         diff = self.combined_diff_frame()
         breaking = self.combined_breaking_point_frame()
@@ -2160,7 +2184,7 @@ class Project:
                             ("BreakingPoint", breaking)):
             path = os.path.join(self.analysis_path, f"{self.name}_{stem}.csv")
             if frame is not None:
-                frame.to_csv(path, index=False, na_rep="NA")
+                write_result_csv(frame, path, index=False, na_rep="NA")
                 written.append(path)
             elif os.path.isfile(path):
                 os.remove(path)
@@ -2168,14 +2192,14 @@ class Project:
         for key in LIGHT_TABLES:
             path = os.path.join(self.analysis_path, f"{self.name}_{key}.csv")
             if key in light:
-                light[key].to_csv(path, index=False, na_rep="NA")
+                write_result_csv(light[key], path, index=False, na_rep="NA")
                 written.append(path)
             elif os.path.isfile(path):
                 ## The light figures draw from whichever of these exists, so
                 ## one no Member backs any more must not outlive the rebuild.
                 os.remove(path)
         path = os.path.join(self.analysis_path, f"{self.name}_Excluded.csv")
-        self.aggregated_exclusions().to_csv(path, index=False, na_rep="NA")
+        write_result_csv(self.aggregated_exclusions(), path, index=False, na_rep="NA")
         written.append(path)
         ## The Experiment as a factor: the tests behind every pooled figure,
         ## and beside each table a figure draws from, the values it shows
@@ -2187,7 +2211,7 @@ class Project:
             "LightSummary_Facet": light.get("LightSummary_Facet"),
             "BreakingPoint": breaking, "PairedYokedDiff": diff})
         path = os.path.join(self.analysis_path, f"{self.name}_Stats.txt")
-        with open(path, "w", encoding="utf-8") as handle:
+        with open(path, "w", encoding="utf-8", newline="\n") as handle:
             handle.write(self.stats_text(summary, facet, diff, experiment=results))
         written.append(path)
         ## An AI narrative is a derivative of one Combined Analysis; a stale
@@ -2211,7 +2235,8 @@ class Project:
         written: list[str] = []
         path = os.path.join(self.analysis_path, f"{self.name}_{self.EXPERIMENT_TESTS}.csv")
         if results:
-            experiment_factor_mod.tests_frame(results).to_csv(path, index=False, na_rep="NA")
+            write_result_csv(experiment_factor_mod.tests_frame(results), path, index=False,
+                             na_rep="NA")
             written.append(path)
         elif os.path.isfile(path):
             os.remove(path)
@@ -2221,7 +2246,7 @@ class Project:
                                 experiment_factor_mod.shared.corrected_name(
                                     f"{self.name}_{stem}.csv"))
             if stem in tables:
-                tables[stem].to_csv(path, index=False, na_rep="NA")
+                write_result_csv(tables[stem], path, index=False, na_rep="NA")
                 written.append(path)
             elif os.path.isfile(path):
                 os.remove(path)

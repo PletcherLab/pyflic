@@ -13,8 +13,9 @@ can be submitted to LabData, its Members inside it.
 ``project create <folder> --recording R …`` makes a new folder for an
 analysis of recordings that stay where they are, such as runs already filed.
 Each recording gets a Member folder holding a ``flic_member.yaml`` that names
-the recording's config and data by absolute paths (ADR-0031; the file LabData
-writes too, with the same keys).  Nothing is written beside a recording.  The
+the recording's config and data by paths relative to the Member's folder, with
+``/``, absolute only on another drive (ADR-0031; the file LabData writes too,
+with the same keys).  Nothing is written beside a recording.  The
 folder is then initialized as ``project init`` initializes one.
 
 Both are Jobs (the Lab App Standard's "A Job's answer"): a dry run unless
@@ -684,10 +685,28 @@ def _recording(path: str) -> dict:
             "read": config if isinstance(config, dict) else None}
 
 
-def member_text(config: Path, data: Path) -> str:
-    """A ``flic_member.yaml`` naming *config* and *data* where they are."""
-    body = yaml.safe_dump({layout.CONFIG_KEY: str(config),
-                           layout.DATA_FOLDER_KEY: str(data)},
+def member_path(path: Path, member: Path) -> str:
+    """*path* as the Member in *member* names it: relative to the Member's
+    folder, with ``/``, so that a Project made on one computer opens on
+    another, Windows, macOS or Linux alike, wherever the shared folder is
+    mounted (Scott, 2026-12-12).  Absolute only when no relative path reaches
+    it: on Windows, another drive.
+
+    Both ends are taken through ``realpath``, as the reader resolves the value
+    (:func:`layout.resolve_data_folder`), so a folder reached through a link
+    is counted from where it really is."""
+    try:
+        relative = os.path.relpath(os.path.realpath(path), os.path.realpath(member))
+    except ValueError:
+        return str(path)
+    return relative.replace(os.sep, "/")
+
+
+def member_text(config: Path, data: Path, member: Path) -> str:
+    """A ``flic_member.yaml`` for the Member in *member*, naming *config* and
+    *data* where they are (:func:`member_path`)."""
+    body = yaml.safe_dump({layout.CONFIG_KEY: member_path(config, member),
+                           layout.DATA_FOLDER_KEY: member_path(data, member)},
                           sort_keys=False, allow_unicode=True)
     return MEMBER_FILE_HEAD + body
 
@@ -701,6 +720,12 @@ def project_create(target, recordings: list[str], text: str = "", *, commit: boo
     try:
         stated = read_input(text, create=True)
         _refuse_create(folder, recordings)
+        ## A new name: the one stated, or the folder's when this makes it.  A
+        ## folder already there is taken as it is.
+        new_name = (str(stated.get("name") or "").strip()
+                    or (None if folder.exists() else folder.name))
+        if new_name and project_mod.project_name_problem(new_name):
+            raise ProjectFailure(project_mod.project_name_problem(new_name))
         found = [_recording(path) for path in recordings]
     except ProjectFailure as err:
         problems.append(_problem("error", None, str(err)))
@@ -810,7 +835,7 @@ def project_create(target, recordings: list[str], text: str = "", *, commit: boo
             item = names[member]
             (folder / member).mkdir(exist_ok=False)
             path = folder / member / layout.MEMBER_FILENAME
-            write_atomically(path, member_text(item["config"], item["data"]))
+            write_atomically(path, member_text(item["config"], item["data"], folder / member))
             answer["wrote"].append(real(path))
         write_atomically(folder / project_mod.PROJECT_FILENAME, plan["text"])
         answer["wrote"].append(real(folder / project_mod.PROJECT_FILENAME))

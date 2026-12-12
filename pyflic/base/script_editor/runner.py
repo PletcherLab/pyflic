@@ -15,6 +15,8 @@ from __future__ import annotations
 from pathlib import Path
 from typing import Any, Callable
 
+from ..utils import write_result_csv
+
 #: Steps whose action is gated on the Chamber Layout rather than the
 #: Experiment Type (ADR-0007).  ``requires_layout`` on the Action carries the
 #: same information for the editor; this is the runtime half.
@@ -422,7 +424,7 @@ def run_experiment_script(
             df = analytics.tidy_events(exp, kind=kind)
             out = analysis_dir / f"tidy_{kind}_events.csv"
             out.parent.mkdir(parents=True, exist_ok=True)
-            df.to_csv(out, index=False)
+            write_result_csv(df, out, index=False)
             ctx.log(f"Wrote: {out}  ({len(df)} bouts)")
 
         elif action == "bootstrap":
@@ -438,7 +440,7 @@ def run_experiment_script(
                 seed=int(seed) if seed is not None else None)
             out = analysis_dir / f"bootstrap_{metric}.csv"
             out.parent.mkdir(parents=True, exist_ok=True)
-            res.summary.to_csv(out, index=False)
+            write_result_csv(res.summary, out, index=False)
             ctx.log(f"Wrote: {out}\n{res.summary.to_string(index=False)}")
 
         elif action == "compare":
@@ -452,9 +454,9 @@ def run_experiment_script(
                 range_minutes=rm)
             out = analysis_dir / f"compare_{metric}_{model}.csv"
             out.parent.mkdir(parents=True, exist_ok=True)
-            res.table.to_csv(out, index=False)
+            write_result_csv(res.table, out, index=False)
             if res.posthoc is not None:
-                res.posthoc.to_csv(out.with_name(out.stem + "_posthoc.csv"),
+                write_result_csv(res.posthoc, out.with_name(out.stem + "_posthoc.csv"),
                                    index=False)
             ctx.log(f"Wrote: {out}\n{res.table.to_string(index=False)}")
 
@@ -462,7 +464,7 @@ def run_experiment_script(
             df = analytics.light_phase_summary(exp)
             out = analysis_dir / "light_phase_summary.csv"
             out.parent.mkdir(parents=True, exist_ok=True)
-            df.to_csv(out, index=False)
+            write_result_csv(df, out, index=False)
             ctx.log(f"Wrote: {out}  ({len(df)} rows)")
 
         elif action == "param_sensitivity":
@@ -473,14 +475,14 @@ def run_experiment_script(
                 range_minutes=rm)
             out = analysis_dir / f"param_sensitivity_{param}.csv"
             out.parent.mkdir(parents=True, exist_ok=True)
-            res.grid.to_csv(out, index=False)
+            write_result_csv(res.grid, out, index=False)
             ctx.log(f"Wrote: {out}\n{res.grid.to_string(index=False)}")
 
         elif action == "transition_matrix":
             df = analytics.bout_transition_matrix(exp)
             out = analysis_dir / "bout_transition_matrix.csv"
             out.parent.mkdir(parents=True, exist_ok=True)
-            df.to_csv(out, index=False)
+            write_result_csv(df, out, index=False)
             ctx.log(f"Wrote: {out}  ({len(df)} rows)")
 
         elif action == "plot_program_timeline":

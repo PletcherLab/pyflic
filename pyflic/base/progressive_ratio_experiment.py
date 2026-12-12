@@ -73,7 +73,7 @@ from .opto_program import (
 )
 from .paradigm_state import GENERATION_PARADIGM, NO_TRAINING_INFORMATION, ParadigmState
 from .two_well_experiment import TwoWellExperiment
-from .utils import range_bounds, range_is_specified
+from .utils import range_bounds, range_is_specified, write_result_csv
 
 TRAINING_LABEL = "Training"
 TEST_LABEL = "Test"
@@ -1160,9 +1160,9 @@ class ProgressiveRatioExperiment(TwoWellExperiment):
             raise ValueError("experiment_dir must be set to write the light QC.")
         self.analysis_dir.mkdir(parents=True, exist_ok=True)
         qc_path = self.analysis_dir / "pr_light_qc.csv"
-        self.light_qc_table().to_csv(qc_path, index=False, na_rep="NA")
+        write_result_csv(self.light_qc_table(), qc_path, index=False, na_rep="NA")
         events_path = self.analysis_dir / "pr_light_events.csv"
-        self.light_events_ledger().to_csv(events_path, index=False, na_rep="NA")
+        write_result_csv(self.light_events_ledger(), events_path, index=False, na_rep="NA")
         return {"pr_light_qc": qc_path, "pr_light_events": events_path}
 
     def light_qc_lines(self) -> list[str]:
@@ -1561,7 +1561,7 @@ class ProgressiveRatioExperiment(TwoWellExperiment):
             path = self.analysis_dir / "paired_yoked_diff.csv"
         out = Path(path).expanduser().resolve()
         out.parent.mkdir(parents=True, exist_ok=True)
-        self.paired_yoked_diff(transform_licks=transform_licks).to_csv(
+        write_result_csv(self.paired_yoked_diff(transform_licks=transform_licks),
             out, index=False, na_rep="NA")
         return out
 
@@ -1970,7 +1970,7 @@ class ProgressiveRatioExperiment(TwoWellExperiment):
             path = self.analysis_dir / "pr_cumulative_diff.csv"
         out = Path(path).expanduser().resolve()
         out.parent.mkdir(parents=True, exist_ok=True)
-        self.cumulative_diff_data(binsize_min=binsize_min).to_csv(
+        write_result_csv(self.cumulative_diff_data(binsize_min=binsize_min),
             out, index=False, na_rep="NA")
         return out
 
@@ -2768,7 +2768,7 @@ class ProgressiveRatioExperiment(TwoWellExperiment):
             path = self.analysis_dir / "pr_breaking_point.csv"
         out = Path(path).expanduser().resolve()
         out.parent.mkdir(parents=True, exist_ok=True)
-        self.breaking_point_summary().to_csv(out, index=False, na_rep="NA")
+        write_result_csv(self.breaking_point_summary(), out, index=False, na_rep="NA")
         return out
 
     # ------------------------------------------------------------------
@@ -2986,7 +2986,7 @@ class ProgressiveRatioExperiment(TwoWellExperiment):
             path = self.analysis_dir / "pr_simulated_yoked_lights.csv"
         out = Path(path).expanduser().resolve()
         out.parent.mkdir(parents=True, exist_ok=True)
-        self.simulated_yoked_lights().to_csv(out, index=False, na_rep="NA")
+        write_result_csv(self.simulated_yoked_lights(), out, index=False, na_rep="NA")
         return out
 
     def simulated_yoked_lines(self) -> list[str]:

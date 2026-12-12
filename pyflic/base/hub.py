@@ -2414,7 +2414,10 @@ class AnalysisHubWindow(QMainWindow):
         ## unloads the member up front — and without this, tiles keep
         ## describing state that no longer exists until the next success.
         self.refresh()
-        first = message.strip().splitlines()[-1] if message.strip() else "failed"
+        ## The worker's first line is "<task> failed: <reason>": the reason a
+        ## person can act on (on Windows, the file open in Excel), where the
+        ## traceback's last line was Python's own words for it.
+        first = message.strip().splitlines()[0] if message.strip() else "failed"
         QMessageBox.critical(self, "Task failed", first)
 
     def _log_issue(self, message: str) -> None:
@@ -2897,7 +2900,7 @@ class AnalysisHubWindow(QMainWindow):
                     kept = project_mod.with_about(kept, shared or None)
                 target.write_text(
                     _yaml.safe_dump(kept, sort_keys=False, allow_unicode=True),
-                    encoding="utf-8")
+                    encoding="utf-8", newline="\n")
             else:
                 shutil.copyfile(source, target)
         except Exception as err:  # noqa: BLE001

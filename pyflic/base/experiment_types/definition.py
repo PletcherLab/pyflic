@@ -453,7 +453,7 @@ def write_definition(definition: TypeDefinition, path: str | Path) -> Path:
     path.parent.mkdir(parents=True, exist_ok=True)
     text = yaml.safe_dump(dump_definition(definition), sort_keys=False,
                           allow_unicode=True, default_flow_style=False)
-    path.write_text(text, encoding="utf-8")
+    path.write_text(text, encoding="utf-8", newline="\n")
     return path
 
 

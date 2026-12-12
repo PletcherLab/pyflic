@@ -7,6 +7,7 @@ from typing import Literal, Sequence
 import pandas as pd
 
 from .two_well_experiment import TwoWellExperiment
+from .utils import write_result_csv
 
 
 @dataclass(slots=True)
@@ -344,7 +345,7 @@ class HedonicFeedingExperiment(TwoWellExperiment):
             else:
                 out = Path(path).expanduser().resolve()
             out.parent.mkdir(parents=True, exist_ok=True)
-            df.to_csv(out, index=False)
+            write_result_csv(df, out, index=False)
 
         return df
 

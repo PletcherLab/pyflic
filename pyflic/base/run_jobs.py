@@ -40,6 +40,7 @@ from pathlib import Path
 from typing import Any
 
 from .describe import _abs, _empty_answer, _problem
+from .utils import error_text
 
 #: The Bin size box's range and its starting value (the Hub's Analyze card).
 BINSIZE_RANGE = (0.5, 600.0)
@@ -448,7 +449,7 @@ def _on_project(folder: Path, action: str, binsize: float, binsize_given: bool,
             except Exception as err:  # noqa: BLE001 - one Member's failure, as the runner says
                 print(f"    [{name}] FAILED: {type(err).__name__}: {err}", flush=True)
                 entry["failed"].append(f"{name}: {type(err).__name__}: {err}")
-                problems.append(_problem("error", name, f"{name}: {err}"))
+                problems.append(_problem("error", name, f"{name}: {error_text(err)}"))
             result["members"].append(entry)
         return
     if binsize_given:
@@ -572,4 +573,8 @@ def _write_report(folder: Path, kind: str, problems: list[dict]) -> Path:
     except RunFailure:
         raise
     except Exception as err:  # noqa: BLE001 - the writer's words are the answer
-        raise RunFailure(f"The report was not written: {type(err).__name__}: {err}") from None
+        ## On Windows, a report open in a PDF reader is named, with what to do.
+        why = error_text(err)
+        if why == str(err):
+            why = f"{type(err).__name__}: {err}"
+        raise RunFailure(f"The report was not written: {why}") from None
