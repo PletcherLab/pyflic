@@ -441,6 +441,10 @@ def test_the_project_pools_and_tests_the_breaking_point(tmp_path):
     assert "proj_BreakingPoint.csv" in written
     pooled = pd.read_csv(root / "analysis" / "proj_BreakingPoint.csv")
     assert set(pooled.Experiment) == {"rep1", "rep2"} and len(pooled) == 8
+    ## The Experiment as a factor: the breaking point and the Paired-Yoked
+    ## Difference are tested for it, as the feeding table is.
+    tested = pd.read_csv(root / "analysis" / "proj_ExperimentTests.csv")
+    assert {"BreakingPoint", "PairedYokedDiff"} <= set(tested["table"])
 
     rows = project.breaking_point_rows(pooled)
     assert rows and all("p_logrank" in r for r in rows)

@@ -59,11 +59,14 @@ LOG_MEASURES: frozenset[str] = frozenset({
     "Activations", "ActivationsPerHour", "FirmwareEvents", "LightOnsets",
     "AcclimationActivations", "MainActivations", "Suppressions", "CutOffs",
     "LicksPerMinLit", "LicksPerMinDark",
+    ## The light events a paired fly earned before its break (Progressive Ratio).
+    "BreakingPoint", "SimulatedYokedBreakingPoint",
 })
 
 #: The tables a pooled figure draws from, and the corrected table written beside each:
-#: the feeding table (Facets when the design has them) and the light table.
-FEEDING, LIGHT = "feeding", "light"
+#: the feeding table (Facets when the design has them), the light table, and under
+#: the Ratio module the breaking point and the Paired-Yoked Difference.
+FEEDING, LIGHT, BREAKING, DIFF = "feeding", "light", "breaking", "diff"
 
 #: Why a model that cannot be fitted leaves the values as measured.
 NOT_FITTED = "the model could not be fitted to these values"
@@ -80,8 +83,12 @@ def read_option(meta: object) -> bool:
 
 
 def link_for(metric: str) -> str:
-    """``"log"`` for a count or a rate, ``"identity"`` for any other measure."""
-    return "log" if str(metric) in LOG_MEASURES else "identity"
+    """``"log"`` for a count or a rate, ``"identity"`` for any other measure.  A
+    well's own column of one (``LicksA``, ``EventsB``) is one too."""
+    name = str(metric)
+    if name not in LOG_MEASURES and name[-1:] in ("A", "B"):
+        name = name[:-1]
+    return "log" if name in LOG_MEASURES else "identity"
 
 
 def scale_word(link: str) -> str:
@@ -160,12 +167,16 @@ def _interaction_p(coded: pd.DataFrame, additive, link: str) -> float | None:
     return p if math.isfinite(p) else None
 
 
-def fixed_pairs(data: pd.DataFrame) -> dict[tuple[str, str], float]:
+def fixed_pairs(data: pd.DataFrame, *, against: str | None = None
+                ) -> dict[tuple[str, str], float]:
     """The headline comparison of every pair of treatments in *data*
     (``Treatment, Experiment, Value``): the linear model ``Value ~ Treatment +
     Experiment`` and, for each pair, the p of the difference between their
-    coefficients; Holm-adjusted when there are more than two treatments.  ``{}``
-    when the Experiment factor cannot be estimated beside the treatments
+    coefficients; Holm-adjusted when there are more than two treatments.  With
+    *against* (a control level), only each other treatment against it, keyed
+    ``(against, level)`` and Holm-adjusted across them when there are more than
+    one: the family a Dunnett test would hold.  ``{}`` when the Experiment factor
+    cannot be estimated beside the treatments
     (:func:`labkit.project.experiment.why_not`) or the model leaves nothing to
     test against."""
     if data is None or data.empty:
@@ -181,13 +192,20 @@ def fixed_pairs(data: pd.DataFrame) -> dict[tuple[str, str], float]:
         return {}
     names = [str(n) for n in fit.params.index]
     codes = sorted(t_name)
+    if against is not None:
+        reference = next((code for code, name in t_name.items() if name == str(against)), None)
+        if reference is None:
+            return {}
+        wanted = [(reference, code) for code in codes if code != reference]
+    else:
+        wanted = list(itertools.combinations(codes, 2))
 
     def column(code: str) -> int | None:
         name = f"C(T)[T.{code}]"
         return names.index(name) if name in names else None
 
     raw: dict[tuple[str, str], float] = {}
-    for a, b in itertools.combinations(codes, 2):
+    for a, b in wanted:
         contrast = np.zeros(len(names))
         ia, ib = column(a), column(b)
         if ib is not None:
@@ -204,7 +222,7 @@ def fixed_pairs(data: pd.DataFrame) -> dict[tuple[str, str], float]:
             continue
         if math.isfinite(p):
             raw[(t_name[a], t_name[b])] = p
-    if len(codes) > 2 and raw:
+    if len(wanted) > 1 and raw:
         from statsmodels.stats.multitest import multipletests
 
         pairs = list(raw)
@@ -412,9 +430,12 @@ def figure_caption(tests: Sequence[MeasureTest]) -> str:
     return "  ".join(parts)
 
 
-def timecourse_caption(tests: Sequence[MeasureTest], metric: str) -> str:
+def timecourse_caption(tests: Sequence[MeasureTest], metric: str, *,
+                       kind: str = "a time course",
+                       own: str = "mean is drawn as a thin line beside the pooled line") -> str:
     """The caption under a pooled time course of *metric*, which has no model and is
-    never corrected (plan decision 9): whether each experiment's own line is drawn."""
+    never corrected (plan decision 9): whether each experiment's own line is drawn.
+    *kind* and *own* name another such figure (a survival curve) and what it draws."""
     if not tests:
         return ""
     differ = [t for t in tests if t.verdict.differ]
@@ -422,13 +443,18 @@ def timecourse_caption(tests: Sequence[MeasureTest], metric: str) -> str:
         where = ("" if len(tests) == 1
                  else " in " + ", ".join(t.phase for t in differ))
         lowest = min(t.verdict.p for t in differ if t.verdict.p is not None)
-        return (f"Not corrected: a time course has no model.  The experiments differ "
+        return (f"Not corrected: {kind} has no model.  The experiments differ "
                 f"for {metric}{where} ({shared.format_p(lowest)}), so each experiment's own "
-                f"mean is drawn as a thin line beside the pooled line.")
+                f"{own}.")
     reasons = {t.verdict.why_not for t in tests if t.verdict.why_not}
     if reasons and len(reasons) == 1 and all(t.verdict.why_not for t in tests):
         return f"Pooled as measured: {reasons.pop()}."
     return f"Pooled as measured: the experiments do not differ for {metric}."
+
+
+def differ_in(tests: Sequence[MeasureTest]) -> bool:
+    """Whether the experiments differ in any of *tests*."""
+    return any(t.verdict.differ for t in tests)
 
 
 def stats_lines(tests: Sequence[MeasureTest]) -> list[str]:

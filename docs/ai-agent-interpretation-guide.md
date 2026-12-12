@@ -369,8 +369,8 @@ analyses a Member; a Member with no saved summary is left out.
 | `<name>_YokedComparison.csv` | yoked group × window | each `yoked_comparison.csv` |
 | `<name>_Excluded.csv` | excluded chamber | `Experiment, DFM, Chamber, Source, Note`. `Source` is `manual` (from `remove_chambers.csv`) or `auto` (from `removed_chambers.csv`). For a manual row, `Note` holds the exclusion group's name, not the reason; read the Member's `remove_chambers.csv` for the reason |
 | `<name>_Stats.txt` | — | the pooled statistics (section 9.4) |
-| `<name>_ExperimentTests.csv` | measure × Facet × table | with `experiment_factor` on (section 9.3) and two or more Members pooled: `table, measure, facet, experiment_factor, experiment_p, corrected, interaction_p, note, scale, change`. `table` is the stem of the table tested (`Summary_Facet`, `Summary`, `LightSummary_Facet`, `LightSummary`); `scale` is `difference` or `factor` (a count or a rate, fitted through a log link); `change` is what the correction did to each Member's values (`rep1 +0.11; rep2 -0.11`, or `rep1 ×1.2`) |
-| `<name>_Summary_Facet_corrected.csv` (or `_Summary_corrected.csv`), `<name>_LightSummary_Facet_corrected.csv` (or `_LightSummary_corrected.csv`) | as the table it sits beside | only where some measure's Members differ (`corrected` true above): the identifying columns (Experiment, DFM, Chamber, Group, Wells, Treatment, the design factors, Role, Facet, FacetRange) and one column per corrected measure, holding the values the pooled figures draw, moved to the average Member where they differed and as measured elsewhere. Licks there are on the scale the figures draw (fourth roots when transformed). **The tables as measured are unchanged**: take every reported number from them, and the corrected tables only to check a figure |
+| `<name>_ExperimentTests.csv` | measure × Facet × table | with `experiment_factor` on (section 9.3) and two or more Members pooled: `table, measure, facet, experiment_factor, experiment_p, corrected, interaction_p, note, scale, change`. `table` is the stem of the table tested (`Summary_Facet`, `Summary`, `LightSummary_Facet`, `LightSummary`; under the Ratio module `BreakingPoint` and `PairedYokedDiff`); `scale` is `difference` or `factor` (a count or a rate, fitted through a log link); `change` is what the correction did to each Member's values (`rep1 +0.11; rep2 -0.11`, or `rep1 ×1.2`) |
+| `<name>_Summary_Facet_corrected.csv` (or `_Summary_corrected.csv`), `<name>_LightSummary_Facet_corrected.csv` (or `_LightSummary_corrected.csv`); under the Ratio module `<name>_BreakingPoint_corrected.csv` and `<name>_PairedYokedDiff_corrected.csv` | as the table it sits beside | only where some measure's Members differ (`corrected` true above): the identifying columns (Experiment, DFM, Chamber, Group, Wells, Treatment, the design factors, Role, Facet, FacetRange, PairedChamber, YokedChambers, Censored) and one column per corrected measure, holding the values the pooled figures draw, moved to the average Member where they differed and as measured elsewhere. Licks there are on the scale the figures draw (fourth roots when transformed). **The tables as measured are unchanged**: take every reported number from them, and the corrected tables only to check a figure |
 | `ai_summary.txt` | — | an optional narrative written by a language model from the report's content; it is deleted whenever the Combined Analysis is rebuilt. Treat it as secondary and check every claim in it against the tables |
 
 Outside `analysis/`: `<name>_report.pdf` (the Project Report, which adds what
@@ -1165,10 +1165,26 @@ and two or more Members pooled:
   Members (the model with Treatment × Experiment against the one without). It
   is a warning, never in the headline. When it is < 0.05 say that the pooled
   result averages Members that disagree, and look at each Member, as above.
-- Not covered: the Role comparison and the Treatment control (Dunnett), the
-  breaking point figures and the paired − yoked time course.
+- Under the Ratio module the breaking point (`table` `BreakingPoint`, a count,
+  so a factor) and the Paired-Yoked Difference (`PairedYokedDiff`, the report
+  Facets) are tested too, and their figures corrected where `experiment_p` <
+  0.05.
 - A pooled time course is never corrected. Where the Members differ for its
-  measure, each Member's own mean is a thin line beside the pooled line.
+  measure, each Member's own mean is a thin line beside the pooled line. The
+  paired − yoked cumulative licks follow `dLicksA` of `PairedYokedDiff`; the
+  still-responding curve, a survival curve, follows the breaking point and
+  draws each Member's own curve thin.
+- The control comparisons (Project Report only, not in `_Stats.txt`) take the
+  Experiment as a fixed factor too: the Role comparison's **p** is
+  `Value ~ Role + Experiment` within each treatment; the Treatment control's
+  is `Value ~ level + Experiment` within each stratum, each level against the
+  control, Holm-adjusted across the levels (Dunnett's family). **p (pooled)**
+  is the Welch or Dunnett test, **p (experiments)** whether the Members differ
+  there; the highlight follows **p**. Their dot plots are corrected where the
+  Members differ; no corrected table is written for them.
+- The *Paired against yoked* figure (paired against yoked value per group) is
+  never corrected: no model is fitted to either value, only to their
+  difference. Its caption says whether the Members differ for it.
 
 With `experiment_factor: false`, or one Member, none of this is written:
 `_Stats.txt` has no `p_fixed` and stars on `p_pooled`, as before.

@@ -183,9 +183,12 @@ builds the Combined Analysis first when there is none.
 With [the experiment as a factor](concepts-project.md#the-experiment-as-a-factor) (on unless
 the Project turns it off), a pooled figure of a measure whose experiments differ is
 corrected to the average experiment before pooling, and every pooled figure of a tested
-measure says under it whether it was, with the p value; a time course draws each
-experiment's own thin line instead. A Project of one member, or one with the option off, is
-reported as before.
+measure says under it whether it was, with the p value; a time course (and the breaking
+point's still-responding curve) draws each experiment's own thin line instead. The control
+comparisons' **p** has the experiment as a fixed factor, with **p (pooled)** and **p
+(experiments)** beside it, and their dot plots are corrected where the experiments differ;
+the Paired against yoked figure is never corrected, and says why. A Project of one member,
+or one with the option off, is reported as before.
 
 The **Generation** column is read from each member's saved outputs, so it needs no load. The
 **Note** column appears only when some member needs one: *no training information*, for a

@@ -865,13 +865,16 @@ def build_timecourse(df: pd.DataFrame, spec: PlotSpec, style: PlotStyle, *,
     return _with_caption(g, caption, style, 1)
 
 
-def breaking_point_data(frame: pd.DataFrame) -> pd.DataFrame:
+def breaking_point_data(frame: pd.DataFrame, *,
+                        values: pd.Series | None = None) -> pd.DataFrame:
     """Tidy Breaking Point rows: Treatment, BreakingPoint, Censored
     [, BreakMin, Experiment].
 
     *frame* is a stacked ``pr_breaking_point.csv`` (one row per chamber group).
     ``BreakMin`` is kept when present (time scatter); treatment plots need only
-    Treatment and BreakingPoint.
+    Treatment and BreakingPoint.  *values*, one per row of *frame*, replaces
+    the Breaking Point: the values a Project moved to the average experiment
+    (:func:`pooled_data`).
     """
     cols = ["Treatment", "BreakMin", "BreakingPoint", "Censored"]
     if frame is None or frame.empty:
@@ -881,7 +884,8 @@ def breaking_point_data(frame: pd.DataFrame) -> pd.DataFrame:
         return pd.DataFrame(columns=cols)
     out = pd.DataFrame({
         "Treatment": frame["Treatment"].astype(str).str.strip(),
-        "BreakingPoint": pd.to_numeric(frame["BreakingPoint"], errors="coerce"),
+        "BreakingPoint": pd.to_numeric(frame["BreakingPoint"] if values is None
+                                       else values.reindex(frame.index), errors="coerce"),
     })
     if "BreakMin" in frame.columns:
         out["BreakMin"] = pd.to_numeric(frame["BreakMin"], errors="coerce")
@@ -899,11 +903,12 @@ def breaking_point_data(frame: pd.DataFrame) -> pd.DataFrame:
 
 
 def build_breaking_point_scatter(df: pd.DataFrame, spec: PlotSpec,
-                                 style: PlotStyle):
+                                 style: PlotStyle, *, caption: str = ""):
     """One point per chamber group: Breaking Point vs Test-phase minutes.
 
     Open symbols are censored (still responding at the end of the Test window);
-    filled symbols are observed breaks.
+    filled symbols are observed breaks.  *caption*, a pooled figure's word on
+    the experiments, is printed under it.
     """
     import plotnine as p9
 
@@ -931,7 +936,7 @@ def build_breaking_point_scatter(df: pd.DataFrame, spec: PlotSpec,
          + p9.labs(title=spec.title or "",
                    x=spec.x_label or "Time since training end (min)",
                    y=spec.y_label or "Breaking point",
-                   caption=("Open: censored (still responding at Test end)"
+                   caption=(None if caption else _CENSORED_NOTE
                             if bool(censored.any()) else None)))
     if not observed.empty:
         g = g + p9.geom_point(
@@ -949,17 +954,16 @@ def build_breaking_point_scatter(df: pd.DataFrame, spec: PlotSpec,
     if spec.y_limits:
         g = g + p9.coord_cartesian(ylim=tuple(float(v) for v in spec.y_limits))
     ## Treatment is not on the x axis — the colour legend is required.
-    return g + _theme_for(style, n_facets=1,
-                          height_mm=effective_height_mm(style, spec),
-                          show_legend=True)
+    return _with_bp_caption(g, style, spec, caption, bool(censored.any()), legend=True)
 
 
 def build_breaking_point_by_treatment(df: pd.DataFrame, spec: PlotSpec,
-                                      style: PlotStyle):
+                                      style: PlotStyle, *, caption: str = ""):
     """One point per chamber group: Breaking Point by Treatment (no facets).
 
     Open symbols are censored; filled symbols are observed.  Mean ± SEM overlays
-    each treatment when the style's mean form is not a box plot.
+    each treatment when the style's mean form is not a box plot.  *caption*, a
+    pooled figure's word on the experiments, is printed under it.
     """
     import plotnine as p9
 
@@ -985,7 +989,7 @@ def build_breaking_point_by_treatment(df: pd.DataFrame, spec: PlotSpec,
          + p9.labs(title=spec.title or "",
                    x=spec.x_label or "",
                    y=spec.y_label or "Breaking point",
-                   caption=("Open: censored (still responding at Test end)"
+                   caption=(None if caption else _CENSORED_NOTE
                             if bool(censored.any()) else None)))
     boxed = style.geom in ("box", "box+dots")
     if boxed:
@@ -1036,17 +1040,35 @@ def build_breaking_point_by_treatment(df: pd.DataFrame, spec: PlotSpec,
         g = g + p9.coord_cartesian(ylim=tuple(float(v) for v in spec.y_limits))
     ## Treatments are named on the x axis — hide the colour legend unless
     ## member shapes need room beside it.
-    return g + _theme_for(style, n_facets=1,
-                          height_mm=effective_height_mm(style, spec),
-                          show_legend=mark)
+    return _with_bp_caption(g, style, spec, caption, bool(censored.any()), legend=mark)
+
+
+#: What an open point is, under a breaking point figure.
+_CENSORED_NOTE = "Open: censored (still responding at Test end)"
+
+
+def _with_bp_caption(g, style: PlotStyle, spec: PlotSpec, caption: str, censored: bool, *,
+                     legend: bool):
+    """A breaking point figure's theme, and under it the pooled figure's word on
+    the experiments when there is one, followed by what an open point is; as
+    before without one."""
+    if not caption:
+        return g + _theme_for(style, n_facets=1, height_mm=effective_height_mm(style, spec),
+                              show_legend=legend)
+    text = caption + (f"  {_CENSORED_NOTE}." if censored else "")
+    g = g + _theme_for(style, n_facets=1,
+                       height_mm=effective_height_mm(style, spec)
+                       + _caption_height_mm(text, style, 1),
+                       show_legend=legend)
+    return _with_caption(g, text, style, 1)
 
 
 def build_figure(plot_id: str, df: pd.DataFrame, spec: PlotSpec,
                  style: PlotStyle, *, caption: str = "",
                  experiment_lines: bool = False):
     """Dispatch to the builder for *plot_id*'s family.  *caption* and
-    *experiment_lines* are a pooled figure's (:class:`PooledData`); a
-    Breaking Point figure takes neither."""
+    *experiment_lines* are a pooled figure's (:class:`PooledData`); only a
+    time course draws experiment lines."""
     family = family_of(plot_id)
     if family == FAMILY_TIMECOURSE:
         return build_timecourse(df, spec, style, caption=caption,
@@ -1054,8 +1076,8 @@ def build_figure(plot_id: str, df: pd.DataFrame, spec: PlotSpec,
     if family == FAMILY_SCATTER:
         builder = PLOT_TYPES.get(plot_id, {}).get("builder", "breaking_time")
         if builder == "breaking_treatment":
-            return build_breaking_point_by_treatment(df, spec, style)
-        return build_breaking_point_scatter(df, spec, style)
+            return build_breaking_point_by_treatment(df, spec, style, caption=caption)
+        return build_breaking_point_scatter(df, spec, style, caption=caption)
     return build_faceted(df, spec, style, caption=caption)
 
 
@@ -1184,6 +1206,11 @@ def frame_for(plot_id: str, facet, binned, project=None):
     return project_source_frame(project, source) if project is not None else None
 
 
+#: The Paired-Yoked Difference measure whose experiments' test the Paired −
+#: yoked time course follows: its cumulative licks end at it.
+PR_DIFF_TESTED = "dLicksA"
+
+
 @dataclass
 class PooledData:
     """What a Project's pooled figure draws: its tidy *data*, the *caption*
@@ -1207,9 +1234,12 @@ def pooled_data(project, plot_id: str, source: pd.DataFrame | None, *,
     the model's own estimates, and captioned either way.  A time course is
     never corrected: where the experiments differ for its measure (tested on
     *facet*, the feeding table) each experiment's own line is drawn beside
-    the pooled one.  The Breaking Point figures and the Paired − yoked time
-    course are drawn as before.  *label_order* is the Facet order of the
-    feeding table; another source gives its own."""
+    the pooled one.  The Breaking Point figures are corrected as a faceted
+    figure is, from the breaking point's own test; the Paired − yoked time
+    course, never corrected, draws each experiment's line where the
+    experiments differ for the paired − yoked difference in licks (Test
+    phase).  *label_order* is the Facet order of the feeding table; another
+    source gives its own."""
     from . import experiment_factor as ef
 
     info = PLOT_TYPES[plot_id]
@@ -1219,13 +1249,27 @@ def pooled_data(project, plot_id: str, source: pd.DataFrame | None, *,
     transformed = licks_transformed(project, plot_id)
     tests_of = getattr(project, "figure_tests", None)
     if family == FAMILY_SCATTER:
-        return PooledData(breaking_point_data(source))
+        tests = (tests_of(source, "BreakingPoint", table=ef.BREAKING)
+                 if tests_of is not None and source is not None else [])
+        values = None
+        if tests and "Experiment" in source.columns:
+            values = ef.corrected_values(tests, pd.to_numeric(source["BreakingPoint"],
+                                                              errors="coerce"),
+                                         source["Experiment"])
+        return PooledData(breaking_point_data(source, values=values),
+                          ef.figure_caption(tests))
     if family == FAMILY_TIMECOURSE:
         data = timecourse_data(source, metric, transformed=transformed)
-        if where != "binned" or tests_of is None:
+        if tests_of is None or where not in ("binned", "pr_diff"):
             return PooledData(data)
-        tests = tests_of(facet, metric, transformed=transformed)
-        return PooledData(data, ef.timecourse_caption(tests, metric),
+        if where == "pr_diff":
+            diff = getattr(project, "combined_diff_frame", lambda: None)()
+            tests = tests_of(diff, PR_DIFF_TESTED, table=ef.DIFF)
+            measure = "the paired − yoked difference in licks"
+        else:
+            tests = tests_of(facet, metric, transformed=transformed)
+            measure = metric
+        return PooledData(data, ef.timecourse_caption(tests, measure),
                           any(t.verdict.differ for t in tests))
     order = label_order if where == "facet" else facet_order(source)
     tests = []

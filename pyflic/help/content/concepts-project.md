@@ -85,8 +85,10 @@ With it on, and more than one member pooled:
   joint test of the experiment in that model. The measures are those the Combined Analysis
   compares between treatments (the preference indexes, licks, events and bout durations;
   the time between events on a single-well recording) and the light table's headline
-  measures. A count or a rate — licks, events, Activations, licks per minute lit or dark —
-  is fitted through a log link (a quasi-Poisson model), so that its correction is a factor.
+  measures; under the Ratio module, the breaking point and the Paired-Yoked Difference
+  (Test phase). A count or a rate — licks, events, Activations, licks per minute lit or
+  dark, the breaking point — is fitted through a log link (a quasi-Poisson model), so that
+  its correction is a factor.
 - **Where the experiments differ (p < 0.05), the pooled figures correct the measure before
   pooling it.** Each value is moved to the *average experiment*: its experiment's effect,
   as the model estimates it beside the treatments, is taken away, or for a count or a rate
@@ -98,12 +100,18 @@ With it on, and more than one member pooled:
   preview and the Project Report all carry it.
 - **A time course is never corrected**: it has no model. When the experiments differ for
   its measure, each experiment's own mean is drawn as a thin line beside the pooled line,
-  and the caption says so.
+  and the caption says so. The paired − yoked cumulative licks follow the Paired-Yoked
+  Difference's `dLicksA`, and the breaking point's still-responding curve, a survival curve,
+  follows the breaking point: where its experiments differ, each experiment's own curve is
+  drawn thin beside the pooled one.
 - **The tables as measured are written as they always were.** Beside each table a pooled
   figure draws from goes a corrected table of the values the figures show, for each
   measure the experiments differ for: `<project>_Summary_Facet_corrected.csv` (or
   `<project>_Summary_corrected.csv` without Facets) and `<project>_LightSummary_Facet_corrected.csv`
-  (or `<project>_LightSummary_corrected.csv`). It keeps the table's Experiment, DFM,
+  (or `<project>_LightSummary_corrected.csv`); under the Ratio module,
+  `<project>_BreakingPoint_corrected.csv` and `<project>_PairedYokedDiff_corrected.csv`,
+  whose values the breaking point figures and the paired − yoked dot plots draw. It keeps
+  the table's Experiment, DFM,
   Chamber, Treatment, design factors and Facet columns. `<project>_ExperimentTests.csv`
   lists every test: the table, measure and Facet, `experiment_p`, whether it was
   `corrected`, the `interaction_p`, a `note`, the `scale` (difference or factor) and the
@@ -122,9 +130,21 @@ its Statistics open with the table of the tests. A Project of one member has no 
 is analysed as before. With the option off nothing of this is written or said: the Combined
 Analysis, the figures and the report are as they were.
 
-The type's control comparisons (the Role comparison and the comparison with the Control
-level), the breaking point figures and the paired − yoked time course are not changed by
-the option.
+**The type's control comparisons** (see [Control comparisons](concepts-experiment-types.md#control-comparisons))
+take the experiment in the Project Report too. The Role comparison's **p** is the Role's
+p in `Value ~ Role + Experiment` on each treatment's chambers; the Treatment control's
+**p** is each level's p against the control in `Value ~ level + Experiment` on the
+chambers held at the same levels, Holm-adjusted across the levels compared with the
+control (the family Dunnett's test holds). **p (pooled)** beside it is the pooled Welch or
+Dunnett test, and **p (experiments)** whether the experiments differ there; the highlight
+follows **p**, an interaction is a warning under the table, and the dot plot under it is
+corrected where the experiments differ, with its caption. These comparisons are in the
+Project Report alone, so no corrected table is written for them.
+
+**The Paired against yoked figure** (one point per yoked group, the paired value against
+the yoked) is never corrected: no model is fitted to the paired or the yoked value it plots,
+only to their difference, which the tables above it test with the experiment as a fixed
+factor. Its caption says whether the experiments differ for that difference.
 
 ## The design is an authority
 

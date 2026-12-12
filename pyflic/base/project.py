@@ -47,6 +47,11 @@ DIFF_TEST_METRICS: tuple[str, ...] = (
     "dLicksA", "dLicksB", "dEventsA", "dEventsB", "dPI", "dMedDurationA", "dPersistA",
 )
 
+#: The breaking point table's measures the statistics compare, and so the
+#: Experiment as a factor tests and its figures correct.
+BREAKING_TESTED: tuple[str, ...] = (
+    "BreakingPoint", "SimulatedYokedBreakingPoint", "dBreakingPoint")
+
 PROJECT_FILENAME = "project.yaml"
 #: The per-Experiment config.  A Project never has one of its own: the shared
 #: design lives in ``project.yaml`` and each Member carries this file.
@@ -2145,13 +2150,14 @@ class Project:
         summary.to_csv(path, index=False, na_rep="NA")
         written.append(path)
         diff = self.combined_diff_frame()
+        breaking = self.combined_breaking_point_frame()
         ## A pooled table no Member backs any more must not outlive the
         ## rebuild, as the light tables below: the figures read
         ## _Summary_Facet.csv before _Summary.csv, so one left from when the
         ## design was faceted drew the old Facets.
         for stem, frame in (("Summary_Facet", facet), ("PairedYokedDiff", diff),
                             ("LightQC", self.combined_light_qc_frame()),
-                            ("BreakingPoint", self.combined_breaking_point_frame())):
+                            ("BreakingPoint", breaking)):
             path = os.path.join(self.analysis_path, f"{self.name}_{stem}.csv")
             if frame is not None:
                 frame.to_csv(path, index=False, na_rep="NA")
@@ -2174,11 +2180,12 @@ class Project:
         ## The Experiment as a factor: the tests behind every pooled figure,
         ## and beside each table a figure draws from, the values it shows
         ## once corrected.  Neither outlives a rebuild that has none.
-        results = self.experiment_results(summary, facet, light)
+        results = self.experiment_results(summary, facet, light, diff=diff, breaking=breaking)
         written += self._write_experiment_tables(results, {
             "Summary": summary, "Summary_Facet": facet,
             "LightSummary": light.get("LightSummary"),
-            "LightSummary_Facet": light.get("LightSummary_Facet")})
+            "LightSummary_Facet": light.get("LightSummary_Facet"),
+            "BreakingPoint": breaking, "PairedYokedDiff": diff})
         path = os.path.join(self.analysis_path, f"{self.name}_Stats.txt")
         with open(path, "w", encoding="utf-8") as handle:
             handle.write(self.stats_text(summary, facet, diff, experiment=results))
@@ -2327,12 +2334,19 @@ class Project:
         one observation per Chamber Group, for the type's report Facets."""
         if diff is None or diff.empty:
             return []
-        facets = self.experiment_type.report_facets() or \
-            list(dict.fromkeys(diff["Facet"].astype(str)))
-        frames = [(label, diff[diff["Facet"].astype(str) == label])
-                  for label in facets]
+        frames = self._diff_frames(diff)
         metrics = [c for c in DIFF_TEST_METRICS if c in diff.columns]
         return self._compare_frames(frames, metrics)
+
+    def _diff_frames(self, diff: pd.DataFrame | None) -> list[tuple[str, pd.DataFrame]]:
+        """The Paired-Yoked Difference's rows for each of the type's report
+        Facets (every Facet it holds when the type names none), as its
+        statistics and its figures read them."""
+        if diff is None or diff.empty or "Facet" not in diff.columns:
+            return []
+        facets = self.experiment_type.report_facets() or \
+            list(dict.fromkeys(diff["Facet"].astype(str)))
+        return [(label, diff[diff["Facet"].astype(str) == label]) for label in facets]
 
     def diff_zero_rows(self, diff: pd.DataFrame | None) -> list[dict]:
         """Per treatment, is the pooled Paired-Yoked Difference non-zero?  One
@@ -2344,10 +2358,7 @@ class Project:
             return []
         from .analytics import zero_tests
 
-        facets = self.experiment_type.report_facets() or \
-            list(dict.fromkeys(diff["Facet"].astype(str)))
-        frames = [(label, diff[diff["Facet"].astype(str) == label])
-                  for label in facets]
+        frames = self._diff_frames(diff)
         metrics = [c for c in DIFF_TEST_METRICS if c in diff.columns]
         return zero_tests(frames, metrics, mixed_p0=self._mixed_p0, fixed_p0=self.fixed_p0)
 
@@ -2469,7 +2480,22 @@ class Project:
         the light table drawn from, read when not given."""
         if table == experiment_factor_mod.LIGHT:
             return self.light_headline_metrics(frame)
+        if table == experiment_factor_mod.BREAKING:
+            return list(BREAKING_TESTED)
+        if table == experiment_factor_mod.DIFF:
+            return list(DIFF_TEST_METRICS)
         return self.metrics()
+
+    def _table_frames(self, frame: pd.DataFrame, table: str) -> list[tuple[str, pd.DataFrame]]:
+        """*frame*'s rows as the statistics of *table* split them: by Facet
+        (the feeding and light tables), the type's report Facets (the
+        Paired-Yoked Difference), or the Test phase whole (the breaking
+        point, one row per chamber group)."""
+        if table == experiment_factor_mod.BREAKING:
+            return [("Test", frame)]
+        if table == experiment_factor_mod.DIFF:
+            return self._diff_frames(frame)
+        return self._facet_frames(frame, frame)
 
     def figure_tests(self, frame: pd.DataFrame | None, metric: str, *,
                      transformed: bool = False,
@@ -2481,17 +2507,41 @@ class Project:
         if not self.experiment_factor or frame is None or frame.empty \
                 or metric not in self.tested_measures(table, frame):
             return []
-        return self.experiment_tests(self._facet_frames(frame, frame), [metric],
+        return self.experiment_tests(self._table_frames(frame, table), [metric],
                                      transformed=transformed)
 
+    def corrected_figure(self, frame: pd.DataFrame | None, metric: str, *,
+                         table: str = experiment_factor_mod.FEEDING,
+                         transformed: bool = False) -> tuple[pd.DataFrame | None, str]:
+        """``(frame, caption)`` for a report figure of *metric* drawn from
+        *frame*: *frame* with *metric* moved to the average experiment where
+        the experiments differ (:meth:`figure_tests`), a copy only when
+        something moved; and the caption that says what was found, ``""``
+        without a test.  *frame* holds the values as stored."""
+        tests = self.figure_tests(frame, metric, transformed=transformed, table=table)
+        if not tests or "Experiment" not in frame.columns:
+            return frame, ""
+        values = experiment_factor_mod.corrected_values(
+            tests, pd.to_numeric(frame[metric], errors="coerce"), frame["Experiment"])
+        if values is not None:
+            frame = frame.copy()
+            frame[metric] = values
+        return frame, experiment_factor_mod.figure_caption(tests)
+
     def experiment_results(self, summary: pd.DataFrame | None, facet: pd.DataFrame | None,
-                           light: dict | None = None) -> list[tuple[str, object]]:
+                           light: dict | None = None, *, diff: pd.DataFrame | None = None,
+                           breaking: pd.DataFrame | None = None
+                           ) -> list[tuple[str, object]]:
         """``[(table, test), ...]``: the experiments' tests on each table a
         pooled figure draws from, named by its stem — the feeding table
         (``Summary_Facet``, or ``Summary`` without Facets) and the light table
-        (``LightSummary_Facet``, or ``LightSummary``).  Nothing when the
-        option is off or one experiment is pooled.  *light* is
-        :meth:`combined_light_frames`, read when not given."""
+        (``LightSummary_Facet``, or ``LightSummary``); under the Ratio module,
+        the breaking point (``BreakingPoint``) and the Paired-Yoked Difference
+        (``PairedYokedDiff``), whose figures are corrected too.  Nothing when
+        the option is off or one experiment is pooled.  *light*, *diff* and
+        *breaking* are :meth:`combined_light_frames`,
+        :meth:`combined_diff_frame` and :meth:`combined_breaking_point_frame`,
+        read when not given."""
         if not self.experiment_factor:
             return []
         out: list[tuple[str, object]] = []
@@ -2507,6 +2557,16 @@ class Project:
             out += [(stem, test) for test in self.experiment_tests(
                 self._facet_frames(source, source),
                 self.light_headline_metrics(light.get("LightSummary")))]
+        if self.experiment_type.has_module("ratio"):
+            breaking = self.combined_breaking_point_frame() if breaking is None else breaking
+            if breaking is not None and not breaking.empty:
+                out += [("BreakingPoint", test) for test in self.experiment_tests(
+                    self._table_frames(breaking, experiment_factor_mod.BREAKING),
+                    [m for m in BREAKING_TESTED if m in breaking.columns])]
+            diff = self.combined_diff_frame() if diff is None else diff
+            if diff is not None and not diff.empty:
+                out += [("PairedYokedDiff", test) for test in self.experiment_tests(
+                    self._diff_frames(diff), [m for m in DIFF_TEST_METRICS if m in diff.columns])]
         return out
 
     @staticmethod
@@ -2522,7 +2582,7 @@ class Project:
     #: the values its figures show.
     CORRECTED_KEEP: tuple[str, ...] = (
         "Experiment", "DFM", "Chamber", "Group", "Wells", "Treatment", "Role",
-        "Facet", "FacetRange")
+        "Facet", "FacetRange", "PairedChamber", "YokedChambers", "Censored")
 
     def corrected_tables(self, results: list[tuple[str, object]],
                          frames: dict[str, pd.DataFrame | None]) -> dict[str, pd.DataFrame]:
@@ -2535,7 +2595,9 @@ class Project:
         keep = [*self.CORRECTED_KEEP[:6], *self.design_factors, *self.CORRECTED_KEEP[6:]]
         for stem, frame in frames.items():
             tests = [test for table, test in results if table == stem]
-            transformed = self.transform_licks and not stem.startswith("Light")
+            ## Only the feeding summaries hold Licks on the fourth-root
+            ## scale; every other table's values are as it stores them.
+            transformed = self.transform_licks and stem.startswith("Summary")
             table = experiment_factor_mod.corrected_table(
                 frame, tests,
                 lambda metric, f=frame, t=transformed: _metric_values(f, metric, transformed=t),

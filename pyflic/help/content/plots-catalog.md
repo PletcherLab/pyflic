@@ -359,6 +359,13 @@ Open symbols are censored (still responding at the end of the Test window).
 Treatment on the x axis and Breaking Point on y (no Phase/Role facets). Open symbols are
 censored; mean ± SEM overlays each treatment.
 
+In a Project with [the experiment as a factor](concepts-project.md#the-experiment-as-a-factor),
+both breaking point figures are drawn corrected for the experiment (by a factor: the
+breaking point is a count) where the members' breaking points differ, with a caption saying
+which. `timecourse_pr_diff` is never corrected: where the members differ for the Test
+phase's paired − yoked difference in sucrose licks (`dLicksA`), each member's own mean is
+drawn as a thin line, and its caption says so.
+
 **Training-aligned traces** (`plot_pr_cumulative_licks`) — per DFM, one panel per chamber
 group: paired and yoked cumulative sucrose-well licks since training end (the paired fly's
 alone in a solo group), with the bins in which the group's light was on drawn as points and

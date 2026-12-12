@@ -581,12 +581,13 @@ def _control_blocks(project, summary: pd.DataFrame, facet) -> tuple[list[Any], s
                                              transformed=project.transform_licks)
     elif roles is not None:
         blocks += cc.role_blocks(frames, roles, plot_frame=plot_frame, facet_col=facet_col,
-                                 well_names=names, two_well=two_well, pooled=True)
+                                 well_names=names, two_well=two_well, pooled=True,
+                                 experiment=project.experiment_factor)
     if factor is not None:
         blocks += cc.control_blocks(
             frames, factor, etype.control_level(project.design_global), factors=factors,
             plot_frame=plot_frame, facet_col=facet_col, well_names=names,
-            two_well=two_well, pooled=True)
+            two_well=two_well, pooled=True, experiment=project.experiment_factor)
     return blocks, led
 
 
@@ -790,7 +791,8 @@ def _yoked_blocks(project) -> list[Any]:
                          "differ?"),
             *tables,
             *yr.yoked_figure_blocks(frame, well_names=names, factors=factors,
-                                    transformed=project.transform_licks)]
+                                    transformed=project.transform_licks,
+                                    experiment=project.experiment_factor)]
 
 
 def _ai_blocks(project) -> list[Any]:

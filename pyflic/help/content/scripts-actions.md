@@ -143,7 +143,8 @@ comparisons of the headline metrics of the Paradigm Families the members' progra
 With [the experiment as a factor](concepts-project.md#the-experiment-as-a-factor) and more
 than one member pooled, it writes `<project>_ExperimentTests.csv` and, beside a table whose
 measures the experiments differ for, its `_corrected.csv` (`<project>_Summary_Facet_corrected.csv`,
-`<project>_LightSummary_Facet_corrected.csv`, or their unfaceted names).
+`<project>_LightSummary_Facet_corrected.csv`, or their unfaceted names; under the Ratio
+module, `<project>_BreakingPoint_corrected.csv` and `<project>_PairedYokedDiff_corrected.csv`).
 
 ## `metric` and `mode`
 

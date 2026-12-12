@@ -355,3 +355,211 @@ def test_the_report_says_what_was_corrected(tmp_path):
     assert any("p (experiments)" in t.frame.columns for t in tables)
     headline = next(t for t in tables if "p (pooled)" in t.frame.columns)
     assert "Pooled test" in headline.frame.columns
+
+
+# --------------------------------------------------------------------------- the rest of the Project statistics
+
+
+def test_a_wells_own_count_is_fitted_through_a_log_link():
+    assert ef.link_for("LicksA") == "log" and ef.link_for("EventsB") == "log"
+    assert ef.link_for("BreakingPoint") == "log"
+    assert ef.link_for("dLicksA") == "identity" and ef.link_for("PI") == "identity"
+
+
+def test_each_level_against_the_control_is_holm_adjusted_as_dunnetts_family():
+    data = _observations({"rep1": 0.0, "rep2": 1.0})
+    third = data[data["Treatment"] == "Ctrl"].assign(Treatment="Mid")
+    third["Value"] += 0.1
+    data = pd.concat([data, third], ignore_index=True)
+    against = ef.fixed_pairs(data, against="Ctrl")
+    assert set(against) == {("Ctrl", "Exp"), ("Ctrl", "Mid")}
+    two = ef.fixed_pairs(data[data["Treatment"] != "Mid"], against="Ctrl")
+    assert set(two) == {("Ctrl", "Exp")}
+    ## Two levels against the control: Holm makes the larger p no smaller.
+    raw = ef.fixed_pairs(data[data["Treatment"] != "Exp"], against="Ctrl")
+    assert against[("Ctrl", "Mid")] >= raw[("Ctrl", "Mid")] - 1e-12
+    assert ef.fixed_pairs(data, against="Nothing") == {}
+
+
+def _roles(effects: dict[str, float], *, n: int = 5, seed: int = 1) -> pd.DataFrame:
+    """Chambers of two Roles and two genotypes in each experiment, Self 5
+    above Unlit, Gr5a 4 above w1118, the experiment adding *effects[e]*."""
+    rng = np.random.default_rng(seed)
+    rows = []
+    for e, shift in effects.items():
+        for genotype, g in (("w1118", 0.0), ("Gr5a", 4.0)):
+            for role, r in (("Self", 5.0), ("Unlit", 0.0)):
+                for k in range(n):
+                    rows.append({"Treatment": "T1", "Experiment": e, "DFM": 1 + k % 2,
+                                 "Genotype": genotype, "Role": role,
+                                 "Licks": 50 + shift + g + r + rng.normal(0, 1.0)})
+    return pd.DataFrame(rows)
+
+
+def test_the_role_comparison_has_the_experiment_in_it():
+    from pyflic.base import control_comparisons as cc
+
+    frame = _roles({"rep1": 0.0, "rep2": 20.0})
+    frames = [("Whole recording", frame)]
+    before = cc.role_rows(frames, ("Self", "Unlit"), ["Licks"])
+    assert all(r["p_fixed"] is None and r["experiment_test"] is None for r in before)
+    rows = cc.role_rows(frames, ("Self", "Unlit"), ["Licks"], experiment=True)
+    (row,) = rows
+    assert row["p_fixed"] < 1e-6 and row["p_fixed"] < row["p"]
+    assert row["significant"] is True
+    test = row["experiment_test"]
+    assert test.corrected and test.link == "log" and test.phase == "T1"
+
+    blocks = cc.role_blocks(frames, ("Self", "Unlit"), plot_frame=frame, pooled=True,
+                            experiment=True)
+    table = next(b for b in blocks if isinstance(b, rl.Table))
+    assert {"p", "p (pooled)", "p (experiments)"} <= set(table.frame.columns)
+    assert table.frame["p"].iloc[0] == pytest.approx(row["p_fixed"])
+    assert table.frame["p (pooled)"].iloc[0] == pytest.approx(row["p"])
+    plot = next(b for b in blocks if isinstance(b, rl.Plot))
+    assert plot.caption.startswith("Corrected for the experiment")
+    member = cc.role_blocks(frames, ("Self", "Unlit"), plot_frame=frame)
+    assert "p (pooled)" not in next(b for b in member if isinstance(b, rl.Table)).frame
+
+
+def test_the_treatment_control_has_the_experiment_in_it():
+    from pyflic.base import control_comparisons as cc
+
+    frame = _roles({"rep1": 0.0, "rep2": 20.0})
+    frames = [("Whole recording", frame)]
+    rows = cc.control_rows(frames, "Genotype", "w1118", ["Genotype", "Role"], ["Licks"],
+                           experiment=True)
+    assert {(r["stratum"], r["level"]) for r in rows} == {("Role Self", "Gr5a"),
+                                                          ("Role Unlit", "Gr5a")}
+    for r in rows:
+        assert r["p_fixed"] is not None and r["p_fixed"] < 0.05 and r["significant"]
+        assert r["experiment_test"].corrected
+    blocks = cc.control_blocks(frames, "Genotype", "w1118", factors=["Genotype", "Role"],
+                               plot_frame=frame, pooled=True, experiment=True)
+    table = next(b for b in blocks if isinstance(b, rl.Table))
+    assert {"p", "p (pooled)", "p (experiments)"} <= set(table.frame.columns)
+    note = next(b for b in blocks if isinstance(b, rl.Paragraph)
+                and b.text.startswith("n and Mean"))
+    assert "Holm-adjusted" in note.text
+    plot = next(b for b in blocks if isinstance(b, rl.Plot))
+    assert plot.caption.startswith("Role Self: Corrected for the experiment")
+
+
+def test_a_comparison_whose_effect_differs_between_experiments_warns():
+    from pyflic.base import control_comparisons as cc
+
+    frame = _roles({"rep1": 0.0, "rep2": 0.0})
+    ## In rep2 the Self chambers lose their lead over Unlit, and more.
+    frame.loc[(frame["Experiment"] == "rep2") & (frame["Role"] == "Self"), "Licks"] -= 15
+    blocks = cc.role_blocks([("Whole recording", frame)], ("Self", "Unlit"),
+                            plot_frame=frame, experiment=True)
+    warning = next(b for b in blocks if isinstance(b, rl.Callout))
+    assert warning.tone == "warning" and "the Role's effect differs" in warning.text
+
+
+def _breaking(effects: dict[str, float], n: int = 6) -> pd.DataFrame:
+    rows = []
+    for e, factor in effects.items():
+        for t, base in (("Ctrl", 6), ("Exp", 12)):
+            for k in range(n):
+                rows.append({"Experiment": e, "DFM": 1 + k % 2, "Group": k + 1,
+                             "Treatment": t, "BreakingPoint": round(base * factor) + k % 3,
+                             "Censored": k == 0, "BreakMin": 10.0 + k})
+    return pd.DataFrame(rows)
+
+
+def test_the_breaking_point_figures_are_corrected_by_a_factor(tmp_path):
+    project = Project(_project(tmp_path, SHIFTED))
+    bp = _breaking({"rep1": 1.0, "rep2": 2.0})
+    pooled = pubfigures.pooled_data(project, "dot_pr_breaking_point", bp)
+    assert pooled.caption.startswith("Corrected for the experiment")
+    means = pooled.data.assign(Experiment=bp["Experiment"]).groupby("Experiment")[
+        "BreakingPoint"].mean()
+    assert means["rep2"] / means["rep1"] == pytest.approx(1.0, abs=0.05)
+    figure = pubfigures.build_figure("dot_pr_breaking_point", pooled.data,
+                                     pubfigures.default_spec("dot_pr_breaking_point"),
+                                     pubfigures.PlotStyle(), caption=pooled.caption)
+    said = figure.labels.caption.replace("\n", " ")
+    assert said.startswith(pooled.caption) and "censored" in said
+
+    shown, caption = project.corrected_figure(bp, "BreakingPoint", table=ef.BREAKING)
+    assert caption == pooled.caption and shown is not bp
+    results = [("BreakingPoint", t) for t in project.figure_tests(
+        bp, "BreakingPoint", table=ef.BREAKING)]
+    tables = project.corrected_tables(results, {"BreakingPoint": bp})
+    assert {"Experiment", "Treatment", "Censored", "BreakingPoint"} <= set(
+        tables["BreakingPoint"].columns)
+
+    off = Project(_project(tmp_path / "off", SHIFTED, experiment_factor=False))
+    assert pubfigures.pooled_data(off, "dot_pr_breaking_point", bp).caption == ""
+
+
+def test_the_still_responding_curve_draws_each_experiments_curve():
+    from pyflic.base import report_content as rc
+
+    bp = _breaking({"rep1": 1.0, "rep2": 2.0})
+
+    def steps(figure):
+        return sum(1 for layer in figure.layers if layer.geom.__class__.__name__ == "geom_step")
+
+    assert steps(rc.still_responding_plot(bp)) == 1
+    assert steps(rc.still_responding_plot(bp, experiment_lines=True)) == 2
+    tests = [ef.test_measure(
+        pd.DataFrame({"Treatment": bp["Treatment"], "Experiment": bp["Experiment"],
+                      "Value": bp["BreakingPoint"]}), "BreakingPoint", "Test")]
+    caption = ef.timecourse_caption(tests, "the breaking point", kind="a survival curve",
+                                    own="curve is drawn thin beside the pooled one")
+    assert caption.startswith("Not corrected: a survival curve has no model.")
+
+
+def test_the_paired_against_yoked_figure_says_why_it_is_not_corrected():
+    from pyflic.base import yoked_report as yr
+
+    rng = np.random.default_rng(3)
+    rows = []
+    for e, shift in (("rep1", 0.0), ("rep2", 8.0)):
+        for t in ("Ctrl", "Exp"):
+            for k in range(5):
+                paired, yoked = 30 + shift + rng.normal(0, 1), 20 + rng.normal(0, 1)
+                rows.append({"Experiment": e, "Treatment": t, "Facet": "Whole recording",
+                             "DFM": 1, "Group": k + 1, "PairedLicks": paired,
+                             "YokedLicks": yoked, "dLicks": paired - yoked})
+    frame = pd.DataFrame(rows)
+    (plot,) = yr.yoked_figure_blocks(frame, experiment=True)
+    assert "Not corrected for the experiment" in plot.caption
+    assert "The experiments differ for dLicks" in plot.caption
+    (member,) = yr.yoked_figure_blocks(frame)
+    assert "experiment" not in member.caption
+
+
+def test_the_paired_yoked_time_course_follows_the_difference_in_licks():
+    rng = np.random.default_rng(5)
+    diff = pd.DataFrame([{"Experiment": e, "Treatment": t, "Facet": "Test",
+                          "dLicksA": 40 + shift + (10 if t == "Exp" else 0) + rng.normal(0, 2)}
+                         for e, shift in (("rep1", 0.0), ("rep2", 30.0))
+                         for t in ("Ctrl", "Exp") for _k in range(5)])
+    asked = []
+
+    class Stub:
+        transform_licks = False
+
+        def combined_diff_frame(self):
+            return diff
+
+        def figure_tests(self, frame, metric, *, transformed=False, table=ef.FEEDING):
+            asked.append((metric, table))
+            return [ef.test_measure(ef_data(frame, metric), metric, "Test")]
+
+    def ef_data(frame, metric):
+        return pd.DataFrame({"Treatment": frame["Treatment"], "Experiment": frame["Experiment"],
+                             "Value": frame[metric]})
+
+    curve = pd.DataFrame([{"Experiment": e, "Treatment": t, "Group": k, "Minutes": m,
+                           "DiffCumLicks": m * (1 + k)}
+                          for e in ("rep1", "rep2") for t in ("Ctrl", "Exp")
+                          for k in range(3) for m in (5.0, 10.0)])
+    pooled = pubfigures.pooled_data(Stub(), "timecourse_pr_diff", curve)
+    assert asked == [("dLicksA", ef.DIFF)]
+    assert pooled.experiment_lines
+    assert pooled.caption.startswith("Not corrected: a time course has no model.  The "
+                                     "experiments differ for the paired − yoked difference")

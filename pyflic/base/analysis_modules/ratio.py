@@ -134,6 +134,13 @@ class RatioModule(AnalysisModule):
             return lambda: rc.dot_plot(frame, column, y_label=label, factors=factors,
                                        hline_at=hline)
 
+        ## The Experiment as a factor (the Lab Hub's replicates plan): each
+        ## figure with a model behind it is drawn corrected where the
+        ## experiments differ, and says so under it; the still-responding
+        ## curve, which has none, draws each experiment's own curve instead.
+        def corrected(frame, column, table):
+            return _corrected(project, frame, column, table)
+
         blocks: list = [rl.Heading("Fixed ratio: activations earned" if pr.all_fixed_ratio(bp)
                                    else "Breaking point", level=2)]
         if bp is None:
@@ -149,6 +156,15 @@ class RatioModule(AnalysisModule):
             window = ("" if settings.test_window_min is None else
                       f"  Every Test window was capped at {settings.test_window_min:g} "
                       f"minutes (pr_test_window_min).")
+            from .. import experiment_factor as ef
+
+            figure_tests = getattr(project, "figure_tests", None)
+            bp_tests = (figure_tests(bp, "BreakingPoint", table=ef.BREAKING)
+                        if figure_tests is not None else [])
+            bp_shown, bp_caption = corrected(bp, "BreakingPoint", ef.BREAKING)
+            curve_caption = ef.timecourse_caption(
+                bp_tests, "the breaking point", kind="a survival curve",
+                own="curve is drawn thin beside the pooled one")
             blocks += [
                 rl.Paragraph(
                     f"The number of lick-backed Test light events a paired fly completed "
@@ -158,11 +174,13 @@ class RatioModule(AnalysisModule):
                     f"when their Test window ended, so their counts are lower bounds "
                     f"(censored); the curve and the log-rank test treat them as such, the "
                     f"t-tests and the mixed model enter them as observed.{window}"),
-                rl.Plot(lambda: rc.still_responding_plot(bp, base_font_size=9.5),
-                        height=3.4, title="Still responding"),
+                rl.Plot(lambda: rc.still_responding_plot(
+                    bp, base_font_size=9.5, experiment_lines=ef.differ_in(bp_tests)),
+                        height=3.4, title="Still responding", caption=curve_caption or None),
                 rl.PlotRow([rl.Plot(lambda: rc.censored_dot_plot(
-                    bp, "BreakingPoint", y_label="Light events earned", factors=factors),
-                    title="Breaking point by treatment", width=half)], height=3.0),
+                    bp_shown, "BreakingPoint", y_label="Light events earned", factors=factors),
+                    title="Breaking point by treatment", width=half,
+                    caption=bp_caption or None)], height=3.0),
                 *rc.stats_table(breaking_point_comparisons(
                     bp, mixed_p=project._mixed_p, fixed_p=getattr(project, "fixed_p", None)),
                                 caption="Treatment comparisons: breaking point",
@@ -186,8 +204,13 @@ class RatioModule(AnalysisModule):
                                     "group is one chamber, lit by its own fly alone, so "
                                     "there is no paired − yoked difference.")]
         if test is not None and not test.empty:
+            from .. import experiment_factor as ef
+
             ## A lick difference of transformed licks is on the fourth-root scale.
             licks = rc.metric_label("dLicksA", names, transformed=project.transform_licks)
+            shown = {column: (corrected(test, column, ef.DIFF) if column in test.columns
+                              else (test, ""))
+                     for column in ("dLicksA", "dPI", "dPersistA")}
             blocks += [
                 rl.Heading("Paired − yoked difference, Test phase", level=2),
                 rl.Paragraph("One point per chamber group, pooled across members: the "
@@ -198,17 +221,29 @@ class RatioModule(AnalysisModule):
                              f"last {well_a} feeding event before a pause longer than "
                              f"{settings.gap_min:g} minutes."),
                 rl.PlotRow([
-                    rl.Plot(dot(test, "dLicksA", licks, 0.0), title=licks),
-                    rl.Plot(dot(test, "dPI", rc.metric_label("dPI", names), 0.0),
-                            title=rc.metric_label("dPI", names)),
+                    rl.Plot(dot(shown["dLicksA"][0], "dLicksA", licks, 0.0), title=licks,
+                            caption=shown["dLicksA"][1] or None),
+                    rl.Plot(dot(shown["dPI"][0], "dPI", rc.metric_label("dPI", names), 0.0),
+                            title=rc.metric_label("dPI", names),
+                            caption=shown["dPI"][1] or None),
                 ], height=3.0),
             ]
             if "dPersistA" in test.columns and test["dPersistA"].notna().any():
+                frame, caption = shown["dPersistA"]
                 blocks.append(rl.PlotRow([
-                    rl.Plot(dot(test, "dPersistA", rc.metric_label("dPersistA", names), 0.0),
-                            title=rc.metric_label("dPersistA", names), width=half),
+                    rl.Plot(dot(frame, "dPersistA", rc.metric_label("dPersistA", names), 0.0),
+                            title=rc.metric_label("dPersistA", names), width=half,
+                            caption=caption or None),
                 ], height=3.0))
         return blocks
+
+
+def _corrected(project, frame, column: str, table: str):
+    """``(frame, caption)``: *frame* with *column* corrected for the experiment
+    where a Project's experiments differ (:meth:`Project.corrected_figure`);
+    *frame* and ``""`` from anything that is not a Project with the option."""
+    method = getattr(project, "corrected_figure", None)
+    return method(frame, column, table=table) if method is not None else (frame, "")
 
 
 def _simulated_yoked_blocks(project, bp, settings, factors, names, half) -> list:
@@ -228,6 +263,12 @@ def _simulated_yoked_blocks(project, bp, settings, factors, names, half) -> list
                                "(see each member's summary.txt).", tone="warning")]
         return []
     simulated, difference, zero = project.simulated_yoked_rows(bp)
+    from .. import experiment_factor as ef
+
+    ## Corrected where the experiments differ, as the breaking point is.
+    sim_shown, sim_caption = _corrected(project, sim, "SimulatedYokedBreakingPoint",
+                                        ef.BREAKING)
+    d_shown, d_caption = _corrected(project, sim, "dBreakingPoint", ef.BREAKING)
     return [
         rl.Heading("Simulated yoked breaking point", level=2),
         rl.Paragraph(
@@ -239,13 +280,15 @@ def _simulated_yoked_blocks(project, bp, settings, factors, names, half) -> list
             f"number.  One point per chamber group ({len(sim)} groups)."),
         rl.PlotRow([
             rl.Plot(lambda: rc.censored_dot_plot(
-                sim, "SimulatedYokedBreakingPoint", y_label="Simulated light events",
+                sim_shown, "SimulatedYokedBreakingPoint", y_label="Simulated light events",
                 censored_col="SimulatedYokedCensored", factors=factors),
-                title="Simulated yoked breaking point", width=half),
-            rl.Plot(lambda: rc.dot_plot(sim, "dBreakingPoint",
+                title="Simulated yoked breaking point", width=half,
+                caption=sim_caption or None),
+            rl.Plot(lambda: rc.dot_plot(d_shown, "dBreakingPoint",
                                         y_label="Paired − simulated yoked",
                                         factors=factors, hline_at=0.0),
-                    title="Paired − simulated yoked breaking point", width=half),
+                    title="Paired − simulated yoked breaking point", width=half,
+                    caption=d_caption or None),
         ], height=3.0),
         *rc.stats_table(simulated, caption="Treatment comparisons: simulated yoked "
                                            "breaking point", well_names=names,

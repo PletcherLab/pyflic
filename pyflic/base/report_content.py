@@ -379,10 +379,13 @@ def censored_dot_plot(frame: pd.DataFrame, value_col: str, *, y_label: str,
 def still_responding_plot(frame: pd.DataFrame, *, value_col: str = "BreakingPoint",
                           censored_col: str = "Censored", group_col: str = "Treatment",
                           base_font_size: float = 10.0,
-                          figsize: tuple[float, float] | None = None):
+                          figsize: tuple[float, float] | None = None,
+                          experiment_lines: bool = False):
     """The still-responding curve (:func:`pyflic.base.analytics.still_responding`):
     per treatment, the Kaplan-Meier fraction of paired flies that reached each
-    ratio, a censored fly as a tick on its curve."""
+    ratio, a censored fly as a tick on its curve.  *experiment_lines* draws,
+    under each treatment's curve, each experiment's own, thin: a survival curve
+    has no model to correct it by (the Lab Hub's replicates plan, decision 9)."""
     import plotnine as p9
 
     from .analytics import still_responding
@@ -401,8 +404,20 @@ def still_responding_plot(frame: pd.DataFrame, *, value_col: str = "BreakingPoin
     steps = steps.copy()
     steps["_g"] = pd.Categorical(steps[group_col].astype(str).map(label),
                                  categories=order, ordered=True)
-    g = (p9.ggplot(steps, p9.aes("Ratio", "Fraction", color="_g"))
-         + p9.geom_step(direction="hv", size=0.9))
+    g = p9.ggplot(steps, p9.aes("Ratio", "Fraction", color="_g"))
+    if experiment_lines and "Experiment" in frame.columns \
+            and frame["Experiment"].nunique() > 1:
+        each = frame.assign(_ge=frame[group_col].astype(str).str.strip() + "\t"
+                            + frame["Experiment"].astype(str))
+        own, _ticks = still_responding(each, value_col=value_col,
+                                       censored_col=censored_col, group_col="_ge")
+        if not own.empty:
+            own = own.copy()
+            own["_g"] = pd.Categorical(own["_ge"].astype(str).str.split("\t").str[0]
+                                       .map(label), categories=order, ordered=True)
+            g += p9.geom_step(p9.aes(group="_ge"), data=own, direction="hv", size=0.35,
+                              alpha=0.55)
+    g += p9.geom_step(direction="hv", size=0.9)
     if not ticks.empty:
         ticks = ticks.copy()
         ticks["_g"] = pd.Categorical(ticks[group_col].astype(str).map(label),

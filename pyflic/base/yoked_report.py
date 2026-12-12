@@ -14,7 +14,9 @@ report blocks (:mod:`pyflic.base.report_layout`) for the reports to place:
   signed-rank test beside it), then compared between treatments; one
   treatment gets the one-treatment note in place of that comparison;
 * :func:`yoked_figure_blocks`, the paired against the yoked value of each
-  group, with the identity line.
+  group, with the identity line.  It has no model of its own values, so a
+  Project's report never corrects it for the experiment; its caption says
+  whether the experiments differ for the differences the tables test.
 
 Both give no block for a table with no row: a design without yoking has no
 such subsection.  With ``transformed`` (the licks were fourth-root
@@ -225,14 +227,43 @@ def yoked_figure(frame: pd.DataFrame, *, well_names: dict | None = None,
                        legend_position="bottom"))
 
 
+def experiment_sentence(tests: Sequence[Any]) -> str:
+    """What the Paired against yoked figure says of the experiments, from
+    the tests of the paired − yoked differences in its window
+    (:class:`experiment_factor.MeasureTest`): the figure is never corrected,
+    because no model is fitted to the paired or the yoked value it plots, only
+    to their difference.  ``""`` without a test."""
+    from labkit.project.experiment import format_p
+
+    if not tests:
+        return ""
+    differ = [t for t in tests if t.verdict.differ]
+    if differ:
+        lowest = min(t.verdict.p for t in differ if t.verdict.p is not None)
+        names = ", ".join(dict.fromkeys(str(t.metric) for t in differ))
+        return (f"Not corrected for the experiment: no model is fitted to the paired or the "
+                f"yoked value this figure plots, only to their difference.  The experiments "
+                f"differ for {names} ({format_p(lowest)}), so its points pool experiments "
+                f"that differ; the tables above test the difference with the experiment as "
+                f"a fixed factor.")
+    reasons = {t.verdict.why_not for t in tests if t.verdict.why_not}
+    if reasons and len(reasons) == 1 and all(t.verdict.why_not for t in tests):
+        return f"Pooled as measured: {reasons.pop()}."
+    return ("Pooled as measured: the experiments do not differ for the paired − yoked "
+            "differences.")
+
+
 def yoked_figure_blocks(frame: pd.DataFrame | None, *, well_names: dict | None = None,
                         factors: Sequence[str] | None = None, height: float = 3.4,
-                        transformed: bool = False) -> list[Any]:
+                        transformed: bool = False, experiment: bool = False) -> list[Any]:
     """:func:`yoked_figure` once per window the table holds (each Facet,
     else the whole recording), as report plots.  No block for an empty
-    table."""
+    table.  *experiment*: a Project's report with ``experiment_factor`` on;
+    each caption adds :func:`experiment_sentence` for its window when the
+    table pools more than one experiment."""
     windows = yoked_windows(frame)
-    if not windows or not difference_columns(frame):
+    columns = difference_columns(frame)
+    if not windows or not columns:
         return []
     caption = ("One point per yoked group: the paired chamber's value against the mean of "
                "its yoked chambers'.  Dashed: equal; above it, the paired fly's value is the "
@@ -241,8 +272,15 @@ def yoked_figure_blocks(frame: pd.DataFrame | None, *, well_names: dict | None =
     for label, rows in windows:
         title = ("Paired against yoked" if is_whole_label(label)
                  else f"Paired against yoked: {label}")
+        said = caption
+        if experiment:
+            from .experiment_factor import test_frames
+
+            sentence = experiment_sentence(test_frames([(label, rows)], columns,
+                                                       transformed=transformed))
+            said = f"{caption}  {sentence}" if sentence else caption
         blocks.append(rl.Plot(lambda rows=rows: yoked_figure(rows, well_names=well_names,
                                                              factors=factors,
                                                              transformed=transformed),
-                              height=height, title=title, caption=caption))
+                              height=height, title=title, caption=said))
     return blocks
