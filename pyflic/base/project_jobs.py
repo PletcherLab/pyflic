@@ -25,7 +25,8 @@ writes nothing if a file the dry run read has changed since, or if the
 design or options given are not the dry run's.
 
 A design given with ``--design`` (``project.yaml``'s own keys: ``notes:``,
-and ``design: {global: …}``; ``name:`` for ``project create``) is put in
+``experiment_factor:`` and ``design: {global: …}``; ``name:`` for ``project
+create``) is put in
 the dialog over the one read from the Members, as a person would type it:
 what it states replaces, what it leaves out stays, and ``null`` or ``""``
 clears a key, so that the dialog's default for it stands.  A stated value
@@ -45,6 +46,7 @@ from typing import Any
 
 import yaml
 
+from . import experiment_factor as experiment_factor_mod
 from . import layout
 from . import project as project_mod
 from .describe import _abs, _empty_answer, _problem, write_atomically
@@ -57,7 +59,7 @@ MEMBER_FILE_HEAD = (
     "# recording is (ADR-0031): this analysis's settings are in project.yaml.\n"
     "# Written by `pyflic project create`; do not copy the config here.\n")
 #: What a ``--design`` may state: ``project.yaml``'s own keys.
-INPUT_KEYS = ("name", "notes", "design")
+INPUT_KEYS = ("name", "notes", experiment_factor_mod.OPTION, "design")
 
 
 class ProjectFailure(Exception):
@@ -76,7 +78,7 @@ def read_input(text: str, *, create: bool) -> dict:
     if not isinstance(value, Mapping):
         raise ProjectFailure("The design is a mapping in project.yaml's own keys: notes:, "
                              "and design: with global: under it.")
-    keys = INPUT_KEYS if create else ("notes", "design")
+    keys = INPUT_KEYS if create else tuple(k for k in INPUT_KEYS if k != "name")
     unknown = [str(k) for k in value if k not in keys]
     if unknown:
         raise ProjectFailure(
@@ -99,7 +101,14 @@ def read_input(text: str, *, create: bool) -> dict:
     for key in ("name", "notes"):
         if value.get(key) is not None and not isinstance(value.get(key), str):
             raise ProjectFailure(f"{key}: is text.")
-    return dict(value)
+    value = dict(value)
+    option = experiment_factor_mod.OPTION
+    if value.get(option) is not None:
+        try:
+            value[option] = experiment_factor_mod.shared.parse_option(value[option])
+        except ValueError as err:
+            raise ProjectFailure(f"{err}.") from None
+    return value
 
 
 def _stated_global(stated: Mapping) -> dict:
@@ -315,7 +324,10 @@ def _plan(folder: Path, stated: dict, found_design: dict, where: str | None, *,
     if any(p["level"] == "error" for p in said_otherwise):
         return None
     notes = str(stated.get("notes") or "").strip()
-    payload = project_mod.project_file_payload(folder, name, notes, design)
+    ## The dialog's tick box, ticked unless the design turns it off.
+    option = stated.get(experiment_factor_mod.OPTION)
+    payload = project_mod.project_file_payload(
+        folder, name, notes, design, experiment_factor=True if option is None else option)
     text = yaml.safe_dump(payload, sort_keys=False, allow_unicode=True)
     plan: dict[str, Any] = {"design": design, "payload": payload, "text": text,
                             "type": form.type_name(), "copy": None, "specs": None,
@@ -487,8 +499,9 @@ def project_init(target, text: str = "", *, write_design_copy: bool = False,
     design_global = plan["design"]["global"]
     rows = _member_rows(folder, design_global, members, plan["where"])
     result.update({"design": plan["design"], "experiment_type": plan["type"],
-                   "notes": plan["payload"].get("notes", ""), "members": rows,
-                   "not_members": others})
+                   "notes": plan["payload"].get("notes", ""),
+                   "experiment_factor": plan["payload"][experiment_factor_mod.OPTION],
+                   "members": rows, "not_members": others})
     if not members:
         problems.append(_problem("warning", None,
                                  f"{folder} holds no member yet: no folder in it holds a "
@@ -765,7 +778,9 @@ def project_create(target, recordings: list[str], text: str = "", *, commit: boo
             "Correct the design (--design), or the recording's own config."))
     result.update({"name": plan["payload"]["name"], "design": plan["design"],
                    "experiment_type": plan["type"],
-                   "notes": plan["payload"].get("notes", ""), "members": members})
+                   "notes": plan["payload"].get("notes", ""),
+                   "experiment_factor": plan["payload"][experiment_factor_mod.OPTION],
+                   "members": members})
     would = [folder / m / layout.MEMBER_FILENAME for m in order]
     would.append(folder / project_mod.PROJECT_FILENAME)
     if plan["copy"] == "write":

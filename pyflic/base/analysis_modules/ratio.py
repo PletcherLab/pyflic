@@ -163,7 +163,8 @@ class RatioModule(AnalysisModule):
                 rl.PlotRow([rl.Plot(lambda: rc.censored_dot_plot(
                     bp, "BreakingPoint", y_label="Light events earned", factors=factors),
                     title="Breaking point by treatment", width=half)], height=3.0),
-                *rc.stats_table(breaking_point_comparisons(bp, mixed_p=project._mixed_p),
+                *rc.stats_table(breaking_point_comparisons(
+                    bp, mixed_p=project._mixed_p, fixed_p=getattr(project, "fixed_p", None)),
                                 caption="Treatment comparisons: breaking point",
                                 well_names=names, show_phase=False),
             ]

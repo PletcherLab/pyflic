@@ -369,13 +369,18 @@ analyses a Member; a Member with no saved summary is left out.
 | `<name>_YokedComparison.csv` | yoked group × window | each `yoked_comparison.csv` |
 | `<name>_Excluded.csv` | excluded chamber | `Experiment, DFM, Chamber, Source, Note`. `Source` is `manual` (from `remove_chambers.csv`) or `auto` (from `removed_chambers.csv`). For a manual row, `Note` holds the exclusion group's name, not the reason; read the Member's `remove_chambers.csv` for the reason |
 | `<name>_Stats.txt` | — | the pooled statistics (section 9.4) |
+| `<name>_ExperimentTests.csv` | measure × Facet × table | with `experiment_factor` on (section 9.3) and two or more Members pooled: `table, measure, facet, experiment_factor, experiment_p, corrected, interaction_p, note, scale, change`. `table` is the stem of the table tested (`Summary_Facet`, `Summary`, `LightSummary_Facet`, `LightSummary`); `scale` is `difference` or `factor` (a count or a rate, fitted through a log link); `change` is what the correction did to each Member's values (`rep1 +0.11; rep2 -0.11`, or `rep1 ×1.2`) |
+| `<name>_Summary_Facet_corrected.csv` (or `_Summary_corrected.csv`), `<name>_LightSummary_Facet_corrected.csv` (or `_LightSummary_corrected.csv`) | as the table it sits beside | only where some measure's Members differ (`corrected` true above): the identifying columns (Experiment, DFM, Chamber, Group, Wells, Treatment, the design factors, Role, Facet, FacetRange) and one column per corrected measure, holding the values the pooled figures draw, moved to the average Member where they differed and as measured elsewhere. Licks there are on the scale the figures draw (fourth roots when transformed). **The tables as measured are unchanged**: take every reported number from them, and the corrected tables only to check a figure |
 | `ai_summary.txt` | — | an optional narrative written by a language model from the report's content; it is deleted whenever the Combined Analysis is rebuilt. Treat it as secondary and check every claim in it against the tables |
 
 Outside `analysis/`: `<name>_report.pdf` (the Project Report, which adds what
 `_Stats.txt` lacks: the control comparisons, the pooled *Paired and yoked*
 section, the per-Member table and the pooled figures) and `figures/` (Publication Figures
 named by plot id, such as `faceted_pi.svg`, `timecourse_licks.svg`,
-`dot_pr_breaking_point.svg`).
+`dot_pr_breaking_point.svg`). With `experiment_factor` on, a pooled figure of a
+tested measure carries a caption under it: *Corrected for the experiment: the
+experiments differ (p = …)* or *Pooled as measured: …*, and a warning when the
+treatment's effect differs between Members.
 
 **DFM ids repeat across Members.** Always identify a DFM as (Experiment, DFM).
 
@@ -422,6 +427,7 @@ Check each of these and report anything that fails:
 
 ```yaml
 name: drug_trial                 # prefix of the Project's output files
+experiment_factor: true          # the Member as a factor in the pooled statistics (default true; section 9.3)
 design:
   global:                        # the authority for every Member's settings
     experiment_type: Hedonic     # or Custom (default), ProgressiveRatio, a lab type
@@ -1057,7 +1063,8 @@ Map each finding to what it threatens:
 
 | Analysis | Unit | Test | Where |
 |---|---|---|---|
-| treatment comparisons of feeding metrics, per Facet | chamber | Welch's t (2 treatments) or Tukey HSD (≥ 3); a mixed model beside it in a Project | member report; `_Stats.txt`; Project Report |
+| treatment comparisons of feeding metrics, per Facet | chamber | Welch's t (2 treatments) or Tukey HSD (≥ 3); in a Project, the linear model with Experiment as a fixed factor (`p_fixed`, the headline when `experiment_factor` is on) and a mixed model beside it | member report; `_Stats.txt`; Project Report |
+| do the Members differ, per measure and Facet (Project, `experiment_factor` on) | chamber | joint test of Experiment in `Value ~ Treatment + Experiment` (counts and rates: quasi-Poisson, log link); the treatment × Experiment interaction as a warning | `_ExperimentTests.csv`; `_Stats.txt`; Project Report; figure captions |
 | paired − yoked difference against zero (Progressive Ratio) | chamber group | one-sample t-test on the differences (the paired t-test) and Wilcoxon signed-rank; mixed-model intercept in a Project | both reports; `_Stats.txt` |
 | treatments compared on the paired − yoked difference | chamber group | Welch / Tukey; mixed model in a Project | both reports; `_Stats.txt` |
 | breaking point between treatments | chamber group | Welch / Tukey (censored entered as observed), mixed model in a Project, and a pairwise **log-rank** test that treats censoring correctly | both reports; `_Stats.txt` |
@@ -1131,6 +1138,41 @@ In a Project with two or more Members, each pairwise comparison also gets
 - When treatment is confounded with Member (section 6.6), neither p-value
   separates treatment from recording.
 
+**`p_fixed`: the Experiment as a fixed factor.** A Project's `project.yaml`
+holds `experiment_factor` at its top (true unless it says `false`). With it on
+and two or more Members pooled:
+
+- Each pairwise comparison gets `p_fixed` from the linear model
+  `Value ~ Treatment + Experiment` on the chambers (no interaction), fitted on
+  every treatment of that metric and Facet; with three or more treatments, each
+  pair's p is Holm-adjusted. It is the **headline**: the star and the Project
+  Report's **p** follow it. `p_pooled` and `p_mixed` stay beside it.
+- `p_fixed` is `n/a` when Treatment and Experiment cannot be told apart (each
+  Member holds treatments no other Member holds); the star then follows
+  `p_pooled`, and the *Experiment as a factor* block says why.
+- For the tests against zero, `p_fixed` is the intercept of
+  `Value ~ Experiment` with sum-to-zero coding: the mean of the Members' means.
+- For each measure the Combined Analysis compares (and the light table's
+  headline measures), per Facet, the Members are tested for a difference: the
+  joint test of Experiment in that model (`experiment_p`). Counts and rates
+  (Licks, Events, Activations, licks per minute lit or dark …) are fitted as a
+  quasi-Poisson model, so their correction is a factor. Where `experiment_p` <
+  0.05 the pooled figures move each value to the average Member by the model's
+  estimates, and a corrected table is written (section 4.4). **The numbers in
+  every statistics table are from the values as measured**; only the figures
+  and the corrected tables are corrected.
+- `interaction_p` tests whether the treatment's effect differs between
+  Members (the model with Treatment × Experiment against the one without). It
+  is a warning, never in the headline. When it is < 0.05 say that the pooled
+  result averages Members that disagree, and look at each Member, as above.
+- Not covered: the Role comparison and the Treatment control (Dunnett), the
+  breaking point figures and the paired − yoked time course.
+- A pooled time course is never corrected. Where the Members differ for its
+  measure, each Member's own mean is a thin line beside the pooled line.
+
+With `experiment_factor: false`, or one Member, none of this is written:
+`_Stats.txt` has no `p_fixed` and stars on `p_pooled`, as before.
+
 ### 9.4 Reading `<name>_Stats.txt`
 
 Layout, top to bottom:
@@ -1138,7 +1180,12 @@ Layout, top to bottom:
 1. Header: `Members pooled : N (names)` (section 4.5 on the count),
    `Chambers pooled` (rows of `_Summary.csv`), experiment type, layout, and for
    Program Facets a note that Facets are pooled by Paradigm label.
-2. The definitions of `p_pooled` and `p_mixed`.
+2. The definitions of `p_fixed` (with `experiment_factor` on and two or more
+   Members), `p_pooled` and `p_mixed`; then, with `p_fixed`, the block
+   *Experiment as a factor (experiment_factor: true in project.yaml)*: one line
+   per measure and Facet saying whether the Members differ (and so whether its
+   figures are corrected), each warning about the interaction, the corrected
+   tables written, and `_ExperimentTests.csv`.
 3. **Flagged Chamber Groups**: every light QC group (Progressive Ratio and
    optogenetic) with flags, its status (excluded, retained, warning only), its
    flags and onset, and a count of failed groups retained in the numbers; then any
@@ -1148,7 +1195,8 @@ Layout, top to bottom:
      across both Facets** (Training and Test), so it is about twice the number of
      groups; use the `n` columns. Then the between-treatment table and the
      **against zero** table: `Metric, Facet, Treatment, n, mean, sem, p_t,
-     p_wilcoxon, p_mixed`, starred when `p_t < 0.05`.
+     p_wilcoxon, p_mixed`, starred when `p_t < 0.05` (with `p_fixed` before
+     `p_t`: starred when `p_fixed < 0.05`, or `p_t` where `p_fixed` is n/a).
    - *Breaking point*: groups pooled and how many are censored, median break
      requirement on generation 3, then the table with `p_logrank`.
    - *Per-chamber metrics (secondary)*: these pool paired and yoked flies
@@ -1156,7 +1204,9 @@ Layout, top to bottom:
    - A design of solo groups reads *Paired − yoked difference: none; the design
      has no yoked controls*.
 5. The per-chamber table: `Metric, Facet, A, B, nA, nB, diff, p_pooled, p_mixed`,
-   with `*` when **`p_pooled`** < 0.05 (the star never reflects `p_mixed`).
+   with `*` when **`p_pooled`** < 0.05 (the star never reflects `p_mixed`). With
+   `p_fixed`, it sits before `p_pooled` and the star follows it: `* p_fixed <
+   0.05, or p_pooled where p_fixed is n/a`, as the footnote says.
 6. *Light behaviour* for optogenetic Members (paired chambers only under
    Progressive Ratio).
 
@@ -1179,7 +1229,13 @@ designs or the control comparisons; those are only in the Project Report PDF.
   arithmetic as `_Stats.txt`'s `diff`, written the other way round: X is
   `_Stats.txt`'s B.
 - Highlighted p-values are < 0.05. `p (mixed)` appears in the Project Report;
-  `p (log-rank)` beside the breaking point.
+  `p (log-rank)` beside the breaking point. With the Experiment as a fixed factor
+  (section 9.3) the Project Report's **p** is `p_fixed` (empty where it is n/a),
+  **p (pooled)** the pooled test, under **Pooled test**; the against-zero table
+  gains **p (experiment)**. Its Statistics open with *The experiment as a
+  factor: do the experiments differ?*: **p (experiments)**, **Pooled figure**
+  (corrected or as measured), **Change**, **p (interaction)** and a **Note**
+  where the factor was left out; the cover's *Experiment* callout summarises it.
 - The against-zero table reads `Mean ± SEM`, `p (paired t)`, `p (Wilcoxon)`.
 - Role comparisons: `n` and `Mean` read as the first Role / the second;
   Difference is the first minus the second.

@@ -84,7 +84,11 @@ time course; everything else is the same across families. The check boxes on the
 figure — which facets it shows and which treatments it draws — not a choice between
 figures.
 
-A faceted figure needs the Combined Analysis (**Combine**, on the Hub's Project panel). A
+A faceted figure needs the Combined Analysis (**Combine**, on the Hub's Project panel). With
+[the experiment as a factor](concepts-project.md#the-experiment-as-a-factor), the preview
+draws what the saved figure draws: a measure whose experiments differ corrected to the
+average experiment, the caption under it saying so, and a time course with each
+experiment's own thin line where they differ. A
 time course needs each member's saved binned summary — tick *Binned summary* and **Run
 analysis** on the member's Analyze panel, or run a script's `binned_csv` step.
 

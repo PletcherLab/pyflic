@@ -46,7 +46,85 @@ It matters in two places. The Design still forces one detection rule across ever
 because comparing them otherwise would be meaningless. But the Combined Analysis keeps
 `Experiment` as a column and the mixed model nests DFM *within* Experiment, because the
 rows are not interchangeable: DFM 1 in one member is a different physical device from DFM 1
-in another, and the members themselves are different experiments.
+in another, and the members themselves are different experiments. Unless the Project turns
+it off, the experiment is also a factor in the headline test, and a measure whose
+experiments differ is corrected before its figures pool them: see
+[The experiment as a factor](#the-experiment-as-a-factor).
+
+## The experiment as a factor
+
+One option for each Project, **Treat each experiment as a factor**, on unless the Project
+turns it off. It is set on the **Project** card of **Project design…** (**Combined
+analysis**), and saved at the top of `project.yaml`, outside `design:`:
+
+```yaml
+name: drug_trial
+experiment_factor: true      # the default; false analyses as before
+design:
+  global: ...
+```
+
+It belongs to the Combined Analysis alone, so changing it asks no member to run again:
+build the Combined Analysis again (**Build combined analysis**, **Analyze all members**, or
+`pyflic run-analysis` on the Project). A value that is neither `true` nor `false` stops the
+Project loading, as a design problem does. Scripts, `batch` and `pyflic run-analysis` and
+`pyflic report` read it from the file; no command takes it as an option.
+
+With it on, and more than one member pooled:
+
+- **The headline test has the experiment in it.** Two treatments are compared by the
+  linear model `Value ~ Treatment + Experiment` on the chambers, each DFM kept inside its
+  experiment as before; with more than two treatments, each pair is compared in that model
+  and Holm-adjusted. `<project>_Stats.txt` shows it as `p_fixed`, before `p_pooled` (every
+  chamber pooled, ignoring the experiment) and `p_mixed` (the mixed model), which stay
+  beside it so you can compare; the Project Report's **p** is `p_fixed` and **p (pooled)**
+  the pooled test. A star marks `p_fixed < 0.05`. A paired − yoked difference against zero
+  gains `p_fixed` too: the mean of the experiments' means, the experiment a fixed factor.
+  The treatment-by-experiment interaction is not in this model.
+- **Each measure is tested for a difference between the experiments**, Facet by Facet: the
+  joint test of the experiment in that model. The measures are those the Combined Analysis
+  compares between treatments (the preference indexes, licks, events and bout durations;
+  the time between events on a single-well recording) and the light table's headline
+  measures. A count or a rate — licks, events, Activations, licks per minute lit or dark —
+  is fitted through a log link (a quasi-Poisson model), so that its correction is a factor.
+- **Where the experiments differ (p < 0.05), the pooled figures correct the measure before
+  pooling it.** Each value is moved to the *average experiment*: its experiment's effect,
+  as the model estimates it beside the treatments, is taken away, or for a count or a rate
+  divided out. Units are kept, so a corrected figure reads like one as measured. Where the
+  experiments do not differ, the figure pools the values as measured.
+- **Every pooled figure of a tested measure says which, under it**, with the p value:
+  *Corrected for the experiment: the experiments differ (p = 0.012), …* or *Pooled as
+  measured: the experiments do not differ (p = 0.41).* The saved figures, the Plot Editor's
+  preview and the Project Report all carry it.
+- **A time course is never corrected**: it has no model. When the experiments differ for
+  its measure, each experiment's own mean is drawn as a thin line beside the pooled line,
+  and the caption says so.
+- **The tables as measured are written as they always were.** Beside each table a pooled
+  figure draws from goes a corrected table of the values the figures show, for each
+  measure the experiments differ for: `<project>_Summary_Facet_corrected.csv` (or
+  `<project>_Summary_corrected.csv` without Facets) and `<project>_LightSummary_Facet_corrected.csv`
+  (or `<project>_LightSummary_corrected.csv`). It keeps the table's Experiment, DFM,
+  Chamber, Treatment, design factors and Facet columns. `<project>_ExperimentTests.csv`
+  lists every test: the table, measure and Facet, `experiment_p`, whether it was
+  `corrected`, the `interaction_p`, a `note`, the `scale` (difference or factor) and the
+  `change` applied to each experiment's values. Neither is written when nothing is
+  tested, and a rebuild removes any that it no longer backs.
+- **Whether the treatment's effect differs between experiments** is tested, by comparing
+  the model with the interaction to the one without, and said only as a warning, under the
+  figure and in the report: *The treatment's effect differs between experiments (p = …):
+  the pooled result is an average over experiments that disagree.*
+- **When the experiment cannot be told apart from the treatment** — each experiment holds
+  treatments no other experiment holds — the factor is left out and the reason said;
+  `p_fixed` is n/a, the star falls back to `p_pooled`, and the figures pool as measured.
+
+The Project Report's cover says what was corrected under **At a glance** (*Experiment*), and
+its Statistics open with the table of the tests. A Project of one member has no factor, and
+is analysed as before. With the option off nothing of this is written or said: the Combined
+Analysis, the figures and the report are as they were.
+
+The type's control comparisons (the Role comparison and the comparison with the Control
+level), the breaking point figures and the paired − yoked time course are not changed by
+the option.
 
 ## The design is an authority
 
@@ -68,6 +146,7 @@ output would show it.
 ```yaml
 # project.yaml
 name: drug_trial
+experiment_factor: true
 design:
   global:
     experiment_type: Hedonic
@@ -84,7 +163,7 @@ design:
 ## Writing the design
 
 **Project panel → Project design…** is the editor for `project.yaml` — the Project's name,
-its notes, and the whole design. **Create project…** and **Initialize existing directory…** open
+its notes, whether it treats each experiment as a factor, and the whole design. **Create project…** and **Initialize existing directory…** open
 the same editor, so a Project states its design when it is created rather than acquiring
 one later by accident.
 
@@ -120,8 +199,10 @@ by what it is doing, with four cards:
 
 - **Project** — the **Directory** (its **Browse…** can make a new folder; an existing
   Project's design fills the form once you finish typing the path or pick it), the **Project
-  name** (the folder's name by default, and fixed when initializing in place) and
-  **Notes**, shown near the top of the Project Report.
+  name** (the folder's name by default, and fixed when initializing in place),
+  **Notes**, shown near the top of the Project Report, and **Combined analysis: Treat each
+  experiment as a factor**, ticked unless the Project turned it off
+  ([The experiment as a factor](#the-experiment-as-a-factor)).
 - **Design** — what every member inherits: the **Experiment type**, with **New type…** to
   build one in the [Experiment Type Editor](app-type-editor.md) and, when the Project's copy
   of a lab type differs from the library's, **Update the copy from the library**; the

@@ -174,11 +174,18 @@ builds the Combined Analysis first when there is none.
 
 | Section | What is in it |
 |---|---|
-| **Cover** | The Project, its type and layout, its members, pooled chambers and treatments, factors and Facets; **At a glance** — missing members, exclusions, the light QC's flagged groups, and differences between members; the contents |
+| **Cover** | The Project, its type and layout, its members, pooled chambers and treatments, factors and Facets; **At a glance** — missing members, exclusions, the light QC's flagged groups, what the experiment as a factor corrected, and differences between members; the contents |
 | **1 Members** | One row per member: DFMs, the **Generation** of its recordings, chambers analysed and excluded, whether its analysis is current, whether it is faceted, whether it has a report, and a **Note** for a member with no training information |
 | **2 Quality control** | Every excluded chamber across members with its reason; every group a light QC flagged — Progressive Ratio chamber groups and optogenetic linkage groups, marked by source — and whether the pooled numbers include it |
-| **3 Results** | The type's control comparisons first, pooled across members, when its definition names any; then the type's pooled figures (the Plot Editor's styles), the type's own pooled figures (Progressive Ratio: the breaking point, led by its still-responding curve, and the paired − yoked difference), and the statistics as tables — pooled test and linear mixed model (DFM nested within experiment) side by side, with the log-rank test for the breaking point and the paired − yoked difference tested against zero; then **Light behaviour** for a Project with optogenetic members, by Paradigm Family, and **Paired and yoked** when a member has a yoked group, under a type with the Paired and yoked module |
+| **3 Results** | The type's control comparisons first, pooled across members, when its definition names any; then the type's pooled figures (the Plot Editor's styles), the type's own pooled figures (Progressive Ratio: the breaking point, led by its still-responding curve, and the paired − yoked difference), and the statistics as tables — the tests of whether the experiments differ, then the linear model with the experiment as a fixed factor (the headline **p**), the pooled test and the linear mixed model (DFM nested within experiment) side by side, with the log-rank test for the breaking point and the paired − yoked difference tested against zero; then **Light behaviour** for a Project with optogenetic members, by Paradigm Family, and **Paired and yoked** when a member has a yoked group, under a type with the Paired and yoked module |
 | **Appendix** | The Design's detection parameters and constants |
+
+With [the experiment as a factor](concepts-project.md#the-experiment-as-a-factor) (on unless
+the Project turns it off), a pooled figure of a measure whose experiments differ is
+corrected to the average experiment before pooling, and every pooled figure of a tested
+measure says under it whether it was, with the p value; a time course draws each
+experiment's own thin line instead. A Project of one member, or one with the option off, is
+reported as before.
 
 The **Generation** column is read from each member's saved outputs, so it needs no load. The
 **Note** column appears only when some member needs one: *no training information*, for a

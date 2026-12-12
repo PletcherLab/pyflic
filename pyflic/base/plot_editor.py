@@ -117,6 +117,9 @@ class PlotEditorWindow(QMainWindow):
         self._binned_frame = None
         #: ``(facet, binned)`` per Slice (``None``: the whole recording).
         self._slice_frames: dict = {}
+        ## (Slice, plot id) -> pubfigures.PooledData: the experiments' models
+        ## are fitted once per figure, not on every edit of its look.
+        self._pooled_cache: dict = {}
         self._loading = False
 
         central = QWidget()
@@ -541,6 +544,7 @@ class PlotEditorWindow(QMainWindow):
             return
         self.specs = pubfigures.load_project_specs(path)
         self._slice_frames = {}
+        self._pooled_cache = {}
         self._facet_frame, self._binned_frame = self._frames_for(None)
         self.project_label.setText(
             f"{self.project.name} — {len(self.project.member_names)} "
@@ -762,34 +766,30 @@ class PlotEditorWindow(QMainWindow):
         self.treatment_table.resizeColumnToContents(0)
 
     def _data_for(self, plot_id: str | None):
+        """The tidy data *plot_id* draws, or ``None``."""
+        pooled = self._pooled_for(plot_id)
+        return None if pooled is None else pooled.data
+
+    def _pooled_for(self, plot_id: str | None):
+        """:func:`pubfigures.pooled_data` for *plot_id* in the current Slice:
+        its data, with the Experiment as a factor when the Project says so,
+        and its caption; ``None`` without data.  A light figure draws from the
+        stacked light table, every other faceted one from the Combined
+        Analysis facet table."""
         if plot_id is None or self.project is None:
             return None
-        info = pubfigures.PLOT_TYPES[plot_id]
-        family = info["family"]
-        if family == pubfigures.FAMILY_TIMECOURSE:
+        key = (self.slice_combo.currentData(), plot_id)
+        if key not in self._pooled_cache:
+            view = self._view()
             source = pubfigures.frame_for(plot_id, self._facet_frame,
-                                          self._binned_frame, self._view())
-            if source is None or source.empty:
-                return None
-            return pubfigures.timecourse_data(
-                source, info["metric"],
-                transformed=pubfigures.licks_transformed(self.project, plot_id))
-        if family == pubfigures.FAMILY_SCATTER:
-            source = pubfigures.frame_for(plot_id, self._facet_frame,
-                                          self._binned_frame, self._view())
-            if source is None or source.empty:
-                return None
-            return pubfigures.breaking_point_data(source)
-        ## A light figure draws from the stacked light table, every other
-        ## faceted one from the Combined Analysis facet table.
-        source = (self._facet_frame if pubfigures.source_of(plot_id) == "facet"
-                  else pubfigures.frame_for(plot_id, self._facet_frame,
-                                            self._binned_frame, self._view()))
-        if source is None or source.empty:
-            return None
-        return pubfigures.faceted_data(
-            source, info["metric"], pubfigures.facet_order(source),
-            transformed=pubfigures.licks_transformed(self.project, plot_id))
+                                          self._binned_frame, view)
+            pooled = None
+            if source is not None and not source.empty:
+                pooled = pubfigures.pooled_data(
+                    view, plot_id, source, facet=self._facet_frame,
+                    label_order=pubfigures.facet_order(self._facet_frame))
+            self._pooled_cache[key] = pooled
+        return self._pooled_cache[key]
 
     def _apply_content(self, *_args) -> None:
         if self._loading:
@@ -931,7 +931,8 @@ class PlotEditorWindow(QMainWindow):
         spec = self.current_spec()
         if plot_id is None or spec is None or self.project is None:
             return
-        data = self._data_for(plot_id)
+        pooled = self._pooled_for(plot_id)
+        data = None if pooled is None else pooled.data
         if data is None or data.empty:
             source = pubfigures.source_of(plot_id)
             if source == "pr_diff":
@@ -956,7 +957,8 @@ class PlotEditorWindow(QMainWindow):
             return
         try:
             figure = pubfigures.build_figure(
-                plot_id, data, spec, self.specs.style_for(spec))
+                plot_id, data, spec, self.specs.style_for(spec),
+                caption=pooled.caption, experiment_lines=pooled.experiment_lines)
             png = pubfigures.render_png_bytes(
                 figure, self.specs.style_for(spec))
         except Exception as err:  # noqa: BLE001

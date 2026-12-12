@@ -101,6 +101,38 @@ def test_design_dialog_writes_project_yaml(app, tmp_path):
     assert [s["name"] for s in written["scripts"]] == ["batch"]
 
 
+def test_the_experiment_factor_box_round_trips_project_yaml(app, tmp_path):
+    """Treat each experiment as a factor: ticked for a new Project, saved at
+    the top of project.yaml outside design:, and read back as saved; a value
+    the file holds that is neither true nor false offers the default, so
+    Save mends it (the Lab Hub's replicates plan)."""
+    root = tmp_path / "fresh"
+    root.mkdir()
+    dialog = ProjectDesignDialog(start_dir=str(root))
+    assert dialog.experiment_box.text() == "Treat each experiment as a factor"
+    assert dialog.experiment_box.isChecked()
+    dialog.factors_widget.load_factors({"Treatment": ["Ctrl", "Exp"]})
+    dialog._save()
+    written = yaml.safe_load((root / "project.yaml").read_text())
+    assert written["experiment_factor"] is True
+    assert "experiment_factor" not in written["design"]["global"]
+
+    dialog = ProjectDesignDialog(start_dir=str(root))
+    assert dialog.experiment_box.isChecked()
+    dialog.experiment_box.setChecked(False)
+    dialog._save()
+    assert yaml.safe_load((root / "project.yaml").read_text())["experiment_factor"] is False
+    assert not ProjectDesignDialog(start_dir=str(root)).experiment_box.isChecked()
+
+    text = (root / "project.yaml").read_text().replace("experiment_factor: false",
+                                                       "experiment_factor: maybe")
+    (root / "project.yaml").write_text(text)
+    dialog = ProjectDesignDialog(start_dir=str(root))
+    assert dialog.experiment_box.isChecked()
+    dialog._save()
+    assert yaml.safe_load((root / "project.yaml").read_text())["experiment_factor"] is True
+
+
 def test_design_dialog_refuses_an_experiment_directory(app, tmp_path,
                                                        monkeypatch):
     root = tmp_path / "standalone"

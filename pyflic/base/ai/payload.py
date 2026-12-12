@@ -92,21 +92,21 @@ def build_project_payload(project) -> SummaryPayload:
         source = pubfigures.frame_for(plot_id, facet, binned, project)
         if source is None or source.empty:
             continue
-        transformed = pubfigures.licks_transformed(project, plot_id)
-        if info["family"] == pubfigures.FAMILY_TIMECOURSE:
-            df = pubfigures.timecourse_data(source, info["metric"], transformed=transformed)
-        elif info["family"] == pubfigures.FAMILY_SCATTER:
-            df = pubfigures.breaking_point_data(source)
-        else:
-            df = pubfigures.faceted_data(source, info["metric"], transformed=transformed)
-        if df.empty:
+        ## With the Experiment as a factor, as the report draws it: corrected
+        ## where the experiments differ, and captioned.
+        pooled = pubfigures.pooled_data(
+            project, plot_id, source,
+            facet=facet if facet is not None and not facet.empty else summary)
+        if pooled.data.empty:
             continue
         if len(images) >= MAX_IMAGES:
             dropped += 1
             continue
         spec = specs.plots.get(plot_id) or pubfigures.default_spec(plot_id)
         try:
-            g = pubfigures.build_figure(plot_id, df, spec, specs.style_for(spec))
+            g = pubfigures.build_figure(plot_id, pooled.data, spec, specs.style_for(spec),
+                                        caption=pooled.caption,
+                                        experiment_lines=pooled.experiment_lines)
             buffer = io.BytesIO()
             g.save(buffer, format="png", dpi=110, verbose=False)
             images.append((info["display"], buffer.getvalue()))
@@ -117,7 +117,7 @@ def build_project_payload(project) -> SummaryPayload:
 
     budget = MAX_CSV_CHARS
     for suffix in ("_Summary.csv", "_Summary_Facet.csv", "_PairedYokedDiff.csv",
-                   "_Excluded.csv"):
+                   "_Excluded.csv", "_ExperimentTests.csv"):
         path = os.path.join(project.analysis_path, f"{project.name}{suffix}")
         if not os.path.isfile(path) or budget <= 0:
             continue

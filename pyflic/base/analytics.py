@@ -520,11 +520,34 @@ _SUPPORTED_SWEEP_PARAMS = {
 _SENSITIVITY_METRICS = ("Licks", "Events", "MedDuration")
 
 
+def comparison_data(frame: pd.DataFrame, metric: str, *,
+                    transformed: bool = False) -> pd.DataFrame | None:
+    """The observations :func:`treatment_comparisons` compares for *metric*
+    in *frame*: one row per row of *frame* that has a value and a Treatment,
+    with ``Treatment, Experiment, DFM, Value``, on *frame*'s index.  ``None``
+    when *frame* has no value of *metric* at all."""
+    if frame is None or frame.empty or "Treatment" not in frame.columns:
+        return None
+    value = pd.to_numeric(_resolve_metric_col(frame, metric, transformed=transformed),
+                          errors="coerce")
+    value = _measured_between_events(frame, metric, value)
+    if value.isna().all():
+        return None
+    data = pd.DataFrame({
+        "Treatment": frame["Treatment"].astype(str).str.strip(),
+        "Experiment": frame["Experiment"] if "Experiment" in frame.columns else "one",
+        "DFM": frame["DFM"] if "DFM" in frame.columns else 0,
+        "Value": value,
+    }).dropna(subset=["Value"])
+    return data[data["Treatment"] != ""]
+
+
 def treatment_comparisons(
     frames: Sequence[tuple[str, pd.DataFrame]],
     metrics: Sequence[str],
     *,
     mixed_p: Any = None,
+    fixed_p: Any = None,
     transformed: bool = False,
 ) -> list[dict]:
     """Treatment comparisons for every metric in every ``(label, frame)``.
@@ -538,12 +561,19 @@ def treatment_comparisons(
 
     *mixed_p* ``(data, a, b) -> p | None`` adds the linear-mixed-model p-value
     when the frames span more than one ``Experiment`` (the Project's pooled
-    statistics); otherwise ``p_mixed`` is ``None``.  *transformed* says the
-    frames' Licks are on the fourth-root scale, so a two-well ``Licks`` total
-    is (A + B)^¼ (:func:`_resolve_metric_col`).
+    statistics); otherwise ``p_mixed`` is ``None``.  *fixed_p* ``(data) ->
+    {(a, b): p}`` adds, as ``p_fixed``, the comparison with the Experiment as
+    a fixed factor (:func:`pyflic.base.experiment_factor.fixed_pairs`) under
+    the same condition, given the observations of the treatments compared;
+    a pair it gives no p for has ``p_fixed`` ``None``.  Where there is a
+    ``p_fixed`` it is the headline: ``significant`` follows it, and
+    ``p_pooled`` otherwise.  *transformed* says the frames' Licks are on the
+    fourth-root scale, so a two-well ``Licks`` total is (A + B)^¼
+    (:func:`_resolve_metric_col`).
 
     Each row: ``metric, phase, a, n_a, mean_a, b, n_b, mean_b, diff`` (mean
-    of *b* minus mean of *a*), ``p_pooled, significant, p_mixed, test``.
+    of *b* minus mean of *a*), ``p_pooled, significant, p_mixed, p_fixed,
+    test``.
     """
     import itertools
 
@@ -555,20 +585,9 @@ def treatment_comparisons(
     rows: list[dict] = []
     for metric in metrics:
         for label, frame in frames:
-            if frame is None or frame.empty or "Treatment" not in frame.columns:
+            data = comparison_data(frame, metric, transformed=transformed)
+            if data is None:
                 continue
-            value = pd.to_numeric(_resolve_metric_col(frame, metric, transformed=transformed),
-                                  errors="coerce")
-            value = _measured_between_events(frame, metric, value)
-            if value.isna().all():
-                continue
-            data = pd.DataFrame({
-                "Treatment": frame["Treatment"].astype(str).str.strip(),
-                "Experiment": frame["Experiment"] if "Experiment" in frame.columns else "one",
-                "DFM": frame["DFM"] if "DFM" in frame.columns else 0,
-                "Value": value,
-            }).dropna(subset=["Value"])
-            data = data[data["Treatment"] != ""]
             groups = {t: g["Value"].values
                       for t, g in data.groupby("Treatment", sort=False) if len(g) >= 2}
             if len(groups) < 2:
@@ -599,20 +618,26 @@ def treatment_comparisons(
                     test = "Tukey HSD"
             except Exception:  # noqa: BLE001
                 continue
+            fixed: dict = {}
+            if fixed_p is not None and n_experiments > 1:
+                fixed = fixed_p(data[data["Treatment"].isin(groups)]) or {}
             for a, b, diff, p_pooled in pairs:
                 ## A non-finite p means the groups carry no usable variance in
                 ## this window (commonly: a tail with no feeding).  Printing
                 ## "nan" as a result invites reading it as one.
                 if not np.isfinite(p_pooled):
                     continue
+                p_fixed = fixed.get((a, b), fixed.get((b, a)))
+                headline = p_pooled if p_fixed is None else p_fixed
                 rows.append({
                     "metric": metric, "phase": label,
                     "a": a, "n_a": len(groups[a]), "mean_a": float(np.mean(groups[a])),
                     "b": b, "n_b": len(groups[b]), "mean_b": float(np.mean(groups[b])),
                     "diff": diff, "p_pooled": p_pooled,
-                    "significant": bool(p_pooled < 0.05),
+                    "significant": bool(headline < 0.05),
                     "p_mixed": (mixed_p(data, a, b)
                                 if mixed_p is not None and n_experiments > 1 else None),
+                    "p_fixed": p_fixed,
                     "test": test,
                 })
     return rows
@@ -808,18 +833,20 @@ def breaking_point_comparisons(
     value_col: str = "BreakingPoint",
     censored_col: str = "Censored",
     mixed_p: Any = None,
+    fixed_p: Any = None,
 ) -> list[dict]:
     """Treatment comparisons of the breaking point, one observation per
     Chamber Group.
 
     The rows of :func:`treatment_comparisons` (Welch's t or Tukey HSD with a
     censored count entered as observed, and the mixed model when *mixed_p* is
-    given and the frame spans more than one member) plus ``p_logrank``, the
-    pairwise log-rank test on ratio reached, which treats a censored count as
-    the lower bound it is.  Unadjusted when there are more than two
-    treatments.
+    given and the frame spans more than one member, and the Experiment as a
+    fixed factor when *fixed_p* is) plus ``p_logrank``, the pairwise log-rank
+    test on ratio reached, which treats a censored count as the lower bound
+    it is.  Unadjusted when there are more than two treatments.
     """
-    rows = treatment_comparisons([(phase, frame)], [value_col], mixed_p=mixed_p)
+    rows = treatment_comparisons([(phase, frame)], [value_col], mixed_p=mixed_p,
+                                 fixed_p=fixed_p)
     if not rows:
         return rows
     data = pd.DataFrame({
@@ -842,6 +869,7 @@ def zero_tests(
     metrics: Sequence[str],
     *,
     mixed_p0: Any = None,
+    fixed_p0: Any = None,
 ) -> list[dict]:
     """Is the Paired-Yoked Difference non-zero?  The paired-versus-yoked
     question itself, where :func:`treatment_comparisons` asks whether
@@ -852,11 +880,15 @@ def zero_tests(
     paired t-test of paired against yoked) with the Wilcoxon signed-rank test
     beside it.  *mixed_p0* ``(data) -> p | None`` adds the intercept p-value of
     a linear mixed model when the frames span more than one ``Experiment``;
-    otherwise ``p_mixed`` is ``None``.  A treatment needs two differences that
-    are not all equal.
+    otherwise ``p_mixed`` is ``None``.  *fixed_p0* ``(data) -> p | None`` adds,
+    as ``p_fixed``, the test with the Experiment as a fixed factor
+    (:func:`pyflic.base.experiment_factor.fixed_zero`) under the same
+    condition, and is then the headline.  A treatment needs two differences
+    that are not all equal.
 
     Each row: ``metric, phase, treatment, n, mean, sem, p_t, p_wilcoxon,
-    p_mixed, significant`` (``p_t < 0.05``), ``test``.
+    p_mixed, p_fixed, significant`` (``p_fixed``, else ``p_t``, < 0.05),
+    ``test``.
     """
     import warnings
 
@@ -893,6 +925,8 @@ def zero_tests(
                         p_w = float("nan")
                 if not np.isfinite(p_t):
                     continue
+                p_fixed = (fixed_p0(sub) if fixed_p0 is not None and n_experiments > 1
+                           else None)
                 rows.append({
                     "metric": metric, "phase": label, "treatment": str(treatment),
                     "n": int(v.size), "mean": float(v.mean()),
@@ -901,7 +935,8 @@ def zero_tests(
                     "p_wilcoxon": p_w if np.isfinite(p_w) else None,
                     "p_mixed": (mixed_p0(sub) if mixed_p0 is not None
                                 and n_experiments > 1 else None),
-                    "significant": bool(p_t < 0.05),
+                    "p_fixed": p_fixed,
+                    "significant": bool((p_t if p_fixed is None else p_fixed) < 0.05),
                     "test": "paired t (one-sample on the differences)",
                 })
     return rows

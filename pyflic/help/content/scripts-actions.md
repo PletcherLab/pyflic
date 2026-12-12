@@ -125,7 +125,7 @@ Experiment Script, nor the ones above in a Project Script.
 | `validate_design` | — | Fail the script early when a member contradicts the design |
 | `run_in_experiments` | `script`, `only` | Run a named Experiment Script in every member, or only those listed — the one bridge between the levels. A member that fails, or has no script of that name, is logged and counted, and the step carries on |
 | `run_all_analyses` | `skip_analyzed`, `reports` | Basic analysis in every member, with its QC reports, optionally skipping every member that already has a saved `feeding_summary.csv` (stale or not) and writing each member's PDF report. Like the Hub's **Analyze all**, it does not read `global.omit` |
-| `build_combined_analysis` | — | Stack the members' saved summaries into the Combined Analysis, with pooled and mixed-model statistics |
+| `build_combined_analysis` | — | Stack the members' saved summaries into the Combined Analysis, with the experiment as a factor (unless `project.yaml` says `experiment_factor: false`), pooled and mixed-model statistics |
 | `project_report` | `ai_summary` | The Project Report; builds the Combined Analysis first when it is missing — see [Reports](reports.md#the-project-report) |
 | `render_publication_figures` | `format`, `only` | Every figure the Project's data supports, each drawn by its Spec in `plot_specs.yaml` or its default, or only the ids in `only`, into `figures/` — `svg` (default) or `pdf`. Skipped with a log line when the Project has no `plot_specs.yaml` |
 | `generate_ai_narrative` | `provider` | The [AI summary](concepts-ai-summary.md) of the Combined Analysis, into `analysis/ai_summary.txt`; `provider` is `anthropic` (default) or `openai` |
@@ -140,6 +140,10 @@ optogenetic members it stacks their light tables into `<project>_LightSummary.cs
 `<project>_LightWells.csv` (and their `_Facet` variants), and their yoked comparisons into
 `<project>_YokedComparison.csv`, and `<project>_Stats.txt` adds the light behaviour
 comparisons of the headline metrics of the Paradigm Families the members' programs run.
+With [the experiment as a factor](concepts-project.md#the-experiment-as-a-factor) and more
+than one member pooled, it writes `<project>_ExperimentTests.csv` and, beside a table whose
+measures the experiments differ for, its `_corrected.csv` (`<project>_Summary_Facet_corrected.csv`,
+`<project>_LightSummary_Facet_corrected.csv`, or their unfaceted names).
 
 ## `metric` and `mode`
 

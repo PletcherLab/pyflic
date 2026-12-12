@@ -463,7 +463,8 @@ def _panels_roles(frame: pd.DataFrame) -> bool:
 
 def faceted_data(frame: pd.DataFrame, metric: str,
                  label_order: list[str] | None = None, *,
-                 transformed: bool = False) -> pd.DataFrame:
+                 transformed: bool = False,
+                 values: pd.Series | None = None) -> pd.DataFrame:
     """Tidy per-chamber data for one metric: Treatment, Phase, Value
     [, Role, Experiment].
 
@@ -474,6 +475,8 @@ def faceted_data(frame: pd.DataFrame, metric: str,
     yoked separately instead of pooling them.  Any other ``Role`` (the
     optogenetic chamber Role every optogenetic summary carries: Paired,
     Self, Open, …) is a column to filter on, not a panel, and is dropped.
+    *values*, one per row of *frame*, replaces the metric's own: the values
+    a Project moved to the average experiment (:func:`pooled_data`).
     """
     if frame is None or frame.empty:
         return pd.DataFrame(columns=["Treatment", "Phase", "Value"])
@@ -488,7 +491,8 @@ def faceted_data(frame: pd.DataFrame, metric: str,
     out = pd.DataFrame({
         "Treatment": frame["Treatment"].astype(str).str.strip(),
         "Phase": pd.Categorical(phase, categories=order, ordered=True),
-        "Value": _metric_values(frame, metric, transformed=transformed),
+        "Value": (_metric_values(frame, metric, transformed=transformed) if values is None
+                  else pd.to_numeric(values.reindex(frame.index), errors="coerce")),
     })
     if _panels_roles(frame):
         roles = frame["Role"].astype(str).str.strip()
@@ -638,7 +642,42 @@ def _apply_treatment_order(data: pd.DataFrame, spec: PlotSpec, style: PlotStyle)
     return data, labels, colors
 
 
-def build_faceted(df: pd.DataFrame, spec: PlotSpec, style: PlotStyle):
+def _caption_lines(caption: str, style: PlotStyle, n_facets: int) -> list[str]:
+    """*caption* wrapped to the figure's width at the caption's size."""
+    import textwrap
+
+    if not (caption or "").strip():
+        return []
+    char_mm = 0.55 * float(style.base_pt) * _PT_TO_MM
+    width = max(int(effective_width_mm(style, n_facets) / max(char_mm, 0.1)), 30)
+    return textwrap.wrap(caption.strip(), width=width)
+
+
+def _caption_height_mm(caption: str, style: PlotStyle, n_facets: int) -> float:
+    """The room a caption takes under the figure, added to its height so
+    that the panels keep theirs."""
+    lines = _caption_lines(caption, style, n_facets)
+    if not lines:
+        return 0.0
+    return (len(lines) * 1.25 + 0.8) * float(style.base_pt) * _PT_TO_MM
+
+
+def _with_caption(g, caption: str, style: PlotStyle, n_facets: int):
+    """*g* with *caption* printed under it, wrapped, left-aligned; *g* as it
+    was without one."""
+    import plotnine as p9
+
+    lines = _caption_lines(caption, style, n_facets)
+    if not lines:
+        return g
+    return (g + p9.labs(caption="\n".join(lines))
+            + p9.theme(plot_caption=p9.element_text(
+                size=max(float(style.base_pt) - 1, 5), ha="left",
+                color=style.text_color or "#000000")))
+
+
+def build_faceted(df: pd.DataFrame, spec: PlotSpec, style: PlotStyle, *,
+                  caption: str = ""):
     """Per-treatment jittered points with a mean overlay, one panel per Facet.
 
     When the tidy frame carries ``Role`` (Progressive Ratio), panels are a
@@ -747,10 +786,11 @@ def build_faceted(df: pd.DataFrame, spec: PlotSpec, style: PlotStyle):
     ## rows (phases when Role is present).
     n_cols = max(len(shown_roles), 1) if by_role else max(len(shown), 1)
     n_rows = max(len(shown), 1) if by_role else 1
-    return g + _theme_for(style, n_facets=n_cols,
-                          height_mm=effective_height_mm(style, spec,
-                                                        n_rows=n_rows),
-                          show_legend=mark)
+    g = g + _theme_for(style, n_facets=n_cols,
+                       height_mm=effective_height_mm(style, spec, n_rows=n_rows)
+                       + _caption_height_mm(caption, style, n_cols),
+                       show_legend=mark)
+    return _with_caption(g, caption, style, n_cols)
 
 
 def common_range_rows(data: pd.DataFrame) -> pd.DataFrame:
@@ -768,13 +808,26 @@ def common_range_rows(data: pd.DataFrame) -> pd.DataFrame:
     return data[data["Minutes"].isin(full)]
 
 
-def build_timecourse(df: pd.DataFrame, spec: PlotSpec, style: PlotStyle):
-    """One line per treatment over time bins, with an SEM ribbon."""
+def build_timecourse(df: pd.DataFrame, spec: PlotSpec, style: PlotStyle, *,
+                     caption: str = "", experiment_lines: bool = False):
+    """One line per treatment over time bins, with an SEM ribbon.
+
+    *experiment_lines* draws, under each treatment's pooled line, a thin line
+    for each experiment's own mean: a pooled time course is never corrected
+    (it has no model), so where the experiments differ the figure shows them
+    (the Lab Hub's replicates plan, decision 9).  *caption* is printed under
+    the figure."""
     import plotnine as p9
 
     data, labels, colors = _apply_treatment_order(df, spec, style)
     if getattr(spec, "common_range", False):
         data = common_range_rows(data)
+    own = None
+    if experiment_lines and "Experiment" in data.columns \
+            and data["Experiment"].nunique() > 1:
+        own = data.groupby(["Minutes", "Treatment", "Experiment"],
+                           observed=True)["Value"].mean().reset_index(name="mean")
+        own["Line"] = own["Treatment"].astype(str) + " · " + own["Experiment"].astype(str)
     stat = data.groupby(["Minutes", "Treatment"], observed=True)["Value"].agg(
         ["mean", "sem"]).reset_index()
     stat["sem"] = stat["sem"].fillna(0.0)
@@ -793,6 +846,11 @@ def build_timecourse(df: pd.DataFrame, spec: PlotSpec, style: PlotStyle):
         g = g + p9.geom_ribbon(
             p9.aes(ymin="ymin", ymax="ymax", fill="Treatment"),
             alpha=float(style.ribbon_alpha), color="none")
+    if own is not None:
+        g = g + p9.geom_line(p9.aes(x="Minutes", y="mean", color="Treatment",
+                                    group="Line"),
+                             data=own, inherit_aes=False,
+                             size=float(style.line_size) * 0.35, alpha=0.55)
     g = g + p9.geom_line(size=float(style.line_size))
     if style.geom in ("dots", "box+dots"):
         g = g + p9.geom_point(size=style.point_size, alpha=style.point_alpha)
@@ -800,9 +858,11 @@ def build_timecourse(df: pd.DataFrame, spec: PlotSpec, style: PlotStyle):
         g = g + p9.coord_cartesian(ylim=tuple(float(v) for v in spec.y_limits))
     ## A time course has no x-axis treatment names, so its legend is the only
     ## way to read the lines — always shown.
-    return g + _theme_for(style, n_facets=1,
-                          height_mm=effective_height_mm(style, spec),
-                          show_legend=True)
+    g = g + _theme_for(style, n_facets=1,
+                       height_mm=effective_height_mm(style, spec)
+                       + _caption_height_mm(caption, style, 1),
+                       show_legend=True)
+    return _with_caption(g, caption, style, 1)
 
 
 def breaking_point_data(frame: pd.DataFrame) -> pd.DataFrame:
@@ -982,17 +1042,21 @@ def build_breaking_point_by_treatment(df: pd.DataFrame, spec: PlotSpec,
 
 
 def build_figure(plot_id: str, df: pd.DataFrame, spec: PlotSpec,
-                 style: PlotStyle):
-    """Dispatch to the builder for *plot_id*'s family."""
+                 style: PlotStyle, *, caption: str = "",
+                 experiment_lines: bool = False):
+    """Dispatch to the builder for *plot_id*'s family.  *caption* and
+    *experiment_lines* are a pooled figure's (:class:`PooledData`); a
+    Breaking Point figure takes neither."""
     family = family_of(plot_id)
     if family == FAMILY_TIMECOURSE:
-        return build_timecourse(df, spec, style)
+        return build_timecourse(df, spec, style, caption=caption,
+                                experiment_lines=experiment_lines)
     if family == FAMILY_SCATTER:
         builder = PLOT_TYPES.get(plot_id, {}).get("builder", "breaking_time")
         if builder == "breaking_treatment":
             return build_breaking_point_by_treatment(df, spec, style)
         return build_breaking_point_scatter(df, spec, style)
-    return build_faceted(df, spec, style)
+    return build_faceted(df, spec, style, caption=caption)
 
 
 def render_png_bytes(g, style: PlotStyle, dpi: int = 120) -> bytes:
@@ -1120,6 +1184,64 @@ def frame_for(plot_id: str, facet, binned, project=None):
     return project_source_frame(project, source) if project is not None else None
 
 
+@dataclass
+class PooledData:
+    """What a Project's pooled figure draws: its tidy *data*, the *caption*
+    that says what the experiments' test found ("" when there was none), and
+    whether a time course draws each experiment's own line."""
+
+    data: pd.DataFrame
+    caption: str = ""
+    experiment_lines: bool = False
+
+
+def pooled_data(project, plot_id: str, source: pd.DataFrame | None, *,
+                facet: pd.DataFrame | None = None,
+                label_order: list[str] | None = None) -> PooledData:
+    """The tidy data of a Project's pooled figure *plot_id*, drawn from
+    *source* (:func:`frame_for`), with the Experiment as a factor when
+    *project* says so (``experiment_factor`` in ``project.yaml``).
+
+    A faceted figure of a measure the Combined Analysis tests is moved to
+    the average experiment where the experiments differ, Facet by Facet, by
+    the model's own estimates, and captioned either way.  A time course is
+    never corrected: where the experiments differ for its measure (tested on
+    *facet*, the feeding table) each experiment's own line is drawn beside
+    the pooled one.  The Breaking Point figures and the Paired − yoked time
+    course are drawn as before.  *label_order* is the Facet order of the
+    feeding table; another source gives its own."""
+    from . import experiment_factor as ef
+
+    info = PLOT_TYPES[plot_id]
+    metric = info["metric"]
+    family = info["family"]
+    where = source_of(plot_id)
+    transformed = licks_transformed(project, plot_id)
+    tests_of = getattr(project, "figure_tests", None)
+    if family == FAMILY_SCATTER:
+        return PooledData(breaking_point_data(source))
+    if family == FAMILY_TIMECOURSE:
+        data = timecourse_data(source, metric, transformed=transformed)
+        if where != "binned" or tests_of is None:
+            return PooledData(data)
+        tests = tests_of(facet, metric, transformed=transformed)
+        return PooledData(data, ef.timecourse_caption(tests, metric),
+                          any(t.verdict.differ for t in tests))
+    order = label_order if where == "facet" else facet_order(source)
+    tests = []
+    if tests_of is not None and where in ("facet", SOURCE_LIGHT):
+        tests = tests_of(source, metric, transformed=transformed,
+                         table=ef.LIGHT if where == SOURCE_LIGHT else ef.FEEDING)
+    values = None
+    if tests and source is not None and "Experiment" in source.columns:
+        values = ef.corrected_values(tests, _metric_values(source, metric,
+                                                           transformed=transformed),
+                                     source["Experiment"])
+    return PooledData(faceted_data(source, metric, order, transformed=transformed,
+                                   values=values),
+                      ef.figure_caption(tests))
+
+
 def render_all(project, fmt: str = "svg", out_dir: str | None = None,
                only: list[str] | None = None, log=print) -> list[str]:
     """Render every figure this Project can draw.
@@ -1171,7 +1293,6 @@ def render_all(project, fmt: str = "svg", out_dir: str | None = None,
         spec = specs.plots.get(plot_id) or default_spec(plot_id, well_a)
         info = PLOT_TYPES[plot_id]
         metric = info["metric"]
-        family = info["family"]
         try:
             view, facet, binned, label_order, target = view_of(spec.slice)
         except ValueError as err:
@@ -1182,20 +1303,19 @@ def render_all(project, fmt: str = "svg", out_dir: str | None = None,
             where = "" if spec.slice is None else f" in Slice {spec.slice}"
             log(f"    skipped {plot_id}: no {source_of(plot_id)} data{where}")
             continue
-        transformed = licks_transformed(whole, plot_id)
-        if family == FAMILY_TIMECOURSE:
-            df = timecourse_data(source, metric, transformed=transformed)
-        elif family == FAMILY_SCATTER:
-            df = breaking_point_data(source)
-        else:
-            df = faceted_data(source, metric, label_order if source_of(plot_id) == "facet"
-                              else facet_order(source), transformed=transformed)
-        if df.empty:
+        try:
+            pooled = pooled_data(view, plot_id, source, facet=facet,
+                                 label_order=label_order)
+        except Exception as err:  # noqa: BLE001
+            log(f"    skipped {plot_id}: {type(err).__name__}: {err}")
+            continue
+        if pooled.data.empty:
             log(f"    skipped {plot_id}: metric '{metric}' not in the data")
             continue
         try:
             style = specs.style_for(spec)
-            g = build_figure(plot_id, df, spec, style)
+            g = build_figure(plot_id, pooled.data, spec, style, caption=pooled.caption,
+                             experiment_lines=pooled.experiment_lines)
             os.makedirs(target, exist_ok=True)
             path = save_figure(g, os.path.join(target, f"{plot_id}.{fmt}"), fmt,
                                style=style)

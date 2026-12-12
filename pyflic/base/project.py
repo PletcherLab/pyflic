@@ -38,6 +38,7 @@ import pandas as pd
 import yaml
 
 from . import analysis_settings, experiment_types, slices, windowing
+from . import experiment_factor as experiment_factor_mod
 from .utils import dfm_file_id, is_environmental_monitor
 
 #: The Paired-Yoked Difference columns the pooled statistics test, between
@@ -304,18 +305,21 @@ def _normalize(value):
 
 
 def create_project_file(project_dir, name: str | None = None,
-                        notes: str = "", design: dict | None = None) -> str:
+                        notes: str = "", design: dict | None = None, *,
+                        experiment_factor: bool | None = None) -> str:
     """Write (or update) ``project.yaml``.
 
     An existing file's unknown keys are preserved; *design* (when given)
-    replaces the ``design:`` section.  A file with no ``scripts:`` key at all is
+    replaces the ``design:`` section, and *experiment_factor* (when given) the
+    option of that name.  A file with no ``scripts:`` key at all is
     seeded with the default Project Script named ``batch`` so every Project
     ships a visible, editable default run — matching PyTrackingAnalysis.  An
     existing block is never touched: an empty list is a deliberate deletion and
     re-seeding it would undo the user's edit.
     """
     path = os.path.join(str(project_dir), PROJECT_FILENAME)
-    payload = project_file_payload(project_dir, name, notes, design)
+    payload = project_file_payload(project_dir, name, notes, design,
+                                   experiment_factor=experiment_factor)
     os.makedirs(str(project_dir), exist_ok=True)
     with open(path, "w", encoding="utf-8") as handle:
         yaml.safe_dump(payload, handle, sort_keys=False, allow_unicode=True)
@@ -356,9 +360,14 @@ def default_project_script() -> dict:
 
 
 def project_file_payload(project_dir, name: str | None = None,
-                         notes: str = "", design: dict | None = None) -> dict:
+                         notes: str = "", design: dict | None = None, *,
+                         experiment_factor: bool | None = None) -> dict:
     """What :func:`create_project_file` writes into ``project.yaml``, written
-    nowhere: so that ``pyflic project init`` can say it in a dry run."""
+    nowhere: so that ``pyflic project init`` can say it in a dry run.
+
+    ``experiment_factor`` follows the name and the notes, at the top of the
+    file and outside ``design:``: it is the Combined Analysis's, and no
+    Member's analysis reads it."""
     path = os.path.join(str(project_dir), PROJECT_FILENAME)
     payload: dict = {}
     if os.path.isfile(path):
@@ -370,6 +379,11 @@ def project_file_payload(project_dir, name: str | None = None,
         payload["notes"] = notes
     elif "notes" in payload and not notes:
         payload.pop("notes")
+    if experiment_factor is not None:
+        payload[experiment_factor_mod.OPTION] = bool(experiment_factor)
+        head = [k for k in ("name", "notes", experiment_factor_mod.OPTION) if k in payload]
+        payload = {**{k: payload[k] for k in head},
+                   **{k: v for k, v in payload.items() if k not in head}}
     if design is not None:
         payload["design"] = design
     if "scripts" not in payload:
@@ -987,6 +1001,16 @@ class Project:
         self.notes = str(meta.get("notes") or "")
         self.design: dict = dict(meta.get("design") or {})
         self.design_global: dict = dict(self.design.get("global") or {})
+        ## The Experiment as a factor in the pooled analysis (the Lab Hub's
+        ## replicates plan): at the top of project.yaml, outside design:, so
+        ## that changing it asks no Member to run again.  A value that is
+        ## neither true nor false stops the load, as a design problem does.
+        self._option_problem: str | None = None
+        try:
+            self.experiment_factor: bool = experiment_factor_mod.read_option(meta)
+        except ValueError as err:
+            self.experiment_factor = True
+            self._option_problem = f"{PROJECT_FILENAME}: {err}"
 
         self.analysis_path = os.path.join(self.project_directory, "analysis")
         self.figures_path = os.path.join(self.project_directory, "figures")
@@ -1148,6 +1172,8 @@ class Project:
         from standalone experiments), Members must agree with each other —
         the same rule with the first Member standing in for the Design.
         """
+        if self._option_problem:
+            raise ValueError(f"Project '{self.name}': {self._option_problem}")
         if self.design_global:
             problems = self._validate_against_design()
         else:
@@ -2145,16 +2171,54 @@ class Project:
         path = os.path.join(self.analysis_path, f"{self.name}_Excluded.csv")
         self.aggregated_exclusions().to_csv(path, index=False, na_rep="NA")
         written.append(path)
+        ## The Experiment as a factor: the tests behind every pooled figure,
+        ## and beside each table a figure draws from, the values it shows
+        ## once corrected.  Neither outlives a rebuild that has none.
+        results = self.experiment_results(summary, facet, light)
+        written += self._write_experiment_tables(results, {
+            "Summary": summary, "Summary_Facet": facet,
+            "LightSummary": light.get("LightSummary"),
+            "LightSummary_Facet": light.get("LightSummary_Facet")})
         path = os.path.join(self.analysis_path, f"{self.name}_Stats.txt")
         with open(path, "w", encoding="utf-8") as handle:
-            handle.write(self.stats_text(summary, facet, diff))
+            handle.write(self.stats_text(summary, facet, diff, experiment=results))
         written.append(path)
         ## An AI narrative is a derivative of one Combined Analysis; a stale
         ## one must not sit beside fresh numbers.
         from .ai import delete_project_narrative
 
         delete_project_narrative(self)
-        return {"written": written, "missing": missing, "not_covered": left_out}
+        return {"written": written, "missing": missing, "not_covered": left_out,
+                "experiment": {"factor": self.experiment_factor,
+                               **experiment_factor_mod.summary(
+                                   [test for _table, test in results])}}
+
+    #: The stem of the table of the experiments' tests.
+    EXPERIMENT_TESTS = "ExperimentTests"
+
+    def _write_experiment_tables(self, results: list[tuple[str, object]],
+                                 frames: dict[str, pd.DataFrame | None]) -> list[str]:
+        """Write ``<name>_ExperimentTests.csv`` and each corrected table
+        (``<name>_Summary_Facet_corrected.csv``, …), removing any a rebuild no
+        longer backs; the paths written."""
+        written: list[str] = []
+        path = os.path.join(self.analysis_path, f"{self.name}_{self.EXPERIMENT_TESTS}.csv")
+        if results:
+            experiment_factor_mod.tests_frame(results).to_csv(path, index=False, na_rep="NA")
+            written.append(path)
+        elif os.path.isfile(path):
+            os.remove(path)
+        tables = self.corrected_tables(results, frames)
+        for stem in frames:
+            path = os.path.join(self.analysis_path,
+                                experiment_factor_mod.shared.corrected_name(
+                                    f"{self.name}_{stem}.csv"))
+            if stem in tables:
+                tables[stem].to_csv(path, index=False, na_rep="NA")
+                written.append(path)
+            elif os.path.isfile(path):
+                os.remove(path)
+        return written
 
     def build_all_combined_analyses(self, log=print) -> dict[str | None, dict]:
         """The Combined Analysis of the whole recording and of every Slice
@@ -2285,7 +2349,7 @@ class Project:
         frames = [(label, diff[diff["Facet"].astype(str) == label])
                   for label in facets]
         metrics = [c for c in DIFF_TEST_METRICS if c in diff.columns]
-        return zero_tests(frames, metrics, mixed_p0=self._mixed_p0)
+        return zero_tests(frames, metrics, mixed_p0=self._mixed_p0, fixed_p0=self.fixed_p0)
 
     def breaking_point_rows(self, breaking: pd.DataFrame | None) -> list[dict]:
         """Treatment comparisons of the pooled Breaking Point, one observation
@@ -2296,7 +2360,8 @@ class Project:
             return []
         from .analytics import breaking_point_comparisons
 
-        return breaking_point_comparisons(breaking, mixed_p=self._mixed_p)
+        return breaking_point_comparisons(breaking, mixed_p=self._mixed_p,
+                                          fixed_p=self.fixed_p)
 
     @staticmethod
     def simulated_yoked_frame(breaking: pd.DataFrame | None) -> pd.DataFrame | None:
@@ -2322,10 +2387,12 @@ class Project:
 
         simulated = breaking_point_comparisons(
             frame, value_col="SimulatedYokedBreakingPoint",
-            censored_col="SimulatedYokedCensored", mixed_p=self._mixed_p)
+            censored_col="SimulatedYokedCensored", mixed_p=self._mixed_p,
+            fixed_p=self.fixed_p)
         difference = treatment_comparisons([("Test", frame)], ["dBreakingPoint"],
-                                           mixed_p=self._mixed_p)
-        zero = zero_tests([("Test", frame)], ["dBreakingPoint"], mixed_p0=self._mixed_p0)
+                                           mixed_p=self._mixed_p, fixed_p=self.fixed_p)
+        zero = zero_tests([("Test", frame)], ["dBreakingPoint"], mixed_p0=self._mixed_p0,
+                          fixed_p0=self.fixed_p0)
         return simulated, difference, zero
 
     def _simulated_yoked_stat_lines(self, breaking: pd.DataFrame, table, zero_table) -> list[str]:
@@ -2367,7 +2434,115 @@ class Project:
         from .analytics import treatment_comparisons
 
         return treatment_comparisons(frames, metrics, mixed_p=self._mixed_p,
+                                     fixed_p=self.fixed_p, transformed=transformed)
+
+    # ------------------------------------------------------------------
+    # The Experiment as a factor (the Lab Hub's replicates plan)
+    # ------------------------------------------------------------------
+
+    @property
+    def fixed_p(self):
+        """The headline treatment comparison with the Experiment as a fixed
+        factor (:func:`experiment_factor.fixed_pairs`), or ``None`` when
+        ``experiment_factor`` is off and the comparisons are as before."""
+        return experiment_factor_mod.fixed_pairs if self.experiment_factor else None
+
+    @property
+    def fixed_p0(self):
+        """A test against zero with the Experiment as a fixed factor
+        (:func:`experiment_factor.fixed_zero`), or ``None`` when off."""
+        return experiment_factor_mod.fixed_zero if self.experiment_factor else None
+
+    def experiment_tests(self, frames: list[tuple[str, pd.DataFrame]], metrics: list[str],
+                         *, transformed: bool = False) -> list:
+        """Whether the experiments differ, for every metric in every
+        ``(Facet, frame)``: :class:`experiment_factor.MeasureTest` each, or
+        nothing when the option is off or the frames hold one experiment."""
+        if not self.experiment_factor:
+            return []
+        return experiment_factor_mod.test_frames(frames, metrics, transformed=transformed)
+
+    def tested_measures(self, table: str = experiment_factor_mod.FEEDING,
+                        frame: pd.DataFrame | None = None) -> list[str]:
+        """The measures tested for the experiment, and corrected, in *table*:
+        those the Combined Analysis compares between treatments.  *frame* is
+        the light table drawn from, read when not given."""
+        if table == experiment_factor_mod.LIGHT:
+            return self.light_headline_metrics(frame)
+        return self.metrics()
+
+    def figure_tests(self, frame: pd.DataFrame | None, metric: str, *,
+                     transformed: bool = False,
+                     table: str = experiment_factor_mod.FEEDING) -> list:
+        """The experiments' tests behind a pooled figure of *metric* drawn
+        from *frame*, Facet by Facet as the figure's panels are; nothing when
+        the option is off, the measure is not one the Project tests, or the
+        frame holds one experiment."""
+        if not self.experiment_factor or frame is None or frame.empty \
+                or metric not in self.tested_measures(table, frame):
+            return []
+        return self.experiment_tests(self._facet_frames(frame, frame), [metric],
                                      transformed=transformed)
+
+    def experiment_results(self, summary: pd.DataFrame | None, facet: pd.DataFrame | None,
+                           light: dict | None = None) -> list[tuple[str, object]]:
+        """``[(table, test), ...]``: the experiments' tests on each table a
+        pooled figure draws from, named by its stem — the feeding table
+        (``Summary_Facet``, or ``Summary`` without Facets) and the light table
+        (``LightSummary_Facet``, or ``LightSummary``).  Nothing when the
+        option is off or one experiment is pooled.  *light* is
+        :meth:`combined_light_frames`, read when not given."""
+        if not self.experiment_factor:
+            return []
+        out: list[tuple[str, object]] = []
+        source, stem = self._figure_source(summary, facet)
+        if source is not None:
+            out += [(stem, test) for test in self.experiment_tests(
+                self._facet_frames(source, source), self.metrics(),
+                transformed=self.transform_licks)]
+        light = self.combined_light_frames() if light is None else light
+        source, stem = self._figure_source(light.get("LightSummary"),
+                                           light.get("LightSummary_Facet"), "LightSummary")
+        if source is not None:
+            out += [(stem, test) for test in self.experiment_tests(
+                self._facet_frames(source, source),
+                self.light_headline_metrics(light.get("LightSummary")))]
+        return out
+
+    @staticmethod
+    def _figure_source(whole: pd.DataFrame | None, faceted: pd.DataFrame | None,
+                       stem: str = "Summary") -> tuple[pd.DataFrame | None, str]:
+        """The table the pooled figures draw from, and its stem: the Facet
+        table when there is one, else the whole recording's."""
+        if faceted is not None and not faceted.empty:
+            return faceted, f"{stem}_Facet"
+        return whole, stem
+
+    #: The columns a corrected table keeps from the table it corrects, before
+    #: the values its figures show.
+    CORRECTED_KEEP: tuple[str, ...] = (
+        "Experiment", "DFM", "Chamber", "Group", "Wells", "Treatment", "Role",
+        "Facet", "FacetRange")
+
+    def corrected_tables(self, results: list[tuple[str, object]],
+                         frames: dict[str, pd.DataFrame | None]) -> dict[str, pd.DataFrame]:
+        """``{stem: corrected table}`` for each table of *frames* (keyed by
+        stem) whose measures a test of *results* corrects
+        (:func:`experiment_factor.corrected_table`)."""
+        from .pubfigures import _metric_values
+
+        out: dict[str, pd.DataFrame] = {}
+        keep = [*self.CORRECTED_KEEP[:6], *self.design_factors, *self.CORRECTED_KEEP[6:]]
+        for stem, frame in frames.items():
+            tests = [test for table, test in results if table == stem]
+            transformed = self.transform_licks and not stem.startswith("Light")
+            table = experiment_factor_mod.corrected_table(
+                frame, tests,
+                lambda metric, f=frame, t=transformed: _metric_values(f, metric, transformed=t),
+                list(dict.fromkeys(keep)))
+            if table is not None:
+                out[stem] = table
+        return out
 
     @staticmethod
     def _mixed_p(data: pd.DataFrame, a: str, b: str) -> float | None:
@@ -2538,7 +2713,10 @@ class Project:
 
     def stats_text(self, summary: pd.DataFrame,
                    facet: pd.DataFrame | None,
-                   diff: pd.DataFrame | None = None) -> str:
+                   diff: pd.DataFrame | None = None, *,
+                   experiment: list | None = None) -> str:
+        """``<name>_Stats.txt``.  *experiment* is :meth:`experiment_results`,
+        worked out when not given."""
         rows = self.comparison_rows(summary, facet)
         if diff is None and self.experiment_type.has_module("ratio"):
             diff = self.combined_diff_frame()
@@ -2573,13 +2751,26 @@ class Project:
             out.append(f"Facets            : {program_facets.SOURCE_LABELS[self.facet_source]}"
                        f" — pooled by Paradigm label across members")
         out.append("")
+        ## The Experiment as a factor: on, with more than one experiment
+        ## pooled.  Off, or one experiment, the text is as it always was.
+        fixed = self.experiment_factor and len(pooled) > 1
+        if fixed:
+            out.append("p_fixed  : linear model with the Experiment as a fixed factor, "
+                       "Value ~ Treatment + Experiment — the headline; Holm-adjusted when "
+                       "more than two treatments are compared, and n/a where the "
+                       "experiment cannot be told apart from the treatment.")
         out.append("p_pooled : per-chamber test across all members "
                    "(Welch for 2 groups, Tukey HSD otherwise) — matches the "
-                   "pooled figures.")
+                   "pooled figures."
+                   + ("  It ignores the experiment." if fixed else ""))
         out.append("p_mixed  : linear mixed model, treatment fixed, DFM nested "
                    "within Experiment — accounts for between-member and "
                    "between-device variation.")
         out.append("")
+        if fixed:
+            out.extend(self._experiment_lines(
+                self.experiment_results(summary, facet) if experiment is None
+                else experiment))
         out.extend(self._flagged_groups_lines())
 
         def _table(table_rows: list[dict], *, logrank: bool = False) -> list[str]:
@@ -2590,12 +2781,18 @@ class Project:
             fw = max([16] + [len(str(row["phase"])) + 1 for row in table_rows])
             w = max([14, *(len(str(r["metric"])) + 1 for r in table_rows)])
             header = (f"{'Metric':<{w}}{'Facet':<{fw}}{'A':<12}{'B':<12}"
-                      f"{'nA':>4}{'nB':>5}{'diff':>10}{'p_pooled':>11}"
+                      f"{'nA':>4}{'nB':>5}{'diff':>10}"
+                      + (f"{'p_fixed':>10}" if fixed else "")
+                      + f"{'p_pooled':>11}"
                       f"{'p_mixed':>10}" + (f"{'p_logrank':>11}" if logrank else ""))
             lines = [header, "-" * len(header)]
             for row in table_rows:
                 p_mixed = ("      n/a" if row["p_mixed"] is None
                            else f"{row['p_mixed']:>10.4g}")
+                p_fixed = ""
+                if fixed:
+                    p_fixed = ("       n/a" if row.get("p_fixed") is None
+                               else f"{row['p_fixed']:>10.4g}")
                 p_logrank = ""
                 if logrank:
                     p_logrank = ("        n/a" if row.get("p_logrank") is None
@@ -2604,7 +2801,7 @@ class Project:
                 lines.append(
                     f"{row['metric']:<{w}}{row['phase']:<{fw}}{row['a']:<12}"
                     f"{row['b']:<12}{row['n_a']:>4}{row['n_b']:>5}"
-                    f"{row['diff']:>10.4g}{row['p_pooled']:>11.4g}{p_mixed}"
+                    f"{row['diff']:>10.4g}{p_fixed}{row['p_pooled']:>11.4g}{p_mixed}"
                     f"{p_logrank}{star}")
             return lines
 
@@ -2612,16 +2809,21 @@ class Project:
             ## The metric column widens to fit (dBreakingPoint fills 14).
             w = max([14, *(len(str(r["metric"])) + 1 for r in table_rows)])
             header = (f"{'Metric':<{w}}{'Facet':<10}{'Treatment':<14}{'n':>4}"
-                      f"{'mean':>11}{'sem':>10}{'p_t':>10}{'p_wilcoxon':>12}"
-                      f"{'p_mixed':>10}")
+                      f"{'mean':>11}{'sem':>10}" + (f"{'p_fixed':>10}" if fixed else "")
+                      + f"{'p_t':>10}{'p_wilcoxon':>12}{'p_mixed':>10}")
             lines = [header, "-" * len(header)]
             for row in table_rows:
                 p_w = "n/a" if row["p_wilcoxon"] is None else f"{row['p_wilcoxon']:.4g}"
                 p_m = "n/a" if row["p_mixed"] is None else f"{row['p_mixed']:.4g}"
+                p_f = ""
+                if fixed:
+                    p_f = ("n/a" if row.get("p_fixed") is None
+                           else f"{row['p_fixed']:.4g}")
+                    p_f = f"{p_f:>10}"
                 star = " *" if row["significant"] else ""
                 lines.append(
                     f"{row['metric']:<{w}}{row['phase']:<10}{row['treatment']:<14}"
-                    f"{row['n']:>4}{row['mean']:>11.4g}{row['sem']:>10.4g}"
+                    f"{row['n']:>4}{row['mean']:>11.4g}{row['sem']:>10.4g}{p_f}"
                     f"{row['p_t']:>10.4g}{p_w:>12}{p_m:>10}{star}")
             return lines
 
@@ -2655,12 +2857,16 @@ class Project:
                            "different from its yoked partner?)")
                 out.append("p_t: paired t-test, a one-sample t-test on the differences; "
                            "p_wilcoxon: signed-rank test; p_mixed: mixed-model intercept, "
-                           "DFM nested within Experiment.")
+                           "DFM nested within Experiment."
+                           + ("  p_fixed: the mean of the experiments' means against "
+                              "zero, the Experiment a fixed factor (the headline)."
+                              if fixed else ""))
                 out.append("")
                 zero_rows = self.diff_zero_rows(diff)
                 if zero_rows:
                     out.extend(_zero_table(zero_rows))
-                    out.append("* p_t < 0.05")
+                    out.append("* p_fixed < 0.05, or p_t where p_fixed is n/a"
+                               if fixed else "* p_t < 0.05")
                 else:
                     out.append("(no treatment with two or more differences to test)")
                 out.append("")
@@ -2704,11 +2910,43 @@ class Project:
         else:
             out.extend(_table(rows))
             out.append("")
-            out.append("* p_pooled < 0.05")
-        out.extend(self._light_lines(_table))
+            out.append(self._star_line(fixed))
+        out.extend(self._light_lines(_table, fixed=fixed))
         return "\n".join(out) + "\n"
 
-    def _light_lines(self, table) -> list[str]:
+    @staticmethod
+    def _star_line(fixed: bool) -> str:
+        """What a star in a treatment comparison table means."""
+        if fixed:
+            return "* p_fixed < 0.05, or p_pooled where p_fixed is n/a"
+        return "* p_pooled < 0.05"
+
+    def _experiment_lines(self, results: list) -> list[str]:
+        """The Stats text's "Experiment as a factor" block: what the tests of
+        the experiments found, measure by measure, and the corrected tables
+        written beside the tables as measured."""
+        out = [f"Experiment as a factor ({experiment_factor_mod.OPTION}: true in "
+               f"{PROJECT_FILENAME})",
+               "Each measure is tested for a difference between the experiments.  Where "
+               f"they differ (p < {experiment_factor_mod.ALPHA:g}), its pooled figures move "
+               "each value to the average experiment first, and a corrected table is "
+               "written beside the table as measured.  The treatment-by-experiment "
+               "interaction is tested, and said only as a warning."]
+        tests = [test for _table, test in results]
+        if not tests:
+            out += ["  (no measure to test)", ""]
+            return out
+        out += experiment_factor_mod.stats_lines(tests)
+        corrected = list(dict.fromkeys(table for table, test in results if test.corrected))
+        if corrected:
+            out.append("Corrected tables : " + ", ".join(
+                experiment_factor_mod.shared.corrected_name(f"{self.name}_{stem}.csv")
+                for stem in corrected))
+        out.append(f"Tests            : {self.name}_{self.EXPERIMENT_TESTS}.csv")
+        out.append("")
+        return out
+
+    def _light_lines(self, table, *, fixed: bool = False) -> list[str]:
         """The Stats text's "Light behaviour" block: the light table's
         headline metrics compared between treatments, per Facet, or nothing
         when no Member wrote a light table."""
@@ -2728,7 +2966,7 @@ class Project:
         if rows:
             out.extend(table(rows))
             out.append("")
-            out.append("* p_pooled < 0.05")
+            out.append(self._star_line(fixed))
         else:
             out.append("(no comparable treatment groups found)")
         return out

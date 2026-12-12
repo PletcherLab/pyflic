@@ -82,14 +82,15 @@ def _label(column: str, transformed: bool = False) -> str:
 
 
 def difference_rows(frames: Sequence[tuple[str, pd.DataFrame]], metrics: Sequence[str], *,
-                    mixed_p0: Callable[[pd.DataFrame], float | None] | None = None
+                    mixed_p0: Callable[[pd.DataFrame], float | None] | None = None,
+                    fixed_p0: Callable[[pd.DataFrame], float | None] | None = None
                     ) -> list[dict]:
     """The differences by treatment, as :func:`analytics.zero_tests
     <pyflic.base.analytics.zero_tests>` rows: its tests where a treatment
     has two groups whose differences are not all equal, and the treatment's
     n and mean, untested, where it has not, so that every treatment shows."""
     tested = {(r["metric"], r["phase"], r["treatment"]): r
-              for r in zero_tests(frames, metrics, mixed_p0=mixed_p0)}
+              for r in zero_tests(frames, metrics, mixed_p0=mixed_p0, fixed_p0=fixed_p0)}
     rows: list[dict] = []
     for metric in metrics:
         for label, frame in frames:
@@ -117,6 +118,8 @@ def yoked_table_blocks(frame: pd.DataFrame | None, *, well_names: dict | None = 
                        two_well: bool = True, include_comparison: bool = True,
                        mixed_p: Callable[..., float | None] | None = None,
                        mixed_p0: Callable[[pd.DataFrame], float | None] | None = None,
+                       fixed_p: Callable[..., dict] | None = None,
+                       fixed_p0: Callable[[pd.DataFrame], float | None] | None = None,
                        transformed: bool = False) -> list[Any]:
     """The differences by treatment: per metric, window and treatment the
     groups' paired − yoked mean ± SEM tested against zero; then, with two
@@ -126,7 +129,8 @@ def yoked_table_blocks(frame: pd.DataFrame | None, *, well_names: dict | None = 
     group).  One treatment gets the one-treatment note in place of that
     comparison: the test against zero is still the design's question.
     *mixed_p* and *mixed_p0* add the mixed models when a Project pools
-    members.  No block for an empty table."""
+    members, and *fixed_p* and *fixed_p0* the Experiment as a fixed factor.
+    No block for an empty table."""
     frames = yoked_windows(frame)
     metrics = difference_columns(frame)
     if not frames or not metrics:
@@ -134,7 +138,8 @@ def yoked_table_blocks(frame: pd.DataFrame | None, *, well_names: dict | None = 
     show_phase = len(frames) > 1 or not is_whole_label(frames[0][0])
     labels = {m: _label(m, transformed) for m in metrics}
     rows = [{**r, "metric": labels[r["metric"]]}
-            for r in difference_rows(frames, metrics, mixed_p0=mixed_p0)]
+            for r in difference_rows(frames, metrics, mixed_p0=mixed_p0,
+                                     fixed_p0=fixed_p0)]
     blocks: list[Any] = rc.zero_test_table(
         rows, caption="Paired − yoked difference by treatment (one observation per group)",
         well_names=well_names, show_phase=show_phase)
@@ -143,7 +148,8 @@ def yoked_table_blocks(frame: pd.DataFrame | None, *, well_names: dict | None = 
         blocks.append(rc.single_treatment_note(levels[0]))
     elif include_comparison:
         compared = [{**r, "metric": labels[r["metric"]]}
-                    for r in treatment_comparisons(frames, metrics, mixed_p=mixed_p)]
+                    for r in treatment_comparisons(frames, metrics, mixed_p=mixed_p,
+                                                   fixed_p=fixed_p)]
         blocks += rc.stats_table(compared, caption="Treatment comparisons: paired − yoked "
                                                    "difference", well_names=well_names,
                                  show_phase=show_phase, two_well=two_well)

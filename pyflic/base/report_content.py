@@ -150,6 +150,9 @@ def stats_table(rows: Sequence[dict], *, caption: str | None = None,
     records = []
     has_mixed = any(r.get("p_mixed") is not None for r in rows)
     has_logrank = any(r.get("p_logrank") is not None for r in rows)
+    ## The Experiment as a fixed factor, when a Project treats it as one: the
+    ## headline "p", with the pooled test that ignores it beside.
+    has_fixed = any(r.get("p_fixed") is not None for r in rows)
     for r in rows:
         rec = {"Measure": metric_label(r["metric"], well_names, two_well=two_well,
                                        transformed=transformed)}
@@ -163,6 +166,9 @@ def stats_table(rows: Sequence[dict], *, caption: str | None = None,
             "Test": r.get("test", ""),
             "p": r["p_pooled"],
         })
+        if has_fixed:
+            rec["p"] = r["p_fixed"] if r.get("p_fixed") is not None else np.nan
+            rec["p (pooled)"] = r["p_pooled"]
         if has_mixed:
             rec["p (mixed)"] = r["p_mixed"] if r["p_mixed"] is not None else np.nan
         if has_logrank:
@@ -170,8 +176,10 @@ def stats_table(rows: Sequence[dict], *, caption: str | None = None,
                                    else np.nan)
         records.append(rec)
     frame = pd.DataFrame(records)
+    if has_fixed:
+        frame = frame.rename(columns={"Test": "Pooled test"})
 
-    p_cols = ("p", "p (mixed)", "p (log-rank)")
+    p_cols = ("p", "p (pooled)", "p (mixed)", "p (log-rank)")
     blocks: list[Any] = [rl.Table(
         frame, caption=caption,
         formats={c: rl.fmt_p for c in p_cols},
@@ -179,6 +187,14 @@ def stats_table(rows: Sequence[dict], *, caption: str | None = None,
     note = ("n and Mean read as the first treatment named / the second.  Difference is "
             "the first minus the second.  Two treatments: Welch's t-test; more: Tukey HSD. "
             "Highlighted: p < 0.05.")
+    if has_fixed:
+        note = ("n and Mean read as the first treatment named / the second.  Difference is "
+                "the first minus the second.  p: the linear model with the experiment as a "
+                "fixed factor (Value ~ Treatment + Experiment), Holm-adjusted for more than "
+                "two treatments; empty where the experiment cannot be told apart from the "
+                "treatment.  p (pooled): every chamber pooled, ignoring the experiment — "
+                "the Pooled test, Welch's t-test for two treatments, Tukey HSD for more.  "
+                "Highlighted: p < 0.05.")
     if has_mixed:
         note += ("  p (mixed): linear mixed model with DFM nested within experiment, "
                  "which accounts for between-member and between-device variation.")
@@ -188,6 +204,81 @@ def stats_table(rows: Sequence[dict], *, caption: str | None = None,
                  "tests enter it as observed.")
     blocks.append(rl.Paragraph(note, size=rl.SIZE_SMALL, color=rl.MUTED))
     return blocks
+
+
+def experiment_table(tests: Sequence[Any], *, caption: str | None = None,
+                     well_names: dict | None = None, two_well: bool = True,
+                     transformed: bool = False) -> list[Any]:
+    """A Project's tests of its experiments
+    (:class:`pyflic.base.experiment_factor.MeasureTest`), one row for each
+    measure and Facet, as a report table with a note on what they mean; nothing
+    without a test.  *transformed*: the licks were fourth-root transformed."""
+    if not tests:
+        return []
+    records = []
+    for t in tests:
+        verdict = t.verdict
+        records.append({
+            "Measure": metric_label(t.metric, well_names, two_well=two_well,
+                                    transformed=transformed),
+            "Phase": t.phase,
+            "p (experiments)": verdict.p if verdict.p is not None else np.nan,
+            "Pooled figure": ("corrected" if t.corrected else "as measured"),
+            "Change": t.change_text() if t.corrected else "",
+            "p (interaction)": (verdict.interaction_p if verdict.interaction_p is not None
+                                else np.nan),
+            "Note": verdict.why_not,
+        })
+    frame = pd.DataFrame(records)
+    if not frame["Change"].astype(bool).any():
+        frame = frame.drop(columns=["Change"])
+    if not frame["Note"].astype(bool).any():
+        frame = frame.drop(columns=["Note"])
+    p_cols = ("p (experiments)", "p (interaction)")
+    return [
+        rl.Table(frame, caption=caption,
+                 formats={c: rl.fmt_p for c in p_cols},
+                 status={"p (experiments)": _p_tone,
+                         "p (interaction)": lambda v: ("warning" if _p_tone(v) else None),
+                         "Pooled figure": lambda v: ("info" if v == "corrected" else None)}),
+        rl.Paragraph(
+            "p (experiments): do the experiments differ for this measure?  The joint test of "
+            "the experiment in the linear model Value ~ Treatment + Experiment; a count or a "
+            "rate is fitted through a log link, so that its change is a factor.  Where they "
+            "differ (p < 0.05) the pooled figure moves each value to the average experiment by "
+            "the model's estimate (Change: what is added to, or multiplied into, each "
+            "experiment's values), and a corrected table is written beside the table as "
+            "measured.  p (interaction): does the treatment's effect differ between "
+            "experiments?  Reported only as a warning.", size=rl.SIZE_SMALL, color=rl.MUTED),
+    ]
+
+
+def experiment_callout(tests: Sequence[Any]) -> Any | None:
+    """The cover's *Experiment* callout: which measures were corrected for the
+    experiment, which treatment effects differ between experiments, and why
+    the factor was left out where it was; ``None`` without a test."""
+    if not tests:
+        return None
+    corrected = list(dict.fromkeys(t.verdict.measure for t in tests if t.corrected))
+    differs = list(dict.fromkeys(t.verdict.measure for t in tests if t.verdict.interaction))
+    reasons = sorted({t.verdict.why_not for t in tests if t.verdict.why_not})
+    parts = []
+    if corrected:
+        parts.append("The experiments differ, so the pooled figures are corrected for the "
+                     f"experiment, for: {', '.join(corrected)}")
+    else:
+        parts.append("No measure differs between the experiments: the pooled figures are "
+                     "as measured")
+    if differs:
+        parts.append("the treatment's effect differs between experiments for: "
+                     + ", ".join(differs))
+    if reasons:
+        parts.append("the experiment was left out of the model where "
+                     + "; ".join(reasons))
+    tone = "warning" if differs or reasons else ("info" if corrected else "ok")
+    return rl.Callout("; ".join(parts) + ".  Where the model can hold it, the headline p of "
+                      "the treatment comparisons has the experiment as a fixed factor.",
+                      tone=tone, title="Experiment")
 
 
 def zero_test_table(rows: Sequence[dict], *, caption: str | None = None,
@@ -203,6 +294,7 @@ def zero_test_table(rows: Sequence[dict], *, caption: str | None = None,
                              "at least two chamber groups whose differences are not all "
                              "equal.", color=rl.MUTED, italic=True)]
     has_mixed = any(r.get("p_mixed") is not None for r in rows)
+    has_fixed = any(r.get("p_fixed") is not None for r in rows)
     records = []
     for r in rows:
         rec = {"Measure": metric_label(r["metric"], well_names, transformed=transformed)}
@@ -212,13 +304,18 @@ def zero_test_table(rows: Sequence[dict], *, caption: str | None = None,
             "Treatment": r["treatment"],
             "n": r["n"],
             "Mean ± SEM": f"{rl.fmt_value(r['mean'])} ± {rl.fmt_value(r['sem'])}",
+        })
+        if has_fixed:
+            rec["p (experiment)"] = (r["p_fixed"] if r.get("p_fixed") is not None
+                                     else np.nan)
+        rec.update({
             "p (paired t)": r["p_t"],
             "p (Wilcoxon)": r["p_wilcoxon"] if r.get("p_wilcoxon") is not None else np.nan,
         })
         if has_mixed:
             rec["p (mixed)"] = r["p_mixed"] if r.get("p_mixed") is not None else np.nan
         records.append(rec)
-    p_cols = ("p (paired t)", "p (Wilcoxon)", "p (mixed)")
+    p_cols = ("p (experiment)", "p (paired t)", "p (Wilcoxon)", "p (mixed)")
     blocks: list[Any] = [rl.Table(
         pd.DataFrame(records), caption=caption,
         formats={c: rl.fmt_p for c in p_cols},
@@ -227,6 +324,9 @@ def zero_test_table(rows: Sequence[dict], *, caption: str | None = None,
             "chamber-group differences (paired − yoked) against zero: the paired t-test, "
             "which is a one-sample t-test on the differences, with the Wilcoxon "
             "signed-rank test beside it.  Highlighted: p < 0.05.")
+    if has_fixed:
+        note += ("  p (experiment): the mean of the experiments' means against zero, the "
+                 "experiment a fixed factor; the headline where there is one.")
     if has_mixed:
         note += ("  p (mixed): the intercept of a linear mixed model with DFM nested "
                  "within experiment.")

@@ -282,6 +282,18 @@ def check_tree(root: Path) -> list[MigrationIssue]:
                 "validated against each other instead of against an authority",
                 "add a design: global: block naming the shared settings "
                 "(ADR-0005)", str(root)))
+        ## The Experiment as a factor: true or false, or the Project will
+        ## not load.
+        from labkit.project import experiment as shared_experiment
+
+        try:
+            shared_experiment.is_on(meta)
+        except ValueError as err:
+            issues.append(MigrationIssue(
+                "error", f"project.yaml: {err}, so the Project will not load",
+                f"write {shared_experiment.OPTION}: true (the default) or "
+                f"{shared_experiment.OPTION}: false, or tick or untick Treat each "
+                "experiment as a factor in Project design…", str(root)))
         ## The central Experiment Scripts the Members share.
         issues += script_window_issues(_items(meta.get("experiment_scripts")),
                                        str(root / "project.yaml"))

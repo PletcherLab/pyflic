@@ -41,6 +41,7 @@ from PyQt6.QtWidgets import (
     QWidget,
 )
 
+from . import experiment_factor as experiment_factor_mod
 from . import experiment_types, project as project_mod, slices as slices_mod
 from .config_editor import (
     _OPTO_CHOICES,
@@ -70,6 +71,7 @@ from .opto_qc import DEFAULT_CONSTANTS as OPTO_DEFAULTS
 from .opto_qc import OPTO_CONSTANT_FIELDS
 from .program_facets import FACET_SOURCES, SOURCE_LABELS, is_program_source
 from . import ui  # noqa: F401 - pyFLIC's choices for the UI kit
+from labkit.ui.experiment_box import ExperimentFactorBox
 from labkit.ui.icons import icon
 from labkit.ui.theme import Category
 from labkit.ui.widgets import Card, CardGroup, NoWheelComboBox
@@ -246,6 +248,14 @@ class ProjectDesignDialog(QDialog):
             "Optional — shown near the top of the Project Report.")
         self.notes_edit.setMaximumHeight(70)
         form.addRow("Notes:", self.notes_edit)
+
+        ## The Experiment as a factor when the Members are pooled (the Lab
+        ## Hub's replicates plan): the Combined Analysis's alone, so saved at
+        ## the top of project.yaml and never a reason to run a Member again.
+        self.experiment_box = ExperimentFactorBox(True)
+        form.addRow("Combined analysis:", _with_help(
+            self.experiment_box, "concepts-project#the-experiment-as-a-factor",
+            "The experiment as a factor, explained  (F1)", grow=False))
         card.add_body(form)
         return card
 
@@ -901,6 +911,8 @@ class ProjectDesignDialog(QDialog):
         self._refresh_type_drift()
         if self.type_combo.currentData() != before:
             self._on_type_changed()
+        ## On unless the Project's own file turns it off.
+        self.experiment_box.setChecked(True)
         if not directory or not os.path.isdir(directory):
             self.setWindowTitle("Initialize existing directory"
                                 if self._initialize else "New Project")
@@ -915,6 +927,12 @@ class ProjectDesignDialog(QDialog):
                 meta = {}
             self.name_edit.setText(str(meta.get("name") or ""))
             self.notes_edit.setPlainText(str(meta.get("notes") or ""))
+            try:
+                self.experiment_box.setChecked(experiment_factor_mod.read_option(meta))
+            except ValueError:
+                ## Neither true nor false: the Project will not load until
+                ## Save writes one; the box offers the default.
+                self.experiment_box.setChecked(True)
             design = dict(meta.get("design") or {})
             self._load_design(design.get("global")
                               or self._design_from_members(directory))
@@ -1232,7 +1250,8 @@ class ProjectDesignDialog(QDialog):
                 if self._initialize
                 else self.name_edit.text().strip() or None,
                 self.notes_edit.toPlainText().strip(),
-                design=design)
+                design=design,
+                experiment_factor=self.experiment_box.isChecked())
         except Exception as err:  # noqa: BLE001
             QMessageBox.critical(self, self.windowTitle(),
                                  f"Could not write project.yaml:\n{err}")

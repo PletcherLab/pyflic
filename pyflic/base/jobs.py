@@ -311,9 +311,13 @@ fails, the Combined Analysis is not built, as in the Hub.
 result holds: folder, kind (experiment, member or project), binsize; runs
 (for each of the whole recording and each Slice: slice, output_folder, ran,
 left_out and not_applicable, each item with its id, label and why); for a
-Project, members (name, folder, failed) and combined (for the whole
-recording and each Slice: slice, written, missing, not_covered); and the
-files written, sorted into tables, figures, reports and other.
+Project, experiment_factor (project.yaml's, true unless it says false),
+members (name, folder, failed) and combined (for the whole recording and
+each Slice: slice, written, missing, not_covered, and experiment: factor,
+and the measures corrected for the experiment, those whose treatment effect
+differs between experiments (effect_differs), and why the experiment was
+left out of the model where it was (not_a_factor)); and the files written,
+sorted into tables, figures, reports and other.
 
 {_RUN_RULES}
 """,
@@ -344,8 +348,9 @@ the Project's folder.  Beside each, <same name>.md and <same name>_figures/.
 
 {_RUN_ANSWER}
 result holds: folder, kind (experiment, member or project), pdf, markdown,
-figures_folder, figures (the files in it written), and the files written,
-sorted into tables, figures, reports and other.
+figures_folder, figures (the files in it written), for a Project
+experiment_factor (project.yaml's, true unless it says false), and the
+files written, sorted into tables, figures, reports and other.
 
 {_RUN_RULES}
 """,
@@ -388,6 +393,8 @@ member's global:, every level any member declares), then put through the
 Project design dialog's own rules, and written as its Save writes it.
 --design states the design in project.yaml's own keys, as YAML or JSON:
   notes:            the Project's notes
+  experiment_factor: true or false, the dialog's Treat each experiment as a
+                    factor (true when not stated)
   design: global:   the design's keys, as a config's global: holds them
 What it states replaces what was read; what it leaves out stays; null or ""
 clears a key, and the dialog's default for it then stands.  A value it
@@ -428,9 +435,10 @@ a folder that is not a member.
 
 {_ANSWER}
 result holds: folder, project_file, name, design_read_from (the first
-member), design (as written), experiment_type, notes, members (each with
-name, folder, config, reads_recordings_config, state: in_step, write or
-conflict, and reasons), not_members, and design_copy (offered, written).
+member), design (as written), experiment_type, notes, experiment_factor,
+members (each with name, folder, config, reads_recordings_config, state:
+in_step, write or conflict, and reasons), not_members, and design_copy
+(offered, written).
 
 {_JOB_RULES}
 """,
@@ -481,8 +489,9 @@ it stops there, and wrote lists what it had written.
 
 {_ANSWER}
 result holds: folder, project_file, name, design_read_from (the first
-recording by name), design (as written), experiment_type, notes, and
-members (each with name, folder, member_file, recording, config and data).
+recording by name), design (as written), experiment_type, notes,
+experiment_factor, and members (each with name, folder, member_file,
+recording, config and data).
 
 {_JOB_RULES}
 """,

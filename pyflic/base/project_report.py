@@ -126,33 +126,35 @@ def cover_text(project, summary: pd.DataFrame | None,
 
 
 def _pooled_figure(project, plot_id: str, facet, binned, specs, *, source=None):
-    """A pooled figure for *plot_id* from the Combined Analysis, or ``None``.
+    """``(figure, caption)``: a pooled figure for *plot_id* from the Combined
+    Analysis, or ``(None, "")``.
 
     Uses the same Spec+Style the Plot Editor saves, so the report's figure and
     the curated vector figure cannot drift apart in content — only in size.
     *source* replaces the frame the plot draws from (the light table's rows
     of one Paradigm Family).  A breaking-point figure takes its tidy rows
     (:func:`pubfigures.breaking_point_data`), as the Plot Editor draws it.
+    The data are :func:`pubfigures.pooled_data`'s: with the Experiment as a
+    factor, corrected where the experiments differ, and the *caption* says
+    what was found; the report prints it under the figure, not in it.
     """
     info = pubfigures.PLOT_TYPES[plot_id]
     family = info["family"]
+    feeding = facet
     if source is None:
         source = pubfigures.frame_for(plot_id, facet, binned, project)
     if source is None or source.empty:
-        return None
+        return None, ""
     ## A figure from another table (the light table) orders its own Facets.
     label_order = pubfigures.facet_order(
         facet if pubfigures.source_of(plot_id) == "facet" else source)
-    transformed = pubfigures.licks_transformed(project, plot_id)
-    if family == pubfigures.FAMILY_TIMECOURSE:
-        df = pubfigures.timecourse_data(source, info["metric"], transformed=transformed)
-    elif family == pubfigures.FAMILY_SCATTER:
-        df = pubfigures.breaking_point_data(source)
-    else:
-        df = pubfigures.faceted_data(source, info["metric"], label_order,
-                                     transformed=transformed)
+    if feeding is None and family == pubfigures.FAMILY_TIMECOURSE:
+        feeding, _binned = pubfigures.project_frames(project)
+    pooled = pubfigures.pooled_data(project, plot_id, source, facet=feeding,
+                                    label_order=label_order)
+    df = pooled.data
     if df.empty:
-        return None
+        return None, ""
     spec = specs.plots.get(plot_id)
     if spec is None:
         spec = pubfigures.default_spec(plot_id, well_a=_well_a_name(project))
@@ -167,7 +169,9 @@ def _pooled_figure(project, plot_id: str, facet, binned, specs, *, source=None):
     ## structure inside a pooled cloud is most of why one pools at all.
     if "Experiment" in df.columns and plot_id not in specs.plots:
         spec.mark_experiments = True
-    return pubfigures.build_figure(plot_id, df, spec, specs.style_for(spec))
+    return (pubfigures.build_figure(plot_id, df, spec, specs.style_for(spec),
+                                    experiment_lines=pooled.experiment_lines),
+            pooled.caption)
 
 
 def _well_a_name(project) -> str:
@@ -229,14 +233,19 @@ def build_project_report(project, *, ai_summary: bool = False) -> rl.ReportDocum
         raise ValueError(
             f"No member in '{project.name}' has a saved analysis to pool.")
     doc = rl.ReportDocument("Project report", _title(project))
-    doc.add(_cover(project, summary, missing, project.unfaceted_members(summary, facet)))
+    ## The Experiment as a factor: its tests, worked out once for the cover
+    ## and the Statistics; none when the option is off or one experiment.
+    experiment = [test for _table, test in project.experiment_results(summary, facet)]
+    doc.add(_cover(project, summary, missing, project.unfaceted_members(summary, facet),
+                   experiment=experiment))
     doc.add(rl.PageBreak(), rl.Heading("Members"),
             rl.Paragraph("Each member is one experiment directory; the pooled figures and "
                          "statistics below stack their saved, filtered summaries."),
             rl.Table(member_table(project), caption="Members",
                      status={"Analysed": _analysed_tone}))
     doc.add(rl.Heading("Quality control"), _qc_blocks(project))
-    doc.add(rl.PageBreak(), rl.Heading("Results"), _results_blocks(project, summary, facet))
+    doc.add(rl.PageBreak(), rl.Heading("Results"),
+            _results_blocks(project, summary, facet, experiment=experiment))
     if ai_summary:
         doc.add(_ai_blocks(project))
     doc.add(rl.Heading("Appendix — Analysis settings", numbered=False),
@@ -268,7 +277,7 @@ def _title(project) -> str:
 
 
 def _cover(project, summary: pd.DataFrame, missing: list[str],
-           unfaceted: list[str] = ()) -> list[Any]:
+           unfaceted: list[str] = (), *, experiment: list | None = None) -> list[Any]:
     etype = project.experiment_type
     n_members = len(project.member_names)
     lines = [f"{etype.display_name} · {project.chamber_layout.replace('_', '-')} · "
@@ -337,6 +346,9 @@ def _cover(project, summary: pd.DataFrame, missing: list[str],
             f"{len(exclusions)} chamber(s) excluded across members — {manual} by hand, "
             f"{auto} by the design's cutoffs.", tone="info", title="Exclusions"))
     blocks.extend(_flagged_callouts(project))
+    found = rc.experiment_callout(experiment or [])
+    if found is not None:
+        blocks.append(found)
     if project.report_warnings:
         blocks.append(rl.Callout("; ".join(project.report_warnings), tone="warning",
                                  title="Member differences"))
@@ -418,7 +430,12 @@ def _qc_blocks(project) -> list[Any]:
 # Results
 # ---------------------------------------------------------------------------
 
-def _results_blocks(project, summary: pd.DataFrame, facet) -> list[Any]:
+def _results_blocks(project, summary: pd.DataFrame, facet, *,
+                    experiment: list | None = None) -> list[Any]:
+    """The Results.  *experiment* is the Project's tests of its experiments
+    (:meth:`Project.experiment_results`), worked out when not given."""
+    if experiment is None:
+        experiment = [test for _table, test in project.experiment_results(summary, facet)]
     specs = pubfigures.load_project_specs(project.project_directory)
     pooled, binned = pubfigures.project_frames(project)
     ## A Project with no Facets has no facet table: its faceted figures draw
@@ -443,7 +460,7 @@ def _results_blocks(project, summary: pd.DataFrame, facet) -> list[Any]:
             continue
         info = pubfigures.PLOT_TYPES[plot_id]
         try:
-            figure = _pooled_figure(project, plot_id, figures_from, binned, specs)
+            figure, caption = _pooled_figure(project, plot_id, figures_from, binned, specs)
         except Exception as exc:  # noqa: BLE001
             blocks.append(rl.Callout(f"{info['display']}: could not be drawn ({exc}).",
                                      tone="failed"))
@@ -451,11 +468,13 @@ def _results_blocks(project, summary: pd.DataFrame, facet) -> list[Any]:
         if figure is None:
             continue
         if info["family"] == pubfigures.FAMILY_TIMECOURSE:
-            blocks.append(rl.Plot(figure, title=info["display"], height=3.2))
+            blocks.append(rl.Plot(figure, title=info["display"], height=3.2,
+                                  caption=caption or None))
         else:
             ## Faceted figures are publication-sized: two to a row.
             pending_pair.append(rl.Plot(figure, title=info["display"],
-                                        width=(rl.CONTENT_W - 0.25) / 2))
+                                        width=(rl.CONTENT_W - 0.25) / 2,
+                                        caption=caption or None))
             if len(pending_pair) == 2:
                 blocks.append(rl.PlotRow(pending_pair, height=3.2))
                 pending_pair = []
@@ -470,6 +489,10 @@ def _results_blocks(project, summary: pd.DataFrame, facet) -> list[Any]:
     single = len(levels) == 1
     if single:
         blocks.append(rc.single_treatment_note(levels[0]))
+    blocks += rc.experiment_table(experiment, caption="The experiment as a factor: do the "
+                                                      "experiments differ?",
+                                  well_names=names, two_well=two_well,
+                                  transformed=project.transform_licks)
     diff = project.combined_diff_frame()
     if diff is not None and diff.empty:
         ## A design without yoked controls writes an empty table (decision
@@ -660,7 +683,7 @@ def _light_family_blocks(project, specs, family, rows: pd.DataFrame,
         plot_id = f"faceted_{metric.lower()}"
         info = pubfigures.PLOT_TYPES[plot_id]
         try:
-            figure = _pooled_figure(project, plot_id, None, None, specs, source=source)
+            figure, caption = _pooled_figure(project, plot_id, None, None, specs, source=source)
         except Exception as exc:  # noqa: BLE001
             blocks.append(rl.Callout(f"{info['display']}: could not be drawn ({exc}).",
                                      tone="failed"))
@@ -668,7 +691,7 @@ def _light_family_blocks(project, specs, family, rows: pd.DataFrame,
         if figure is None:
             continue
         pending.append(rl.Plot(figure, title=info["y_label"],
-                               width=(rl.CONTENT_W - 0.25) / 2))
+                               width=(rl.CONTENT_W - 0.25) / 2, caption=caption or None))
         if len(pending) == 2:
             blocks.append(rl.PlotRow(pending, height=3.2))
             pending = []
@@ -715,7 +738,7 @@ def _light_headline_blocks(project, specs, frames: dict, *, compare: bool) -> li
         plot_id = f"faceted_{metric.lower()}"
         info = pubfigures.PLOT_TYPES[plot_id]
         try:
-            figure = _pooled_figure(project, plot_id, None, None, specs)
+            figure, caption = _pooled_figure(project, plot_id, None, None, specs)
         except Exception as exc:  # noqa: BLE001
             blocks.append(rl.Callout(f"{info['display']}: could not be drawn ({exc}).",
                                      tone="failed"))
@@ -723,7 +746,7 @@ def _light_headline_blocks(project, specs, frames: dict, *, compare: bool) -> li
         if figure is None:
             continue
         pending.append(rl.Plot(figure, title=info["y_label"],
-                               width=(rl.CONTENT_W - 0.25) / 2))
+                               width=(rl.CONTENT_W - 0.25) / 2, caption=caption or None))
         if len(pending) == 2:
             blocks.append(rl.PlotRow(pending, height=3.2))
             pending = []
@@ -753,6 +776,7 @@ def _yoked_blocks(project) -> list[Any]:
     tables = yr.yoked_table_blocks(frame, well_names=names,
                                    two_well=project.chamber_layout == "two_well",
                                    mixed_p=project._mixed_p, mixed_p0=project._mixed_p0,
+                                   fixed_p=project.fixed_p, fixed_p0=project.fixed_p0,
                                    transformed=project.transform_licks)
     if not tables:
         return []

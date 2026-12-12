@@ -236,6 +236,12 @@ def test_on_a_project_run_analysis_analyzes_all_then_combines(tmp_path):
     assert [c["slice"] for c in result["combined"]] == [None, "early", "late"]
     assert str(proj / "analysis" / "proj_Summary.csv") in result["combined"][0]["written"]
     assert any(p["where"] == "binsize" for p in answer["problems"])
+    ## The Experiment as a factor, read from project.yaml (on, unstated),
+    ## and what each Combined Analysis's tests found.
+    assert result["experiment_factor"] is True
+    found = result["combined"][0]["experiment"]
+    assert set(found) == {"factor", "corrected", "effect_differs", "not_a_factor"}
+    assert found["factor"] is True
 
 
 def test_when_a_member_fails_the_combined_analysis_is_not_built(tmp_path):
@@ -352,6 +358,9 @@ def test_on_a_project_of_recordings_elsewhere_every_job_works_and_they_stay(tmp_
         answer = quiet(job, mine)
         assert answer["ok"], (job.__name__, errors(answer))
         assert all(p.startswith(str(mine) + os.sep) for p in answer["wrote"])
+        if job is not run_qc_job:
+            ## project create wrote the option, on, as the dialog does.
+            assert answer["result"]["experiment_factor"] is True
     for job in (run_qc_job, run_analysis_job):
         answer = quiet(job, mine / "runA")
         assert answer["ok"] and answer["result"]["kind"] == "member", errors(answer)

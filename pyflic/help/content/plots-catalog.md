@@ -272,7 +272,9 @@ above it, the paired fly's value is the larger. There is one figure per Facet. S
 [Plot Editor](app-plot-editor.md) offers every numeric column of it as a faceted figure, on
 the shape of `faceted_licks`: x = Treatment, one panel per Facet, dots with mean ± SEM. Each
 is listed as *… (light, faceted)* and drawn from `<project>_LightSummary_Facet.csv`, or
-`<project>_LightSummary.csv` when the members have no Facets.
+`<project>_LightSummary.csv` when the members have no Facets. A headline measure whose
+members differ is drawn corrected for the experiment, with a caption saying so
+([The experiment as a factor](concepts-project.md#the-experiment-as-a-factor)).
 
 | Plot id | Metric |
 |---|---|
@@ -419,7 +421,9 @@ the analysis — stays in these three figures, its strip saying why; the result 
 in [Script actions](scripts-actions.md#plot-actions)), and opens each as a tab in the output
 area, replacing a tab of the same title. The Hub shows figures as static images, which paint fast and hold no live
 canvas in memory. Publication figures are the [Plot Editor](app-plot-editor.md)'s, written
-to the Project's `figures/`.
+to the Project's `figures/`; with
+[the experiment as a factor](concepts-project.md#the-experiment-as-a-factor), each pooled
+figure of a tested measure carries a caption under it saying whether it was corrected.
 
 ---
 

@@ -216,6 +216,18 @@ What `describe set` will not do, and where it is done instead:
   each member that lacks it: ask first. Then
   `pyflic run-analysis <project folder>` does what the Analysis Hub's
   **Analyze all members** and then **Build combined analysis** do.
+- **Each experiment as a factor.** A Project treats each member as a
+  factor unless its `project.yaml` says `experiment_factor: false` (the
+  Project design dialog's **Treat each experiment as a factor**). The
+  answers of `project init` and `project create` give it as
+  `experiment_factor`; `--design -` may state it, as `true` or `false`,
+  when the person asks. `run-analysis` and `report` read it from the file
+  and give it as `experiment_factor`; there is no option for it. With it
+  on, each Combined Analysis in `combined` carries `experiment`: the
+  measures whose figures were corrected for the experiment (`corrected`),
+  those whose treatment effect differs between experiments
+  (`effect_differs`), and why the factor was left out where it was
+  (`not_a_factor`). Say each to the person.
 - **The report:** `pyflic report <folder> --json` writes the PDF, the same
   document as Markdown, and its figures, and names each. A recording's or a
   member's report is the one `pyflic run-analysis` writes last, worked out

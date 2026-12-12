@@ -150,6 +150,27 @@ def test_write_design_copy_writes_the_members_as_the_dialogs_yes_does(tmp_path, 
     assert project_mod.Project(by_job).member_names == ["rep1", "rep2"]
 
 
+def test_the_experiment_factor_is_on_unless_the_design_states_false(tmp_path):
+    """The dialog's Treat each experiment as a factor, ticked unless stated
+    otherwise: at the top of project.yaml, and in the answer."""
+    folder = _study(tmp_path / "study")
+    answer = project_init(folder)
+    assert answer["result"]["experiment_factor"] is True
+    answer = project_init(folder, "experiment_factor: false\n", commit=True)
+    assert answer["ok"], _errors(answer)
+    assert answer["result"]["experiment_factor"] is False
+    written = yaml.safe_load((folder / "project.yaml").read_text())
+    assert list(written)[:2] == ["name", "experiment_factor"]
+    assert written["experiment_factor"] is False
+
+
+def test_an_experiment_factor_neither_true_nor_false_is_refused_in_words(tmp_path):
+    folder = _study(tmp_path / "study")
+    answer = project_init(folder, "experiment_factor: maybe\n")
+    assert not answer["ok"]
+    assert "experiment_factor must be true or false" in " ".join(_errors(answer))
+
+
 def test_a_stated_design_replaces_what_was_read_and_null_clears(tmp_path):
     folder = _study(tmp_path / "study")
     text = yaml.safe_dump({"notes": "A dose series.",

@@ -430,6 +430,9 @@ def _run_job(target, action: str, binsize: float, *, binsize_given: bool) -> dic
 def _on_project(folder: Path, action: str, binsize: float, binsize_given: bool,
                 result: dict, problems: list[dict]) -> None:
     project = _project(folder, problems)
+    ## Read from project.yaml, as the Hub reads it: the Combined Analysis
+    ## below treats each experiment as a factor unless it says false.
+    result["experiment_factor"] = project.experiment_factor
     result["members"] = []
     if action == "run_qc":
         ## What a Project Script's run_in_experiments with a run_qc step does:
@@ -477,9 +480,13 @@ def _on_project(folder: Path, action: str, binsize: float, binsize_given: bool,
     except ValueError as err:
         problems.append(_problem("error", None, f"The Combined Analysis was not built: {err}"))
         return
+    ## "experiment": what the tests of the experiments found (the measures
+    ## corrected, those whose treatment effect differs between experiments,
+    ## and why the factor was left out where it was).
     result["combined"] = [{"slice": name, "written": [_abs(p) for p in found["written"]],
                            "missing": list(found.get("missing") or []),
-                           "not_covered": list(found.get("not_covered") or [])}
+                           "not_covered": list(found.get("not_covered") or []),
+                           "experiment": found.get("experiment")}
                           for name, found in combined.items()]
 
 
@@ -514,6 +521,10 @@ def report_job(target) -> dict:
         except RunFailure as err:
             problems.append(_problem("error", None, str(err)))
             pdf = None
+    if kind == "project" and pdf is not None:
+        ## A Project's report draws its pooled figures with each experiment
+        ## as a factor, unless project.yaml says false.
+        result["experiment_factor"] = _experiment_factor(folder)
     if pdf is not None:
         md = markdown_path(pdf)
         figures = md.with_name(md.stem + "_figures")
@@ -529,6 +540,21 @@ def report_job(target) -> dict:
         result["figures"] = [p for p in answer["wrote"]
                              if figures_dir and p.startswith(figures_dir + os.sep)]
     return answer
+
+
+def _experiment_factor(folder: Path) -> bool | None:
+    """A Project's ``experiment_factor``, as its ``project.yaml`` says it;
+    ``None`` when the file cannot say."""
+    import yaml
+
+    from . import experiment_factor as experiment_factor_mod
+    from .project import PROJECT_FILENAME
+
+    try:
+        with open(folder / PROJECT_FILENAME, encoding="utf-8") as handle:
+            return experiment_factor_mod.read_option(yaml.safe_load(handle) or {})
+    except (OSError, ValueError, yaml.YAMLError):
+        return None
 
 
 def _write_report(folder: Path, kind: str, problems: list[dict]) -> Path:
