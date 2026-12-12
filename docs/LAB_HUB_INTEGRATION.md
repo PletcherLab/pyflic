@@ -292,7 +292,8 @@ folder…**,
 **Kind**, **Member configs…**, **Move them into data**, **Not now**, **Notes**, **Open QC
 Viewer**, **PI Direction**, **Project**, **Project design…**, **Purpose**, **QC**, **Run
 QC**, **Save Exclusions…**, **Series**, **Start from another recording…**, **Title**,
-**View**, **Well A**, **Well B**, **What each level means**.
+**Treat each experiment as a factor**, **View**, **Well A**, **Well B**, **What each level
+means**.
 
 ### What the Lab Plugin relies on
 
@@ -343,6 +344,14 @@ Lookups and Jobs above. They rely on this behaviour, on `claudecode`:
     `describe-set` or in a Project's `--design`, is left out with a warning.
   - `move-into-data`'s dry run gives `cannot_write` when `data/` or `extra_files/` cannot
     change.
+- **The Experiment as a factor, in the Jobs' answers** (2026-12-11): `project-init` and
+  `project-create` take `experiment_factor:` in `--design`, refuse a value that is neither
+  true nor false, and answer `result.experiment_factor`; `run-analysis` and `report` on a
+  Project answer `result.experiment_factor`, and each of `run-analysis`'s
+  `result.combined[]` gains `experiment` (`factor`, `corrected`, `effect_differs`,
+  `not_a_factor`; the lists may name `BreakingPoint` and the Paired-Yoked Difference's
+  measures, such as `dLicksA`). pyFLIC's Skill tells Claude to say what `experiment`
+  reports. No command option was added.
 - **A member opens in the Analysis Hub as an experiment,** `labhub window pyFLIC --folder
   <member>`, whether it holds `flic_config.yaml` or `flic_member.yaml`. The Skills send the
   person from there to the QC Viewer, by the labels **QC**, **Experiment**, **View** and
@@ -363,6 +372,19 @@ folder", "pyflic" and "The `about:` section").
   - a Project's `project.yaml`, and its results (each member's `analysis/` and `qc/`, the
     Project's reports and figures), which LabData copies when it files a Project.
     `.pyflic_cache/` is never filed.
+- **The Experiment as a factor** (2026-12-11, the Lab Hub's
+  `docs/PROJECT_REPLICATES_PLAN.md`): `experiment_factor` at the top level of
+  `project.yaml`, true when it is absent, never in `design.global`, set by **Treat each
+  experiment as a factor** beside **Combined analysis:** in the dialog that **Initialize
+  existing directory…** and **Project design…** open. Changing it makes no member `re-run
+  needed`. With it on and two members or more, the Combined Analysis also writes, in
+  `analysis/` and each `slices/<slice>/analysis/`, `<name>_ExperimentTests.csv`. When a
+  measure is corrected, it writes `<name>_Summary_Facet_corrected.csv` (or
+  `<name>_Summary_corrected.csv`) and `<name>_LightSummary_Facet_corrected.csv` (or
+  `<name>_LightSummary_corrected.csv`), and, for a Progressive Ratio Project,
+  `<name>_BreakingPoint_corrected.csv` and `<name>_PairedYokedDiff_corrected.csv`; it
+  removes those it no longer backs. The tables as measured are unchanged;
+  `<name>_Stats.txt` gains a `p_fixed` column.
 - **Written by LabData and by pyFLIC, read by pyFLIC:** `flic_member.yaml` in each member
   folder of an analysis, naming the run's own config and data (`config:`, `data_folder:`;
   pyFLIC's ADR-0031). pyFLIC's `project create` writes it too, with the same keys and
