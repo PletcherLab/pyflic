@@ -399,6 +399,15 @@
     - The Slices are written from their table, each stating its own `exclusion_group:` ("a Slice's own group is stated, not implied"). So a Slice that states none still gains it on any save; that is for Scott to decide.
   - **For LabData:** nothing to change. A FLIC config saved in the Config Editor with no edit keeps its digest, unless one of its Slices states no `exclusion_group:`.
   - Tests: `tests/test_config_editor_ui.py`: a save with no edit writes the file as it was (a config as the test store files one, and one written by hand); one changed setting is the only change; a setting the file left out is written once the person sets it; a setting spelt another way stays until it is changed; a Custom Experiment that states no layout gains only that; a changed chamber is the only change to its DFM.
+- **Checked: an Experiment Editor save that changes only the About changes no setting** (2026-12-13, the Lab Hub's integration review, work package R3; no code changed). Retitling a recording described as the Experiment Editor and LabData write it leaves every value outside `about:` as it was, so its digest by value holds.
+  - The editor's own rules still change a setting on any save, each on purpose:
+    - a two-well DFM that states no PI Direction is given the one it is read with (ADR-0029): 5 of the 22 FLIC configs in LabData's test store;
+    - an empty `global: params:` is dropped (ADR-0030): 2 of them;
+    - `params.chamber_size` is dropped, since the Chamber Layout states it (ADR-0007);
+    - a DFM's settings are written in the form's own spelling, `pi_direction: right` for `pi_multiplier: -1` (ADR-0029);
+    - the design keys and `dfms:` are written from the form, so a whole-number factor level or chamber label becomes text, a `well_names` key other than A and B is dropped, and a DFM id written as text becomes a number.
+  - Which of these should stop is for Scott.
+  - Tests: `tests/test_experiment_editor_ui.py`, a save that changes only the About changes no setting.
 - **Fixes for Windows and macOS** (2026-12-12, the review of the lab's software on Windows 10/11 and macOS; pyFLIC had been run only on Linux).
   - **Output sent to a file or a pipe is written as UTF-8.** On Windows such output is in the code page (cp1252), so a progress line with `→` ended `pyflic batch > log` with `UnicodeEncodeError`, and so did a window the Lab Hub starts, whose output goes to its log. `pyflic` now switches stdout and stderr to UTF-8 first (`pyflic/__main__.py`, `_utf8_output`). The separate entry points (`pyflic-hub`, `pyflic-qc` and the others) are not covered; the Lab Hub starts pyFLIC through `pyflic`. Tests: `tests/test_cli.py`.
   - **The QC Viewer's Auto Filter Criteria are shown in a fixed-width font.** It asked for the family `Monospace`, which only Linux knows, so on Windows and macOS the summary's columns did not line up. It now takes pyLabKit's `fixed_family()` (`pyflic/base/qc_viewer.py`). Tests: `tests/test_qc_viewer_ui.py`.

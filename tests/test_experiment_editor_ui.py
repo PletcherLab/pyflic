@@ -1750,3 +1750,66 @@ def test_a_genotype_factor_shows_mixed_as_soon_as_it_is_there(app, tmp_path):
     finally:
         editor.close()
     assert _read(path)["about"]["genotype"] == "mixed"
+
+
+# ---------------------------------------------------------------------------
+# A save that changes only the About changes no setting
+# ---------------------------------------------------------------------------
+#
+# LabData takes a config's digest by value: the settings PyYAML reads, without
+# about: (its Part 13, item 6).  Retitling a filed recording must leave that
+# digest as it was.  The editor's rules that change a setting on any save are
+# not exercised here: a two-well DFM stating no side is given the one it is
+# read with (ADR-0029), an empty global params: is dropped (ADR-0030), so is
+# params.chamber_size, which the layout states (ADR-0007), and a DFM's
+# settings are written in the form's own spelling.  The configs below are as
+# this editor and LabData write them, so none of these applies.
+
+#: A recording as LabData's test store files one: a shipped one-well type,
+#: settings stated, nulls, and global: in its own order.
+FILED_ONE_WELL = {
+    "about": {"run": "R-20261202-rachel-01", "title": "Standard example",
+              "experimenter": "rachel"},
+    "global": {
+        "experiment_type": "Simple12Well",
+        "experimental_design_factors": {"Treatment": ["Fed", "Starved"]},
+        "transform_licks": False,
+        "params": {"baseline_window_minutes": 3, "feeding_threshold": 20,
+                   "feeding_minimum": 10, "tasting_minimum": 5, "tasting_maximum": 20,
+                   "feeding_minevents": 1, "tasting_minevents": 1,
+                   "samples_per_second": 5, "feeding_event_link_gap": 5},
+        "constants": {"min_untransformed_licks_cutoff": None, "max_ceiling_minutes": None},
+        "exclusion_group": "general",
+        "optogenetics": False,
+    },
+    "dfms": [{"id": 1, "chambers": {c: ("Fed" if c % 2 else "Starved")
+                                    for c in range(1, 13)}}],
+}
+
+
+def _settings(path: Path) -> str:
+    """The config's settings as LabData's digest takes them: what PyYAML
+    reads, without about:, compared by value (20 is not 20.0)."""
+    settings = {k: v for k, v in _read(path).items() if k != "about"}
+    return yaml.safe_dump(settings, sort_keys=True, allow_unicode=True)
+
+
+#: FULL as this editor writes it: no params.chamber_size.
+FILED_TWO_WELL = {**FULL, "about": ABOUT,
+                  "global": {**FULL["global"], "params": {"feeding_threshold": 22}}}
+
+
+@pytest.mark.parametrize("cfg", [FILED_TWO_WELL, FILED_ONE_WELL],
+                         ids=["two_well", "filed_one_well"])
+def test_a_save_that_changes_only_the_about_changes_no_setting(app, tmp_path, cfg):
+    path = tmp_path / "exp" / "flic_config.yaml"
+    _write(path, cfg)
+    before = _settings(path)
+    editor = ExperimentEditor(path)
+    try:
+        editor.title_edit.setText("Retitled after filing")
+        assert editor.write(path, confirm=False)
+    finally:
+        editor.close()
+    assert _read(path)["about"]["title"] == "Retitled after filing"
+    assert _settings(path) == before
