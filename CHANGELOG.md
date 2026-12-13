@@ -378,6 +378,27 @@
 
 ### Fixed
 
+- **The Config Editor writes only what the file had and what the person changed** (2026-12-13, the Lab Hub's integration review, work package R3, Scott's decision 3; `pyflic/base/config_editor.py`).
+  - **Before:** a save wrote the editor's own rendering of the config:
+    - every detection setting the form has a box for, so a config stating neither `pi_direction` nor `correct_for_dual_feeding` gained `pi_direction: left` and `correct_for_dual_feeding` (even a single-well one);
+    - `global:` in the editor's order, and `scripts:` and any other key moved before `global:`;
+    - a whole-number cutoff as `20.0`, and a setting spelt `link_gap` or `pi_multiplier` under the form's own names;
+    - no `transform_licks: true`, and no `params.chamber_sets`.
+
+    LabData takes a config's digest by value (the Lab Hub's Part 13, item 6). So a save with no edit made a done analysis's config look changed: every FLIC config in LabData's test store did.
+  - **Now:** a save compares what the fields made of the file when it was read with what they hold now.
+    - Where the person changed nothing, each key the file had is written in its order, with its value and spelling.
+    - A changed setting is written in its place, under the form's name.
+    - A default the file did not state is written only once the person sets it.
+    - The checks before a save judge what the save writes.
+  - **Kept as it was, on purpose:**
+    - A Custom Experiment states its `chamber_layout:` (ADR-0007, ADR-0011), and an older config's `experiment_type: two_well`, a typed config's `chamber_layout:` and `params.chamber_size` are still migrated.
+    - Minute cutoffs beside Program Facets, and a key the type owns, are still dropped.
+    - A Member's `global:` is still its Design Copy (ADR-0025).
+    - A config no file holds yet (a new one, or DFMs preloaded from the data) is written from the fields.
+    - The Slices are written from their table, each stating its own `exclusion_group:` ("a Slice's own group is stated, not implied"). So a Slice that states none still gains it on any save; that is for Scott to decide.
+  - **For LabData:** nothing to change. A FLIC config saved in the Config Editor with no edit keeps its digest, unless one of its Slices states no `exclusion_group:`.
+  - Tests: `tests/test_config_editor_ui.py`: a save with no edit writes the file as it was (a config as the test store files one, and one written by hand); one changed setting is the only change; a setting the file left out is written once the person sets it; a setting spelt another way stays until it is changed; a Custom Experiment that states no layout gains only that; a changed chamber is the only change to its DFM.
 - **Fixes for Windows and macOS** (2026-12-12, the review of the lab's software on Windows 10/11 and macOS; pyFLIC had been run only on Linux).
   - **Output sent to a file or a pipe is written as UTF-8.** On Windows such output is in the code page (cp1252), so a progress line with `→` ended `pyflic batch > log` with `UnicodeEncodeError`, and so did a window the Lab Hub starts, whose output goes to its log. `pyflic` now switches stdout and stderr to UTF-8 first (`pyflic/__main__.py`, `_utf8_output`). The separate entry points (`pyflic-hub`, `pyflic-qc` and the others) are not covered; the Lab Hub starts pyFLIC through `pyflic`. Tests: `tests/test_cli.py`.
   - **The QC Viewer's Auto Filter Criteria are shown in a fixed-width font.** It asked for the family `Monospace`, which only Linux knows, so on Windows and macOS the summary's columns did not line up. It now takes pyLabKit's `fixed_family()` (`pyflic/base/qc_viewer.py`). Tests: `tests/test_qc_viewer_ui.py`.

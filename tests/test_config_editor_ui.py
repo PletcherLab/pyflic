@@ -1326,3 +1326,171 @@ def test_a_folder_that_can_be_listed_but_not_entered_opens_nothing_and_says_so(a
             win.close()
     finally:
         folder.chmod(0o755)
+
+
+# ---------------------------------------------------------------------------
+# A save writes what the file had, and what the person changed
+# ---------------------------------------------------------------------------
+#
+# LabData takes a config's digest by value: the settings PyYAML reads, without
+# about: (its Part 13, item 6).  A save with no edit that adds a default, or
+# writes 20 back as 20.0, makes a done analysis's config look changed.  So a
+# save writes each key the file had, in its order, with its value, and adds
+# only what the person changed.
+
+#: A recording's config as LabData's test store files one: a shipped type,
+#: some settings stated and not others, nulls, and global: in its own order.
+FILED = {
+    "about": {"run": "R-20261202-rachel-01", "title": "Standard example",
+              "experimenter": "rachel"},
+    "global": {
+        "experiment_type": "Simple12Well",
+        "experimental_design_factors": {"Treatment": ["Fed", "Starved"]},
+        "transform_licks": False,
+        "params": {"baseline_window_minutes": 3, "feeding_threshold": 20,
+                   "feeding_minimum": 10, "tasting_minimum": 5, "tasting_maximum": 20,
+                   "feeding_minevents": 1, "tasting_minevents": 1,
+                   "samples_per_second": 5, "feeding_event_link_gap": 5},
+        "constants": {"min_untransformed_licks_cutoff": None, "max_ceiling_minutes": None},
+        "exclusion_group": "general",
+        "optogenetics": False,
+    },
+    "dfms": [{"id": 1, "chambers": {c: ("Fed" if c % 2 else "Starved")
+                                    for c in range(1, 13)}}],
+}
+
+#: A two-well Custom Experiment written by hand: neither pi_direction nor
+#: correct_for_dual_feeding under global:, a whole-number cutoff, a default
+#: stated anyway (transform_licks: true), each DFM's side, a DFM with its keys
+#: in another order, and scripts: after dfms:.
+BY_HAND = {
+    "global": {
+        "chamber_layout": "two_well",
+        "transform_licks": True,
+        "well_names": {"A": "S5", "B": "S5Y5"},
+        "params": {"feeding_threshold": 20, "feeding_minimum": 10},
+        "constants": {"min_untransformed_licks_cutoff": 20},
+        "experimental_design_factors": {"Genotype": ["Ctrl", "Exp"]},
+    },
+    "dfms": [{"id": 1, "params": {"pi_direction": "left"},
+              "chambers": {1: "Ctrl", 2: "Exp", 3: "Ctrl"}},
+             {"id": 2, "chambers": {1: "Exp", 2: "Ctrl"},
+              "params": {"pi_direction": "right"}}],
+    "scripts": [{"name": "mine", "steps": []}],
+}
+
+
+def _as_text(cfg: dict) -> str:
+    """*cfg* as PyYAML writes it: equal only with every key in its order, and
+    every value of its type (20 is not 20.0)."""
+    return yaml.safe_dump(cfg, sort_keys=False, allow_unicode=True)
+
+
+@pytest.mark.parametrize("cfg", [FILED, BY_HAND], ids=["filed", "by_hand"])
+def test_a_save_with_no_edit_writes_the_file_as_it_was(app, tmp_path, monkeypatch, cfg):
+    """Saved with no edit, a config that states no pi_direction or
+    correct_for_dual_feeding gained both, and global: was reordered."""
+    win = _open(app, tmp_path, cfg)
+    path = tmp_path / "flic_config.yaml"
+    before = _saved(path)
+    try:
+        _save(win, monkeypatch)
+    finally:
+        win.close()
+    saved = _saved(path)
+    assert saved == before
+    assert list(saved["global"]) == list(before["global"])
+    assert list(saved) == list(before)
+    assert _as_text(saved) == _as_text(before)
+
+
+@pytest.mark.parametrize("cfg", [FILED, BY_HAND], ids=["filed", "by_hand"])
+def test_a_save_writes_the_one_setting_changed_and_nothing_else(
+        app, tmp_path, monkeypatch, cfg):
+    import copy
+
+    win = _open(app, tmp_path, cfg)
+    path = tmp_path / "flic_config.yaml"
+    try:
+        win._global_params._input_widgets["feeding_threshold"].setValue(25)
+        _save(win, monkeypatch)
+    finally:
+        win.close()
+    wanted = copy.deepcopy(cfg)
+    wanted["global"]["params"]["feeding_threshold"] = 25
+    assert _as_text(_saved(path)) == _as_text(wanted)
+
+
+def test_a_setting_the_file_left_out_is_written_once_the_person_sets_it(
+        app, tmp_path, monkeypatch):
+    import copy
+
+    win = _open(app, tmp_path, BY_HAND)
+    path = tmp_path / "flic_config.yaml"
+    try:
+        _set = win._global_params._input_widgets["pi_direction"]
+        _set.setCurrentText("right")
+        _save(win, monkeypatch)
+    finally:
+        win.close()
+    wanted = copy.deepcopy(BY_HAND)
+    wanted["global"]["params"]["pi_direction"] = "right"
+    assert _as_text(_saved(path)) == _as_text(wanted)
+
+
+def test_a_setting_spelt_another_way_stays_as_written_until_it_is_changed(
+        app, tmp_path, monkeypatch):
+    """The loader reads ``link_gap`` as the link gap and ``pi_multiplier: -1``
+    as well A on the right; the form shows them under its own names.  A save
+    keeps the file's spelling, and a changed value replaces it in its place."""
+    cfg = {"global": {"chamber_layout": "two_well",
+                      "params": {"pi_multiplier": -1, "link_gap": 9, "feeding_threshold": 20}},
+           "dfms": [{"id": 1, "chambers": {1: "A", 2: "B"},
+                     "params": {"pi_multiplier": 1}}]}
+    win = _open(app, tmp_path, cfg)
+    path = tmp_path / "flic_config.yaml"
+    try:
+        _save(win, monkeypatch)
+        assert _as_text(_saved(path)) == _as_text(cfg)
+
+        win._global_params._input_widgets["feeding_event_link_gap"].setValue(7)
+        _save(win, monkeypatch)
+    finally:
+        win.close()
+    saved = _saved(path)
+    assert list(saved["global"]["params"].items()) == [
+        ("pi_multiplier", -1), ("feeding_event_link_gap", 7), ("feeding_threshold", 20)]
+    assert saved["dfms"] == cfg["dfms"]
+
+
+def test_a_custom_experiment_that_states_no_layout_is_given_one(app, tmp_path, monkeypatch):
+    """The one key a save adds unasked, on purpose (ADR-0007, ADR-0011): a
+    Custom Experiment states its Chamber Layout, since one well or two
+    reinterprets the whole plate.  Nothing else is added."""
+    cfg = {"global": {"params": {"feeding_threshold": 20}},
+           "dfms": [{"id": 1, "chambers": {1: "Ctrl", 2: "Exp"}}]}
+    win = _open(app, tmp_path, cfg)
+    path = tmp_path / "flic_config.yaml"
+    try:
+        _save(win, monkeypatch)
+    finally:
+        win.close()
+    saved = _saved(path)
+    assert saved["global"] == {"chamber_layout": "two_well",
+                               "params": {"feeding_threshold": 20}}
+    assert saved["dfms"] == cfg["dfms"]
+
+
+def test_a_changed_chamber_is_the_only_change_to_its_dfm(app, tmp_path, monkeypatch):
+    import copy
+
+    win = _open(app, tmp_path, BY_HAND)
+    path = tmp_path / "flic_config.yaml"
+    try:
+        win._dfm_widgets[1]._chamber_table.item(1, 1).setText("Exp")
+        _save(win, monkeypatch)
+    finally:
+        win.close()
+    wanted = copy.deepcopy(BY_HAND)
+    wanted["dfms"][1]["chambers"][2] = "Exp"
+    assert _as_text(_saved(path)) == _as_text(wanted)
