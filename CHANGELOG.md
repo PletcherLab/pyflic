@@ -408,6 +408,13 @@
     - the design keys and `dfms:` are written from the form, so a whole-number factor level or chamber label becomes text, a `well_names` key other than A and B is dropped, and a DFM id written as text becomes a number.
   - Which of these should stop is for Scott.
   - Tests: `tests/test_experiment_editor_ui.py`, a save that changes only the About changes no setting.
+- **pyFLIC's suite passes on a computer without R, and the experiment report's Markdown copy and figures have an owner** (2026-12-13, the Lab Hub's integration review, work package R3, Scott's decision 4; `tests/test_parity_r.py`, `pyflic/base/selections.py`, `pyflic/base/run_selection.py`, `pyflic/base/report_markdown.py`).
+  - The two comparisons with the R implementation skip, saying why, where `Rscript` is not installed.
+  - The **Experiment report (PDF)** item claims what its run writes beside the PDF: `analysis/experiment_report.md` and `analysis/experiment_report_figures/figure_*.png`. Its tooltip says so.
+  - No code reads an item's outputs but the tests: nothing is deleted, listed or offered from them, and no run removes a file.
+  - Its run now names the Markdown copy and the figures it links, when it wrote the copy, with the PDF last. `report_markdown.linked_figures` names them; a figure an earlier, longer report left in the folder is not one.
+  - So the run log's line under the report reads, for instance, "Wrote 20 files into 2 folders" where it read "Wrote analysis/experiment_report.pdf". The Jobs' answers are unchanged: they read what was written off the folder.
+  - Tests: `tests/test_report_markdown.py`. `tests/test_selections.py` passes unedited.
 - **Fixes for Windows and macOS** (2026-12-12, the review of the lab's software on Windows 10/11 and macOS; pyFLIC had been run only on Linux).
   - **Output sent to a file or a pipe is written as UTF-8.** On Windows such output is in the code page (cp1252), so a progress line with `→` ended `pyflic batch > log` with `UnicodeEncodeError`, and so did a window the Lab Hub starts, whose output goes to its log. `pyflic` now switches stdout and stderr to UTF-8 first (`pyflic/__main__.py`, `_utf8_output`). The separate entry points (`pyflic-hub`, `pyflic-qc` and the others) are not covered; the Lab Hub starts pyFLIC through `pyflic`. Tests: `tests/test_cli.py`.
   - **The QC Viewer's Auto Filter Criteria are shown in a fixed-width font.** It asked for the family `Monospace`, which only Linux knows, so on Windows and macOS the summary's columns did not line up. It now takes pyLabKit's `fixed_family()` (`pyflic/base/qc_viewer.py`). Tests: `tests/test_qc_viewer_ui.py`.

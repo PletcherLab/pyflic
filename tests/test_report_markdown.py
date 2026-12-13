@@ -89,6 +89,18 @@ def test_figures_are_png_files_beside_the_markdown_with_relative_links(tmp_path:
     assert str(tmp_path) not in text
 
 
+def test_the_figures_a_copy_links_are_the_ones_written_for_it(tmp_path: Path):
+    """The folder is not emptied first: a figure an earlier, longer report
+    left there is not one of this copy's."""
+    out = tmp_path / "report.md"
+    folder = tmp_path / "report_figures"
+    folder.mkdir()
+    (folder / "figure_003.png").write_bytes(b"left by an earlier report")
+    rm.write_markdown(_doc(), out)
+    assert rm.linked_figures(out) == [folder / "figure_001.png", folder / "figure_002.png"]
+    assert rm.linked_figures(tmp_path / "never_written.md") == []
+
+
 def test_a_figure_with_nothing_to_draw_or_that_fails_is_a_note_not_an_error(tmp_path: Path):
     text = rm.write_markdown(_doc(), tmp_path / "r.md").read_text(encoding="utf-8")
     assert "*No feeding event was detected.*" in text

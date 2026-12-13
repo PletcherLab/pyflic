@@ -1,12 +1,20 @@
 from __future__ import annotations
 
+import shutil
 import subprocess
 from pathlib import Path
 
 import numpy as np
 import pandas as pd
+import pytest
 
 from pyflic import DFM, Parameters
+
+#: Each comparison runs the R implementation (``scripts/generate_golden.R``)
+#: to make its golden file, so it needs R.
+needs_r = pytest.mark.skipif(
+    shutil.which("Rscript") is None,
+    reason="Rscript is not installed: the R implementation these compare with cannot run")
 
 
 def _repo_root() -> Path:
@@ -14,6 +22,7 @@ def _repo_root() -> Path:
     return Path(__file__).resolve().parents[1]
 
 
+@needs_r
 def test_r_parity_feeding_summary_dfm5(tmp_path: Path):
     repo = _repo_root()
 
@@ -55,6 +64,7 @@ def test_r_parity_feeding_summary_dfm5(tmp_path: Path):
         assert ok, f"Mismatch in column {c}"
 
 
+@needs_r
 def test_r_parity_binned_feeding_summary_dfm5(tmp_path: Path):
     repo = _repo_root()
     subprocess.run(
