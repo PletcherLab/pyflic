@@ -314,7 +314,7 @@ Build none of these unasked, and avoid choices that would block them.
 | Job `report` | `pyflic report {folder} --json`, no dry run | Claude in a Chat: today's report, naming the PDF, the Markdown and the figures |
 | Lookup `skill` | `pyflic skill` | The Lab Plugin: pyFLIC's own Skill, exactly `agent/pyflic-plugin/skills/pyflic/SKILL.md`, for a client that loads no Skill |
 
-`labapp.toml` is format 2 on `claudecode` (F3): help on every Window, Lookup, Job and value.
+`labapp.toml` is format 2 (F3): help on every Window, Lookup, Job and value.
 pyFLIC's own plugin, `agent/pyflic-plugin/`, holds its Skill, which names neither LabData nor
 the Lab Hub; `docs/agent_pilot/HANDOFF.md` says how a Claude Code session uses it.
 
@@ -356,7 +356,7 @@ means**.
 The Lab Plugin's Skills **File a new recording**, **Bring in a pyFLIC Project** and **Make
 an analysis from runs**, in `../PletcherLabHub/agent/lab-plugin/skills/` (`file-recording/`,
 `bring-project/` and `make-analysis/`), do the three Wizards' work in a Chat through the
-Lookups and Jobs above. They rely on this behaviour, on `claudecode`:
+Lookups and Jobs above. They rely on this behaviour:
 
 - **`labhub lookup pyFLIC skill`** answers `text`, pyFLIC's own Skill, and
   `interpretation_guide`, the path of the guide to reading pyFLIC's results. Claude reads
@@ -423,7 +423,7 @@ folder", "pyflic" and "The `about:` section").
   - a recording folder: the instrument files, loose at the top or in `data/`, and
     `flic_config.yaml` with its `about:` section, its design
     (`experimental_design_factors`; LabData refuses a description without them) and each
-    DFM's chambers and PI Direction;
+    DFM's chambers;
   - `experiment_type.yaml`, a lab-built type copied with the run;
   - a Project's `project.yaml`, and its results (each member's `analysis/` and `qc/`, the
     Project's reports and figures), which LabData copies when it files a Project.
@@ -453,7 +453,7 @@ folder", "pyflic" and "The `about:` section").
   folder, with `/`, as LabData writes them, and absolute only for a run on another drive
   (Scott's decision, so a Project opens on every computer). Everything pyFLIC writes for
   such a member stays in the analysis folder, never in the run's folder.
-- **Filed by LabData as an analysis of runs** (T26 step 8, on LabData's `claudecode`):
+- **Filed by LabData as an analysis of runs** (T26 step 8):
   `labdata file-project`, and so **Add Package Project...** and an AI submission of kind
   `analysis`, files a Project whose members' `flic_member.yaml` name runs already filed as
   an analysis of those runs, and files no run again. `config:` and `data_folder:` must name
