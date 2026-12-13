@@ -146,4 +146,5 @@ lands in `figures/`.
 **Render figures** saves `plot_specs.yaml` and then writes every figure the Project's data
 supports into `figures/`, as SVG; a script's `render_publication_figures` step can write
 PDF instead. SVG uses `svg.fonttype='none'`, so labels arrive in Illustrator as live,
-editable text rather than outlined paths.
+editable text rather than outlined paths. Each figure also gets a PNG of itself beside it
+(`<plot_id>.png`, 300 dpi): LabData's AI summaries read that, since no model reads an SVG.

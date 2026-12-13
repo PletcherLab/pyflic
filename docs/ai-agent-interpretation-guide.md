@@ -253,7 +253,7 @@ Directory outside any Project is a **standalone experiment**.
       plot_specs.yaml                      Publication Figure specs and styles (presentation only)
       remove_chambers.csv                  optional exclusion sheet
       <project name>_report.pdf            the Project Report
-      figures/                             Publication Figures: <plot_id>.svg or .pdf
+      figures/                             Publication Figures: <plot_id>.svg or .pdf, and .png
       analysis/                            the Combined Analysis (section 4.4)
       <member>/                            a Member (an Experiment Directory)
         flic_config.yaml                   dfms: block; normally no global:
@@ -377,7 +377,8 @@ Outside `analysis/`: `<name>_report.pdf` (the Project Report, which adds what
 `_Stats.txt` lacks: the control comparisons, the pooled *Paired and yoked*
 section, the per-Member table and the pooled figures) and `figures/` (Publication Figures
 named by plot id, such as `faceted_pi.svg`, `timecourse_licks.svg`,
-`dot_pr_breaking_point.svg`). With `experiment_factor` on, a pooled figure of a
+`dot_pr_breaking_point.svg`, each with a PNG of the same figure beside it, such as
+`faceted_pi.png`). With `experiment_factor` on, a pooled figure of a
 tested measure carries a caption under it: *Corrected for the experiment: the
 experiments differ (p = …)* or *Pooled as measured: …*, and a warning when the
 treatment's effect differs between Members.

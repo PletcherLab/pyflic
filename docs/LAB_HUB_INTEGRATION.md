@@ -412,6 +412,11 @@ folder", "pyflic" and "The `about:` section").
   - a Project's `project.yaml`, and its results (each member's `analysis/` and `qc/`, the
     Project's reports and figures), which LabData copies when it files a Project.
     `.pyflic_cache/` is never filed.
+- **A PNG of each Publication Figure** (2026-12-13): `<plot_id>.png` beside its `.svg` or
+  `.pdf`, in the Project's `figures/` and a Slice's, the same figure at 300 dpi, written by
+  `pubfigures.save_figure` through pyLabKit (`save_figure(..., png_copy=True)`). LabData
+  files it with the Project's results, and its AI summaries are sent it, since no model is
+  sent an SVG (LabData's decision CK). Keep it.
 - **The Experiment as a factor** (2026-12-11, the Lab Hub's
   `docs/PROJECT_REPLICATES_PLAN.md`): `experiment_factor` at the top level of
   `project.yaml`, true when it is absent, never in `design.global`, set by **Treat each

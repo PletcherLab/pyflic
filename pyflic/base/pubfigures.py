@@ -1089,8 +1089,12 @@ def render_png_bytes(g, style: PlotStyle, dpi: int = 120) -> bytes:
 
 def save_figure(g, path: str, fmt: str = "svg", *,
                 style: PlotStyle | None = None) -> str:
-    """Write *g* to *path* as an editable-text vector file, atomically; *path*."""
-    figures.save_figure(g, path, style if style is not None else PlotStyle(), fmt=fmt)
+    """Write *g* to *path* as an editable-text vector file, atomically; *path*.
+
+    A PNG of the same figure goes beside it (``<plot_id>.png``, at the same dpi), so
+    that LabData's AI summaries, which read no SVG, see it (``labkit.figures``)."""
+    figures.save_figure(g, path, style if style is not None else PlotStyle(), fmt=fmt,
+                        png_copy=True)
     return str(path)
 
 
