@@ -1539,8 +1539,12 @@ class DFMWidget(QWidget):
         return result
 
     def load_dict(self, data: dict[str, Any], chamber_size: int) -> None:
-        self._unmanaged = {k: v for k, v in data.items() if k not in _MANAGED_DFM_KEYS}
-        self._id_spin.setValue(int(data.get("id", self._id_spin.value())))
+        ## An older entry's ID: is its number when it has no id:, as the
+        ## loader reads it; the tab writes it as id:.
+        older_id = "ID" in data and "id" not in data
+        self._unmanaged = {k: v for k, v in data.items()
+                           if k not in _MANAGED_DFM_KEYS and not (older_id and k == "ID")}
+        self._id_spin.setValue(int(data.get("id", data.get("ID", self._id_spin.value()))))
         self._opto_combo.setCurrentIndex(_opto_index(data.get("optogenetics"),
                                                      inherit=True))
         if data.get("paired_chambers") is not None:
@@ -1739,11 +1743,38 @@ def _spelt_as_read(read: Mapping[str, Any], *renderings: Mapping[str, Any],
     return [{rename.get(k, k): v for k, v in rendering.items()} for rendering in renderings]
 
 
+def _dfm_migrated(read: Mapping[str, Any], now: Mapping[str, Any]) -> dict[str, Any]:
+    """*read*, one ``dfms:`` entry, with the older spellings the loader still
+    takes written as LabData reads a DFM (``SOURCE_FORMATS.md``), each in its
+    place, as a save always wrote them: chambers under ``Chambers:``, or
+    listed as ``{index, treatment}`` or ``{index, levels}``, become the tab's
+    ``chambers:`` mapping (*now*'s); ``ID:`` beside no ``id:`` becomes
+    ``id:``.  LabData finds no chambers under ``Chambers:``, refuses a list,
+    and reads a DFM's number only from ``id:``."""
+    older_chambers = not isinstance(read.get("chambers"), Mapping) and (
+        "Chambers" in read or isinstance(read.get("chambers"), list))
+    older_id = "ID" in read and "id" not in read
+    if not (older_chambers or older_id):
+        return dict(read)
+    out: dict[str, Any] = {}
+    for key, value in read.items():
+        if older_chambers and key in ("chambers", "Chambers"):
+            if "chambers" in now and "chambers" not in out:
+                out["chambers"] = now["chambers"]
+        elif older_id and key == "ID":
+            out["id"] = value
+        else:
+            out[key] = value
+    return out
+
+
 def _dfm_as_read(read: Mapping[str, Any], shown: Mapping[str, Any],
                  now: Mapping[str, Any]) -> dict[str, Any]:
-    """One ``dfms:`` entry, merged as :func:`_as_read` merges a mapping."""
-    shown, now = _spelt_as_read(read, shown, now,
-                                spellings={"params": "parameters", "chambers": "Chambers"})
+    """One ``dfms:`` entry, merged as :func:`_as_read` merges a mapping, its
+    older spellings first written as LabData reads them
+    (:func:`_dfm_migrated`)."""
+    read = _dfm_migrated(read, now)
+    shown, now = _spelt_as_read(read, shown, now, spellings={"params": "parameters"})
     return _as_read(read, shown, now,
                     deeper={"params": _params_as_read, "parameters": _params_as_read})
 
@@ -3681,7 +3712,7 @@ class FLICConfigEditor(QMainWindow):
                 self._dfm_widgets[i]._id_spin.blockSignals(True)
                 self._dfm_widgets[i].load_dict(node, chamber_size)
                 self._dfm_widgets[i]._id_spin.blockSignals(False)
-                dfm_id = int(node.get("id", i + 1))
+                dfm_id = int(node.get("id", node.get("ID", i + 1)))
                 self._dfm_tabs.setTabText(i, f"DFM {dfm_id}")
 
         self._update_dfm_buttons()

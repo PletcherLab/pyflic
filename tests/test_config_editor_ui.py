@@ -1494,3 +1494,56 @@ def test_a_changed_chamber_is_the_only_change_to_its_dfm(app, tmp_path, monkeypa
     wanted = copy.deepcopy(BY_HAND)
     wanted["dfms"][1]["chambers"][2] = "Exp"
     assert _as_text(_saved(path)) == _as_text(wanted)
+
+
+# ---------------------------------------------------------------------------
+# Older spellings of a DFM entry are written as LabData reads them
+# ---------------------------------------------------------------------------
+#
+# pyFLIC's loader still takes a DFM's chambers under ``Chambers:`` or as a
+# list of ``{index, treatment}`` or ``{index, levels}``, and its number under
+# ``ID:``.  LabData reads only ``id:`` and a ``chambers:`` mapping of chamber
+# to levels (its SOURCE_FORMATS), so a save writes those: a migration, like
+# ``experiment_type: two_well``'s.
+
+def _legacy(entry: dict) -> dict:
+    return {"global": {"chamber_layout": "two_well",
+                       "experimental_design_factors": {"Genotype": ["Ctrl", "Exp"]}},
+            "dfms": [entry, {"id": 2, "chambers": {1: "Exp", 2: "Ctrl"}}],
+            "scripts": [{"name": "mine", "steps": []}]}
+
+
+@pytest.mark.parametrize("written,saved", [
+    ({"id": 1, "Chambers": {1: "Ctrl", 2: "Exp"}, "note": "kept"},
+     {"id": 1, "chambers": {1: "Ctrl", 2: "Exp"}, "note": "kept"}),
+    ({"id": 1, "chambers": [{"index": 1, "treatment": "Ctrl"},
+                            {"index": 2, "treatment": "Exp"}], "note": "kept"},
+     {"id": 1, "chambers": {1: "Ctrl", 2: "Exp"}, "note": "kept"}),
+    ({"id": 1, "chambers": [{"index": 1, "levels": "Ctrl"},
+                            {"index": 2, "levels": "Exp"}], "note": "kept"},
+     {"id": 1, "chambers": {1: "Ctrl", 2: "Exp"}, "note": "kept"}),
+    ({"ID": 5, "chambers": {1: "Ctrl", 2: "Exp"}, "note": "kept"},
+     {"id": 5, "chambers": {1: "Ctrl", 2: "Exp"}, "note": "kept"}),
+], ids=["Chambers", "index_treatment", "index_levels", "ID"])
+def test_an_older_dfm_spelling_is_saved_as_labdata_reads_it(
+        app, tmp_path, monkeypatch, written, saved):
+    win = _open(app, tmp_path, _legacy(written))
+    path = tmp_path / "flic_config.yaml"
+    try:
+        _save(win, monkeypatch)
+    finally:
+        win.close()
+    assert _as_text(_saved(path)) == _as_text(_legacy(saved))
+
+
+def test_an_edit_to_a_chamber_under_Chambers_writes_chambers(app, tmp_path, monkeypatch):
+    win = _open(app, tmp_path, _legacy({"id": 1, "Chambers": {1: "Ctrl", 2: "Exp"},
+                                        "note": "kept"}))
+    path = tmp_path / "flic_config.yaml"
+    try:
+        win._dfm_widgets[0]._chamber_table.item(1, 1).setText("Ctrl")
+        _save(win, monkeypatch)
+    finally:
+        win.close()
+    assert _as_text(_saved(path)) == _as_text(
+        _legacy({"id": 1, "chambers": {1: "Ctrl", 2: "Ctrl"}, "note": "kept"}))

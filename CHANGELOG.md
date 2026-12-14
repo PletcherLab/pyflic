@@ -393,12 +393,29 @@
     - The checks before a save judge what the save writes.
   - **Kept as it was, on purpose:**
     - A Custom Experiment states its `chamber_layout:` (ADR-0007, ADR-0011), and an older config's `experiment_type: two_well`, a typed config's `chamber_layout:` and `params.chamber_size` are still migrated.
+    - A DFM entry in an older spelling is still written as LabData reads it, in its place, on any save:
+      - its chambers under `Chambers:`, or listed as `{index, treatment}` or `{index, levels}`, as the tab's lowercase `chambers:` mapping;
+      - its number under `ID:`, beside no `id:`, as `id:`.
     - Minute cutoffs beside Program Facets, and a key the type owns, are still dropped.
     - A Member's `global:` is still its Design Copy (ADR-0025).
     - A config no file holds yet (a new one, or DFMs preloaded from the data) is written from the fields.
-    - The Slices are written from their table, each stating its own `exclusion_group:` ("a Slice's own group is stated, not implied"). So a Slice that states none still gains it on any save; that is for Scott to decide.
-  - **For LabData:** nothing to change. A FLIC config saved in the Config Editor with no edit keeps its digest, unless one of its Slices states no `exclusion_group:`.
-  - Tests: `tests/test_config_editor_ui.py`: a save with no edit writes the file as it was (a config as the test store files one, and one written by hand); one changed setting is the only change; a setting the file left out is written once the person sets it; a setting spelt another way stays until it is changed; a Custom Experiment that states no layout gains only that; a changed chamber is the only change to its DFM.
+    - The Slices are written from their table, each stating its own `exclusion_group:` ("a Slice's own group is stated, not implied"). So a Slice that states none still gains it on any save.
+  - **Changed, for Scott to decide:**
+    - A Slice that states no `exclusion_group:` gains it on any save (above).
+    - A DFM's chambers beyond the layout are no longer trimmed when the person leaves its chambers as they were: the file's `chambers:` is written whole.
+    - A constant stated with no value (`key:`) is written as `key: null`: the same by value.
+  - **For LabData:** nothing to change.
+    - A FLIC config saved in the Config Editor with no edit keeps its digest, unless one of its Slices states no `exclusion_group:`, or one of its DFMs is in an older spelling.
+    - A DFM in an older spelling is written with `id:` and a lowercase `chambers:` mapping, the form LabData's adapter reads (`SOURCE_FORMATS.md`), so its digest changes once and the config then reads as LabData expects.
+  - Tests: `tests/test_config_editor_ui.py`:
+    - a save with no edit writes the file as it was (a config as the test store files one, and one written by hand);
+    - one changed setting is the only change;
+    - a setting the file left out is written once the person sets it;
+    - a setting spelt another way stays until it is changed;
+    - a Custom Experiment that states no layout gains only that;
+    - a changed chamber is the only change to its DFM;
+    - a DFM under `Chambers:`, with its chambers listed by `treatment` or by `levels`, or numbered by `ID:`, saved with no edit, comes back with a lowercase `chambers:` mapping and `id:`, and nothing else changed;
+    - an edit to one chamber under `Chambers:` writes `chambers:`.
 - **Checked: an Experiment Editor save that changes only the About changes no setting** (2026-12-13, the Lab Hub's integration review, work package R3; no code changed). Retitling a recording described as the Experiment Editor and LabData write it leaves every value outside `about:` as it was, so its digest by value holds.
   - The editor's own rules still change a setting on any save, each on purpose:
     - a two-well DFM that states no PI Direction is given the one it is read with (ADR-0029): 5 of the 22 FLIC configs in LabData's test store;
