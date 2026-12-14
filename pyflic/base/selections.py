@@ -206,8 +206,10 @@ ANALYSIS_SET: tuple[Item, ...] = (
     _an("experiment_report", "Report", "Experiment report (PDF)",
         "Quality control, the inference figures with their statistics, and the "
         "appendices, written last so it reflects the run.  Writes "
-        "analysis/experiment_report.pdf.", None,
-        "analysis/experiment_report.pdf"),
+        "analysis/experiment_report.pdf, and beside it its Markdown copy, "
+        "experiment_report.md, with the figures in experiment_report_figures/.", None,
+        "analysis/experiment_report.pdf", "analysis/experiment_report.md",
+        "analysis/experiment_report_figures/figure_*.png"),
 )
 
 PLOT_SET: tuple[Item, ...] = (

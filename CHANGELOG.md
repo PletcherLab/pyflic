@@ -378,6 +378,60 @@
 
 ### Fixed
 
+- **The Config Editor writes only what the file had and what the person changed** (2026-12-13, the Lab Hub's integration review, work package R3, Scott's decision 3; `pyflic/base/config_editor.py`).
+  - **Before:** a save wrote the editor's own rendering of the config:
+    - every detection setting the form has a box for, so a config stating neither `pi_direction` nor `correct_for_dual_feeding` gained `pi_direction: left` and `correct_for_dual_feeding` (even a single-well one);
+    - `global:` in the editor's order, and `scripts:` and any other key moved before `global:`;
+    - a whole-number cutoff as `20.0`, and a setting spelt `link_gap` or `pi_multiplier` under the form's own names;
+    - no `transform_licks: true`, and no `params.chamber_sets`.
+
+    LabData takes a config's digest by value (the Lab Hub's Part 13, item 6). So a save with no edit made a done analysis's config look changed: every FLIC config in LabData's test store did.
+  - **Now:** a save compares what the fields made of the file when it was read with what they hold now.
+    - Where the person changed nothing, each key the file had is written in its order, with its value and spelling.
+    - A changed setting is written in its place, under the form's name.
+    - A default the file did not state is written only once the person sets it.
+    - The checks before a save judge what the save writes.
+  - **Kept as it was, on purpose:**
+    - A Custom Experiment states its `chamber_layout:` (ADR-0007, ADR-0011), and an older config's `experiment_type: two_well`, a typed config's `chamber_layout:` and `params.chamber_size` are still migrated.
+    - A DFM entry in an older spelling is still written as LabData reads it, in its place, on any save:
+      - its chambers under `Chambers:`, or listed as `{index, treatment}` or `{index, levels}`, as the tab's lowercase `chambers:` mapping;
+      - its number under `ID:`, beside no `id:`, as `id:`.
+    - Minute cutoffs beside Program Facets, and a key the type owns, are still dropped.
+    - A Member's `global:` is still its Design Copy (ADR-0025).
+    - A config no file holds yet (a new one, or DFMs preloaded from the data) is written from the fields.
+    - The Slices are written from their table, each stating its own `exclusion_group:` ("a Slice's own group is stated, not implied"). So a Slice that states none still gains it on any save.
+  - **Changed, for Scott to decide:**
+    - A Slice that states no `exclusion_group:` gains it on any save (above).
+    - A DFM's chambers beyond the layout are no longer trimmed when the person leaves its chambers as they were: the file's `chambers:` is written whole.
+    - A constant stated with no value (`key:`) is written as `key: null`: the same by value.
+  - **For LabData:** nothing to change.
+    - A FLIC config saved in the Config Editor with no edit keeps its digest, unless one of its Slices states no `exclusion_group:`, or one of its DFMs is in an older spelling.
+    - A DFM in an older spelling is written with `id:` and a lowercase `chambers:` mapping, the form LabData's adapter reads (`SOURCE_FORMATS.md`), so its digest changes once and the config then reads as LabData expects.
+  - Tests: `tests/test_config_editor_ui.py`:
+    - a save with no edit writes the file as it was (a config as the test store files one, and one written by hand);
+    - one changed setting is the only change;
+    - a setting the file left out is written once the person sets it;
+    - a setting spelt another way stays until it is changed;
+    - a Custom Experiment that states no layout gains only that;
+    - a changed chamber is the only change to its DFM;
+    - a DFM under `Chambers:`, with its chambers listed by `treatment` or by `levels`, or numbered by `ID:`, saved with no edit, comes back with a lowercase `chambers:` mapping and `id:`, and nothing else changed;
+    - an edit to one chamber under `Chambers:` writes `chambers:`.
+- **Checked: an Experiment Editor save that changes only the About changes no setting** (2026-12-13, the Lab Hub's integration review, work package R3; no code changed). Retitling a recording described as the Experiment Editor and LabData write it leaves every value outside `about:` as it was, so its digest by value holds.
+  - The editor's own rules still change a setting on any save, each on purpose:
+    - a two-well DFM that states no PI Direction is given the one it is read with (ADR-0029): 5 of the 22 FLIC configs in LabData's test store;
+    - an empty `global: params:` is dropped (ADR-0030): 2 of them;
+    - `params.chamber_size` is dropped, since the Chamber Layout states it (ADR-0007);
+    - a DFM's settings are written in the form's own spelling, `pi_direction: right` for `pi_multiplier: -1` (ADR-0029);
+    - the design keys and `dfms:` are written from the form, so a whole-number factor level or chamber label becomes text, a `well_names` key other than A and B is dropped, and a DFM id written as text becomes a number.
+  - Which of these should stop is for Scott.
+  - Tests: `tests/test_experiment_editor_ui.py`, a save that changes only the About changes no setting.
+- **pyFLIC's suite passes on a computer without R, and the experiment report's Markdown copy and figures have an owner** (2026-12-13, the Lab Hub's integration review, work package R3, Scott's decision 4; `tests/test_parity_r.py`, `pyflic/base/selections.py`, `pyflic/base/run_selection.py`, `pyflic/base/report_markdown.py`).
+  - The two comparisons with the R implementation skip, saying why, where `Rscript` is not installed.
+  - The **Experiment report (PDF)** item claims what its run writes beside the PDF: `analysis/experiment_report.md` and `analysis/experiment_report_figures/figure_*.png`. Its tooltip says so.
+  - No code reads an item's outputs but the tests: nothing is deleted, listed or offered from them, and no run removes a file.
+  - Its run now names the Markdown copy and the figures it links, when it wrote the copy, with the PDF last. `report_markdown.linked_figures` names them; a figure an earlier, longer report left in the folder is not one.
+  - So the run log's line under the report reads, for instance, "Wrote 20 files into 2 folders" where it read "Wrote analysis/experiment_report.pdf". The Jobs' answers are unchanged: they read what was written off the folder.
+  - Tests: `tests/test_report_markdown.py`. `tests/test_selections.py` passes unedited.
 - **Fixes for Windows and macOS** (2026-12-12, the review of the lab's software on Windows 10/11 and macOS; pyFLIC had been run only on Linux).
   - **Output sent to a file or a pipe is written as UTF-8.** On Windows such output is in the code page (cp1252), so a progress line with `→` ended `pyflic batch > log` with `UnicodeEncodeError`, and so did a window the Lab Hub starts, whose output goes to its log. `pyflic` now switches stdout and stderr to UTF-8 first (`pyflic/__main__.py`, `_utf8_output`). The separate entry points (`pyflic-hub`, `pyflic-qc` and the others) are not covered; the Lab Hub starts pyFLIC through `pyflic`. Tests: `tests/test_cli.py`.
   - **The QC Viewer's Auto Filter Criteria are shown in a fixed-width font.** It asked for the family `Monospace`, which only Linux knows, so on Windows and macOS the summary's columns did not line up. It now takes pyLabKit's `fixed_family()` (`pyflic/base/qc_viewer.py`). Tests: `tests/test_qc_viewer_ui.py`.

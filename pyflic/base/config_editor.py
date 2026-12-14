@@ -968,6 +968,10 @@ class DFMWidget(QWidget):
         self._factor_levels: dict[str, list[str]] = {}
         #: The keys of the loaded ``dfms:`` entry this tab has no field for.
         self._unmanaged: dict[str, Any] = {}
+        #: The ``dfms:`` entry the Config Editor read for this tab, and what
+        #: the tab made of it then (:func:`_dfm_as_read`); ``None`` for a DFM
+        #: no file holds yet.
+        self._as_read: tuple[dict[str, Any], dict[str, Any]] | None = None
 
         outer = QVBoxLayout(self)
         outer.setAlignment(Qt.AlignmentFlag.AlignTop)
@@ -1535,8 +1539,12 @@ class DFMWidget(QWidget):
         return result
 
     def load_dict(self, data: dict[str, Any], chamber_size: int) -> None:
-        self._unmanaged = {k: v for k, v in data.items() if k not in _MANAGED_DFM_KEYS}
-        self._id_spin.setValue(int(data.get("id", self._id_spin.value())))
+        ## An older entry's ID: is its number when it has no id:, as the
+        ## loader reads it; the tab writes it as id:.
+        older_id = "ID" in data and "id" not in data
+        self._unmanaged = {k: v for k, v in data.items()
+                           if k not in _MANAGED_DFM_KEYS and not (older_id and k == "ID")}
+        self._id_spin.setValue(int(data.get("id", data.get("ID", self._id_spin.value()))))
         self._opto_combo.setCurrentIndex(_opto_index(data.get("optogenetics"),
                                                      inherit=True))
         if data.get("paired_chambers") is not None:
@@ -1594,6 +1602,183 @@ _MANAGED_GLOBAL_KEYS = frozenset({
 })
 
 
+# ---------------------------------------------------------------------------
+# A save writes what the file had, and what the person changed
+# ---------------------------------------------------------------------------
+#
+# The editor's fields render a config in their own way: every setting the
+# form has a box for, its own spelling of each, 20 as 20.0, its own key order.
+# LabData takes a config's digest by value (the Lab Hub's integration review,
+# Part 13, item 6), so a save that wrote the rendering made a done analysis's
+# config look changed although nobody changed it.  A save now compares the
+# rendering of the file as read with the rendering now, and writes the file's
+# own keys and values wherever the two agree.
+
+
+def _placed(out: dict[str, Any], key: str, value: Any,
+            order: Mapping[str, Any]) -> dict[str, Any]:
+    """*out* with *key* added after the nearest key before it in *order* that
+    *out* holds, or first."""
+    keys = list(order)
+    before = next((k for k in reversed(keys[:keys.index(key)]) if k in out), None)
+    if before is None:
+        return {key: value, **out}
+    placed: dict[str, Any] = {}
+    for k, v in out.items():
+        placed[k] = v
+        if k == before:
+            placed[key] = value
+    return placed
+
+
+def _as_read(read: Mapping[str, Any], shown: Mapping[str, Any], now: Mapping[str, Any], *,
+             deeper: Mapping[str, Any] | None = None, stated: frozenset[str] = frozenset(),
+             rendered: frozenset[str] = frozenset(),
+             ruled_out: frozenset[str] = frozenset()) -> dict[str, Any]:
+    """The mapping a save writes: what the file holds (*read*), with what the
+    person changed.  *shown* is what the editor made of *read* when it read
+    it, *now* what it makes of its fields now; where they agree, the person
+    changed nothing.
+
+    - A key the person left as it was is written as the file has it: its
+      value, its type and its spelling.
+    - A key they changed or set is written as *now* has it; one they cleared
+      is not written.
+    - A key the editor adds that the file did not state (a default) is not
+      written, unless the person set it or it is in *stated*: a key the
+      editor states on purpose.
+    - A key the file states that the editor leaves out (a default spelt out,
+      ``transform_licks: true``) is kept, unless it is in *ruled_out*: a key
+      the editor drops on purpose, a migration.
+    - A key in *rendered* is written as *now* has it, as the editor always
+      wrote it.
+    - *deeper* maps a key whose mapping is merged in the same way to the
+      function that merges it.
+
+    The file's keys keep their order; a key added goes after the key before
+    it in *now*.
+    """
+    deeper = deeper or {}
+    out: dict[str, Any] = {}
+    for key, value in read.items():
+        if key in rendered:
+            if key in now:
+                out[key] = now[key]
+            continue
+        if key not in now:
+            if key in shown and key in deeper and isinstance(value, Mapping) \
+                    and isinstance(shown[key], Mapping):
+                kept = deeper[key](value, shown[key], {})
+                if kept:
+                    out[key] = kept           # what the editor has no field for
+            elif key not in shown and key not in ruled_out:
+                out[key] = value
+            continue
+        if key in deeper and isinstance(now[key], Mapping) and isinstance(value, Mapping):
+            base = shown.get(key)
+            out[key] = deeper[key](value, base if isinstance(base, Mapping) else {}, now[key])
+        elif key in shown and now[key] == shown[key]:
+            out[key] = value
+        else:
+            out[key] = now[key]
+    for key, value in now.items():
+        if key in read:
+            continue
+        if key in deeper and isinstance(value, Mapping):
+            base = shown.get(key)
+            value = deeper[key]({}, base if isinstance(base, Mapping) else {}, value)
+            if not value:
+                continue
+        elif key in shown and value == shown[key] and key not in stated | rendered:
+            continue
+        out = _placed(out, key, value, now)
+    return out
+
+
+def _params_as_read(read: Mapping[str, Any], shown: Mapping[str, Any],
+                    now: Mapping[str, Any]) -> dict[str, Any]:
+    """A ``params:`` block merged as :func:`_as_read` merges a mapping, each
+    key taken under the name the loader gives it: the file's ``link_gap`` is
+    the form's ``feeding_event_link_gap``, its ``pi_multiplier: -1`` the
+    form's ``pi_direction: right``.  A setting left as it was keeps the file's
+    spelling; a changed one is written under the form's name, in its place.
+    ``chamber_size`` is never written: the type or the Chamber Layout states
+    it (ADR-0007, ADR-0011)."""
+    from .yaml_config import _PARAM_ALIASES, _norm_key
+
+    def form_name(key: Any) -> str:
+        spelt = _norm_key(key)
+        return _PARAM_ALIASES.get(spelt, spelt)
+
+    out: dict[str, Any] = {}
+    named: set[str] = set()
+    for key, value in read.items():
+        name = form_name(key)
+        named.add(name)
+        if name == "chamber_size":
+            continue
+        if name not in now:
+            if name not in shown:
+                out[key] = value              # no box for it here (chamber_sets)
+            continue
+        if name in shown and now[name] == shown[name]:
+            out[key] = value
+        elif name not in out:
+            out[name] = now[name]
+    for name, value in now.items():
+        if name in named or (name in shown and value == shown[name]):
+            continue
+        out = _placed(out, name, value, now)
+    return out
+
+
+def _spelt_as_read(read: Mapping[str, Any], *renderings: Mapping[str, Any],
+                   spellings: Mapping[str, str]) -> list[dict[str, Any]]:
+    """*renderings* with each key the file spells another way (``spellings``:
+    the editor's name to the other) under the file's spelling, so that
+    :func:`_as_read` sees one key: a file's ``parameters:`` is the editor's
+    ``params:``."""
+    rename = {ours: theirs for ours, theirs in spellings.items()
+              if theirs in read and ours not in read}
+    return [{rename.get(k, k): v for k, v in rendering.items()} for rendering in renderings]
+
+
+def _dfm_migrated(read: Mapping[str, Any], now: Mapping[str, Any]) -> dict[str, Any]:
+    """*read*, one ``dfms:`` entry, with the older spellings the loader still
+    takes written as LabData reads a DFM (``SOURCE_FORMATS.md``), each in its
+    place, as a save always wrote them: chambers under ``Chambers:``, or
+    listed as ``{index, treatment}`` or ``{index, levels}``, become the tab's
+    ``chambers:`` mapping (*now*'s); ``ID:`` beside no ``id:`` becomes
+    ``id:``.  LabData finds no chambers under ``Chambers:``, refuses a list,
+    and reads a DFM's number only from ``id:``."""
+    older_chambers = not isinstance(read.get("chambers"), Mapping) and (
+        "Chambers" in read or isinstance(read.get("chambers"), list))
+    older_id = "ID" in read and "id" not in read
+    if not (older_chambers or older_id):
+        return dict(read)
+    out: dict[str, Any] = {}
+    for key, value in read.items():
+        if older_chambers and key in ("chambers", "Chambers"):
+            if "chambers" in now and "chambers" not in out:
+                out["chambers"] = now["chambers"]
+        elif older_id and key == "ID":
+            out["id"] = value
+        else:
+            out[key] = value
+    return out
+
+
+def _dfm_as_read(read: Mapping[str, Any], shown: Mapping[str, Any],
+                 now: Mapping[str, Any]) -> dict[str, Any]:
+    """One ``dfms:`` entry, merged as :func:`_as_read` merges a mapping, its
+    older spellings first written as LabData reads them
+    (:func:`_dfm_migrated`)."""
+    read = _dfm_migrated(read, now)
+    shown, now = _spelt_as_read(read, shown, now, spellings={"params": "parameters"})
+    return _as_read(read, shown, now,
+                    deeper={"params": _params_as_read, "parameters": _params_as_read})
+
+
 class FLICConfigEditor(QMainWindow):
     """Main window for the FLIC Config Editor."""
 
@@ -1616,6 +1801,12 @@ class FLICConfigEditor(QMainWindow):
         #: exactly as it was found; rebuilding the file from the widgets alone
         #: deleted a member's Experiment Scripts on the first save.
         self._loaded_raw: dict[str, Any] = {}
+        #: What the fields made of ``_loaded_raw``'s ``global:`` and ``dfms:``
+        #: when it was read (:meth:`_remember_as_read`), so a save can tell
+        #: what the person changed.  ``None`` and empty when no file holds
+        #: the config.
+        self._global_shown: dict[str, Any] | None = None
+        self._dfm_nodes_read: list[Any] = []
         #: The Design governing this file, when it is a Member of a Project,
         #: and the project.yaml it came from.  ``None`` for a standalone
         #: experiment, which is governed by nothing.
@@ -2717,7 +2908,7 @@ class FLICConfigEditor(QMainWindow):
         if not self._design:
             try:
                 experiment = list(self._current_type().validate(
-                    self._global_section()))
+                    self._global_to_write()))
             except Exception:  # noqa: BLE001 - validation must never block the UI
                 experiment = []
             experiment += self._slice_problems()
@@ -2736,7 +2927,7 @@ class FLICConfigEditor(QMainWindow):
         try:
             _declared, problems = self._slices_widget.get_values()
             return problems + slices_mod.slice_problems(
-                self._global_section(), self._current_type())
+                self._global_to_write(), self._current_type())
         except Exception:  # noqa: BLE001 - validation must never block the UI
             return []
 
@@ -2864,7 +3055,7 @@ class FLICConfigEditor(QMainWindow):
         self._current_path = directory / "flic_config.yaml"
         self.setWindowTitle(f"FLIC Config Editor — {self._current_path.name}")
         self._load_config(
-            {"dfms": [{"id": dfm_id, "chambers": {}} for dfm_id in ids]})
+            {"dfms": [{"id": dfm_id, "chambers": {}} for dfm_id in ids]}, read=False)
         id_list = ", ".join(str(i) for i in ids)
         self.statusBar().showMessage(
             f"No flic_config.yaml here yet — preloaded DFM(s) {id_list} "
@@ -3041,8 +3232,8 @@ class FLICConfigEditor(QMainWindow):
         ## Start from the file as it was read so keys this editor knows
         ## nothing about survive — a member's scripts: above all, which a
         ## rebuilt-from-widgets config used to delete on the first save.
-        cfg = {k: v for k, v in self._loaded_raw.items()
-               if k not in ("global", "dfms", "DFMs")}
+        ## The file's keys keep their order.
+        global_section: dict[str, Any] | None = None
         if self._design:
             ## A Member carries the Design Copy — what its recording is — and
             ## inherits the rest (ADR-0025): writing the analysis settings here
@@ -3057,16 +3248,84 @@ class FLICConfigEditor(QMainWindow):
                 self._loaded_raw, self._design, self._type_where())
             global_edited = wanted is not None
             if wanted is None:
-                if self._loaded_raw.get("global") is not None:
-                    cfg["global"] = self._loaded_raw["global"]
+                global_section = self._loaded_raw.get("global")
             elif wanted:
-                cfg["global"] = wanted
+                global_section = wanted
         else:
             global_edited = True
-            cfg["global"] = self._global_section()
-        cfg["dfms"] = [w.get_dict() for w in self._dfm_widgets]
+            global_section = self._global_to_write()
+        dfms = [self._dfm_to_write(w) for w in self._dfm_widgets]
+        cfg: dict[str, Any] = {}
+        for key, value in self._loaded_raw.items():
+            if key == "global":
+                if global_section is not None:
+                    cfg["global"] = global_section
+            elif key in ("dfms", "DFMs"):
+                cfg["dfms"] = dfms
+            else:
+                cfg[key] = value
+        if global_section is not None and "global" not in cfg:
+            ## Before dfms:, where the editor has always written it.
+            rest = cfg
+            cfg = {k: v for k, v in rest.items() if k != "dfms"}
+            cfg["global"] = global_section
+            if "dfms" in rest:
+                cfg["dfms"] = dfms
+        cfg.setdefault("dfms", dfms)
         cfg = self._with_unedited_on_disk(cfg, global_edited=global_edited)
         return self._with_about_on_disk(self._with_data_folder(cfg))
+
+    def _global_to_write(self) -> dict[str, Any]:
+        """The ``global:`` a save writes for a standalone experiment: the one
+        the file holds, with what the person changed (:func:`_as_read`).
+
+        Some keys the editor writes as it always did, on purpose: a Custom
+        Experiment states its ``chamber_layout:`` (ADR-0007, ADR-0011), even
+        where the file left it to ``params.chamber_size`` or to the loader;
+        an older config's ``experiment_type: two_well``, a typed config's
+        ``chamber_layout:`` and ``params.chamber_size`` are dropped (the
+        migration ADR-0011 describes); so are minute cutoffs beside Program
+        Facets and a key the type owns.  The Slices are written from their
+        table, each stating its own group.  A config no file holds yet is
+        written from the fields.
+        """
+        now = self._global_section()
+        if self._global_shown is None:
+            return now
+        read = self._loaded_raw.get("global")
+        read = dict(read) if isinstance(read, Mapping) else {}
+        shown, now = _spelt_as_read(read, self._global_shown, now,
+                                    spellings={"params": "parameters"})
+        return _as_read(
+            read, shown, now,
+            deeper={"params": _params_as_read, "parameters": _params_as_read,
+                    "constants": _as_read},
+            stated=frozenset({"chamber_layout"}),
+            rendered=frozenset({"slices"}),
+            ruled_out=frozenset({"experiment_type", "chamber_layout", "facet_cutoffs",
+                                 *self._current_type().owned_keys()}))
+
+    def _dfm_to_write(self, widget: DFMWidget) -> dict[str, Any]:
+        """The ``dfms:`` entry a save writes for *widget*'s DFM: the one the
+        file holds, with what the person changed (:func:`_dfm_as_read`), or
+        the tab's fields for a DFM no file holds yet."""
+        now = widget.get_dict()
+        if widget._as_read is None:
+            return now
+        read, shown = widget._as_read
+        return _dfm_as_read(read, shown, now)
+
+    def _remember_as_read(self, read: bool = True) -> None:
+        """Note what the fields make of the config just read or written, to
+        tell later what the person changed.  With *read* false (a blank
+        editor, or DFMs preloaded from the data) no file holds it, and a save
+        writes the fields as they stand."""
+        self._global_shown = self._global_section() if read else None
+        nodes = self._dfm_nodes_read if read else []
+        for i, widget in enumerate(self._dfm_widgets):
+            node = nodes[i] if i < len(nodes) else None
+            widget._as_read = ((dict(node), widget.get_dict())
+                               if isinstance(node, Mapping) else None)
 
     def _with_unedited_on_disk(self, cfg: dict[str, Any], *,
                                global_edited: bool = True) -> dict[str, Any]:
@@ -3163,9 +3422,11 @@ class FLICConfigEditor(QMainWindow):
             cfg.pop(DATA_FOLDER_KEY, None)
         return cfg
 
-    def _load_config(self, cfg: dict[str, Any]) -> None:
+    def _load_config(self, cfg: dict[str, Any], *, read: bool = True) -> None:
         """Populate from *cfg* — with the Project Design standing in for
-        ``global:`` when the file is a Member of one.
+        ``global:`` when the file is a Member of one.  *read* false: no file
+        holds *cfg* (DFMs preloaded from the data), so a save writes every
+        field rather than the file's keys and what the person changed.
 
         The substitution happens *before* the widgets are filled rather than
         after, because the design's factors decide how a chamber assignment is
@@ -3175,6 +3436,8 @@ class FLICConfigEditor(QMainWindow):
         """
         self._loaded_raw = dict(cfg)
         self._loaded_path = self._current_path
+        self._global_shown = None
+        self._dfm_nodes_read = []
         from .layout import DATA_FOLDER_KEY
 
         folder = cfg.get(DATA_FOLDER_KEY)
@@ -3190,6 +3453,7 @@ class FLICConfigEditor(QMainWindow):
         ## The DFM tabs may have been rebuilt before the type combo settled;
         ## the pickers follow the type as it stands after the whole load.
         self._sync_pr_widgets()
+        self._remember_as_read(read)
 
     def _design_as_global(self) -> dict[str, Any]:
         """The Design shaped like a ``global:`` block the editor can load.
@@ -3412,6 +3676,7 @@ class FLICConfigEditor(QMainWindow):
                 node.setdefault("id", int(k))
                 items.append(node)
             dfm_nodes = items
+        self._dfm_nodes_read = list(dfm_nodes) if isinstance(dfm_nodes, list) else []
 
         if not dfm_nodes and self._current_path is not None:
             ## A config that lists no DFMs, sitting beside data that does —
@@ -3447,7 +3712,7 @@ class FLICConfigEditor(QMainWindow):
                 self._dfm_widgets[i]._id_spin.blockSignals(True)
                 self._dfm_widgets[i].load_dict(node, chamber_size)
                 self._dfm_widgets[i]._id_spin.blockSignals(False)
-                dfm_id = int(node.get("id", i + 1))
+                dfm_id = int(node.get("id", node.get("ID", i + 1)))
                 self._dfm_tabs.setTabText(i, f"DFM {dfm_id}")
 
         self._update_dfm_buttons()
@@ -3461,6 +3726,8 @@ class FLICConfigEditor(QMainWindow):
         self._current_path = None
         self._loaded_path = None
         self._loaded_raw = {}
+        self._global_shown = None
+        self._dfm_nodes_read = []
         self._data_folder_edit.clear()
         self._design = None
         self._design_source = None
@@ -3663,6 +3930,8 @@ class FLICConfigEditor(QMainWindow):
         ## what others write to it meanwhile, after a Save As too.
         self._loaded_raw = dict(cfg)
         self._loaded_path = path
+        self._dfm_nodes_read = list(cfg.get("dfms") or [])
+        self._remember_as_read()
         self.saved.emit(str(path))
         QMessageBox.information(self, "Saved", f"Config saved to:\n{path}")
 

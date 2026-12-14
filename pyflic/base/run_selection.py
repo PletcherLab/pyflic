@@ -25,6 +25,7 @@ go into ``summary.txt``.
 
 from __future__ import annotations
 
+import os
 from dataclasses import dataclass, field
 from pathlib import Path
 from typing import Any, Callable, Iterable, Iterator
@@ -240,11 +241,30 @@ def _weighted_duration(exp, ctx: _Context) -> list[Path]:
 
 
 def _experiment_report(exp, ctx: _Context) -> list[Path]:
+    """The PDF, and beside it the Markdown copy and the figures it links,
+    when this run wrote the copy: a copy that fails is only said in the log
+    (``report_markdown.save_with_markdown``).  The PDF is named last, as the
+    run's last word."""
+    from . import report_markdown
     from .pdf_report import write_experiment_report
 
-    return [write_experiment_report(exp, metrics=REPORT_METRICS,
-                                    binsize_min=ctx.binsize_min,
-                                    range_minutes=WHOLE_RECORDING)]
+    copies: list[Path] = []
+
+    def heard(md_path) -> None:
+        copies.append(Path(md_path))
+
+    report_markdown.add_listener(heard)
+    try:
+        pdf = Path(write_experiment_report(exp, metrics=REPORT_METRICS,
+                                           binsize_min=ctx.binsize_min,
+                                           range_minutes=WHOLE_RECORDING))
+    finally:
+        report_markdown.remove_listener(heard)
+    md = report_markdown.markdown_path(pdf)
+    if not any(os.path.normcase(os.path.abspath(c)) == os.path.normcase(os.path.abspath(md))
+               for c in copies):
+        return [pdf]
+    return [*report_markdown.linked_figures(md), md, pdf]
 
 
 # ---------------------------------------------------------------------------

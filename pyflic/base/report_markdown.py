@@ -153,6 +153,21 @@ def write_markdown(doc: rl.ReportDocument, path: str | Path) -> Path:
     return path
 
 
+def linked_figures(md_path: str | Path) -> list[Path]:
+    """The figures the Markdown copy at *md_path* links, in its order: the
+    PNGs :func:`write_markdown` wrote for it in ``<stem>_figures/``.  The
+    folder is never emptied, so a figure an earlier, longer report left there
+    is not one of them.  Empty when the copy cannot be read."""
+    md = Path(md_path)
+    folder = f"{md.stem}_figures"
+    try:
+        text = md.read_text(encoding="utf-8")
+    except (OSError, UnicodeDecodeError):
+        return []
+    names = re.findall(r"\]\(" + re.escape(folder) + r"/(figure_\d+\.png)\)", text)
+    return [md.parent / folder / name for name in dict.fromkeys(names)]
+
+
 # ---------------------------------------------------------------------------
 # Beside the PDF, and the Hub's listener
 # ---------------------------------------------------------------------------
