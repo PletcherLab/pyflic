@@ -189,6 +189,13 @@ def _text(widget) -> str:
     return widget.text().strip()
 
 
+def _set_text(widget, value: str) -> None:
+    if isinstance(widget, QPlainTextEdit):
+        widget.setPlainText(value)
+    else:
+        widget.setText(value)
+
+
 # ---------------------------------------------------------------------------
 # Starting from another recording (ADR-0027)
 # ---------------------------------------------------------------------------
@@ -676,8 +683,15 @@ class ExperimentEditor(QMainWindow):
 
         protocol = Card("Protocol and notes", Category.LOAD)
         form = self._form()
-        self.protocol_edits = {field: QLineEdit() for field in about_mod.PROTOCOL_FIELDS}
-        self.protocol_edits["name"].setPlaceholderText("Such as FLIC progressive ratio")
+        ## The protocol is written out in a box as tall as Notes, its lines
+        ## kept; Tab moves on to Version, which stays one line, as Link does
+        ## (the Lab Hub's PROTOCOL_BOX_PLAN.md).
+        notes_height = 90
+        protocol_box = self._notes_edit("Such as FLIC progressive ratio", notes_height)
+        protocol_box.setTabChangesFocus(True)
+        self.protocol_edits: dict[str, QLineEdit | QPlainTextEdit] = {
+            field: protocol_box if field == "name" else QLineEdit()
+            for field in about_mod.PROTOCOL_FIELDS}
         self.protocol_edits["version"].setPlaceholderText("Such as 2")
         self.protocol_edits["link"].setPlaceholderText("Where the protocol is written down")
         form.addRow("Protocol:", self.protocol_edits["name"])
@@ -704,10 +718,12 @@ class ExperimentEditor(QMainWindow):
         self._program_form, self._program_row = form, form.rowCount() - 1
         form.setRowVisible(self._program_row, False)
         self._program_text: tuple[str, str | None] | None = None
+        ## The box's textChanged carries no text, a line's does.
         for field in ("name", "version"):
             self.protocol_edits[field].textChanged.connect(
-                lambda _text: self._refresh_use_program())
-        self.notes_edit = self._notes_edit("Anything else worth knowing about this recording.", 90)
+                lambda *_args: self._refresh_use_program())
+        self.notes_edit = self._notes_edit("Anything else worth knowing about this recording.",
+                                           notes_height)
         form.addRow("Notes:", self.notes_edit)
         protocol.add_body(form)
         layout.addWidget(protocol)
@@ -1168,7 +1184,7 @@ class ExperimentEditor(QMainWindow):
             return {}
         summary, version = self._program_text
         return {field: value for field, value in (("name", summary), ("version", version))
-                if value and not self.protocol_edits[field].text().strip()}
+                if value and not _text(self.protocol_edits[field])}
 
     def use_program_for_protocol(self) -> list[str]:
         """Copy what ``Program.txt`` says into the blank Protocol and Version
@@ -1176,7 +1192,7 @@ class ExperimentEditor(QMainWindow):
         filled.  Nothing is saved until the person saves."""
         fills = self._program_fills()
         for field, value in fills.items():
-            self.protocol_edits[field].setText(value)
+            _set_text(self.protocol_edits[field], value)
         self.statusBar().showMessage(
             "Filled " + " and ".join("Protocol" if f == "name" else "Version" for f in fills)
             + " from Program.txt.  Edit them as you like before you save."
@@ -1413,7 +1429,7 @@ class ExperimentEditor(QMainWindow):
             protocol = {"name": protocol}
         protocol = protocol if isinstance(protocol, dict) else {}
         for field, edit in self.protocol_edits.items():
-            edit.setText(about_mod._text(protocol.get(field)))
+            _set_text(edit, about_mod._text(protocol.get(field)))
 
     def _type_and_layout(self, g: dict):
         """The Experiment Type and the Chamber Layout the design *g* means
