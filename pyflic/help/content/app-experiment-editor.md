@@ -99,7 +99,10 @@ pyFLIC never uses it to analyse; it is for whoever reads the config later.
   an instrument folder. It is shown, not saved.
 - **The flies**: organism, sex and age at the start. Sex is one of three buttons, *female*, *male* or *mixed*; click the chosen one again to clear it. It is saved as one word, such as `sex: [mixed]`. A file that lists both sexes (`[female, male]`) opens as *mixed*, and a design with a Sex factor opens as *mixed* with a note saying why; saving a single sex beside a Sex factor warns you. Words that are not sexes are kept and written back. The organism starts as *Drosophila melanogaster*, the lab's usual one, and is saved with the rest; change it, or empty the box to name none. **Genotype** is one from the lab's list, by its ID such as `GEN-0012`, or *mixed* when the recording holds more than one. Opened from the Lab Hub, the box offers the lab's list; otherwise type the name. A design with a Genotype factor of two or more levels makes it *mixed*, and the factor's levels say which chambers are which. A Genotype factor of one level is flagged: give that genotype here instead, and take the factor out.
 - **Protocol and notes**: the protocol's name, version and where it is written down, and
-  anything else worth knowing.
+  anything else worth knowing. **Protocol** is a box as tall as **Notes**, so you can
+  write the protocol out over several lines; its lines are saved as you typed them
+  (`about.protocol.name`), and Tab moves on to **Version**. **Version** and **Link** are
+  one line each.
 - **From Program.txt**: what each DFM ran, in order and for how long, and which PyMCU
   wrote the file (`PyMCU 3.x` or `PyMCU 4.x`). `Program.txt` names no protocol and no
   version, so this is shown, not saved. **Use for protocol** copies it into **Protocol**

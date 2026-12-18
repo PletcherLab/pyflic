@@ -18,7 +18,9 @@ import yaml
 pytest.importorskip("PyQt6")
 os.environ.setdefault("QT_QPA_PLATFORM", "offscreen")
 
-from PyQt6.QtWidgets import QApplication, QMessageBox  # noqa: E402
+from PyQt6.QtCore import Qt  # noqa: E402
+from PyQt6.QtTest import QTest  # noqa: E402
+from PyQt6.QtWidgets import QApplication, QLineEdit, QMessageBox, QPlainTextEdit  # noqa: E402
 
 from pyflic.base import project as project_mod  # noqa: E402
 from pyflic.base.experiment_editor import ExperimentEditor  # noqa: E402
@@ -89,7 +91,7 @@ def test_saving_changes_only_about_the_design_and_chambers(app, tmp_path):
         editor.title_edit.setText("Hedonic, replicate 1")
         editor.experimenter_edit.setText("scott")
         editor.sex_buttons["female"].setChecked(True)
-        editor.protocol_edits["name"].setText("FLIC hedonic")
+        editor.protocol_edits["name"].setPlainText("FLIC hedonic")
         _set_kind(editor, 0, "genotype")
         editor.meaning_table.item(1, 2).setText("R12C11 > GtACR1")
         assert editor.write(path, confirm=False)
@@ -1213,14 +1215,14 @@ def test_what_the_program_ran_is_shown_and_copied_only_into_blank_fields(app, tm
         assert editor._program_form.isRowVisible(editor._program_row)
         assert "progressive ratio PR10 5.5 h" in editor.program_label.text()
         assert "PyMCU 4.x" in editor.program_label.text()
-        editor.protocol_edits["name"].setText("FLIC progressive ratio")
+        editor.protocol_edits["name"].setPlainText("FLIC progressive ratio")
         assert editor.use_program_for_protocol() == ["version"]
-        assert editor.protocol_edits["name"].text() == "FLIC progressive ratio"
+        assert editor.protocol_edits["name"].toPlainText() == "FLIC progressive ratio"
         assert editor.protocol_edits["version"].text() == "PyMCU 4.x"
         assert not editor.use_program_button.isEnabled()    # nothing blank to fill
         editor.protocol_edits["name"].clear()
         assert editor.use_program_for_protocol() == ["name"]
-        assert editor.protocol_edits["name"].text().startswith("DFM 1: closed loop")
+        assert editor.protocol_edits["name"].toPlainText().startswith("DFM 1: closed loop")
         assert editor.write(folder / "flic_config.yaml", confirm=False)
     finally:
         editor.close()
@@ -1264,6 +1266,108 @@ def test_an_instrument_folder_keeps_its_program_beside_the_config(app, tmp_path)
     try:
         assert editor.started_label.text().startswith("Program.txt not found")
         assert not editor._program_form.isRowVisible(editor._program_row)
+    finally:
+        editor.close()
+
+
+# ---------------------------------------------------------------------------
+# The protocol, written out (2026-12-17, the Lab Hub's PROTOCOL_BOX_PLAN.md)
+# ---------------------------------------------------------------------------
+#
+# Protocol: is a box of several lines, as tall as Notes:, so a person can
+# write the protocol out.  It is saved as about.protocol.name with its lines
+# as typed and only the ends trimmed.  Tab moves on to the next field.
+# Version: and Link: stay one line.
+
+
+def _type_lines(box, *lines: str) -> None:
+    """Type each of *lines* into *box*, ending each with Return."""
+    for line in lines:
+        QTest.keyClicks(box, line)
+        QTest.keyClick(box, Qt.Key.Key_Return)
+
+
+def test_the_protocol_is_a_box_as_tall_as_notes_that_keeps_its_lines(app, tmp_path):
+    path = tmp_path / "exp" / "flic_config.yaml"
+    _write(path, FULL)
+    editor = ExperimentEditor(path)
+    try:
+        box = editor.protocol_edits["name"]
+        assert isinstance(box, QPlainTextEdit)
+        assert (box.minimumHeight(), box.maximumHeight()) == (
+            editor.notes_edit.minimumHeight(), editor.notes_edit.maximumHeight()) == (90, 90)
+        assert editor._program_form.labelForField(box).text() == "Protocol:"
+        assert box.placeholderText() == "Such as FLIC progressive ratio"
+        assert box.tabChangesFocus()
+        assert all(isinstance(editor.protocol_edits[field], QLineEdit)
+                   for field in ("version", "link"))
+        _type_lines(box, "Starved 24 h on 1% agar.", "", "PR10 for 5.5 h, sucrose in well A.")
+        QTest.keyClick(box, Qt.Key.Key_Tab)                  # moves on; never typed
+        assert "\t" not in box.toPlainText()
+        assert editor.write(path, confirm=False)
+    finally:
+        editor.close()
+    written = "Starved 24 h on 1% agar.\n\nPR10 for 5.5 h, sucrose in well A."
+    assert _read(path)["about"]["protocol"] == {"name": written}    # its lines, ends trimmed
+
+    editor = ExperimentEditor(path)
+    try:
+        assert editor.protocol_edits["name"].toPlainText() == written
+    finally:
+        editor.close()
+
+
+def test_tab_moves_from_the_protocol_box_to_version(app, tmp_path):
+    editor = ExperimentEditor(tmp_path / "rec")
+    try:
+        editor.show()
+        editor.activateWindow()
+        if not QTest.qWaitForWindowActive(editor, 1000):  # pragma: no cover
+            pytest.skip("this platform will not activate the window")
+        box = editor.protocol_edits["name"]
+        box.setFocus()
+        QTest.keyClick(box, Qt.Key.Key_Tab)
+        assert QApplication.focusWidget() is editor.protocol_edits["version"]
+        assert box.toPlainText() == ""
+    finally:
+        editor.close()
+
+
+@pytest.mark.parametrize("protocol", ["FLIC v2", {"name": "FLIC v2", "version": "2"}],
+                         ids=["plain_string", "one_line"])
+def test_a_protocol_written_on_one_line_opens_as_it_did(app, tmp_path, protocol):
+    path = tmp_path / "exp" / "flic_config.yaml"
+    _write(path, {**FULL, "about": {"title": "T", "protocol": protocol}})
+    editor = ExperimentEditor(path)
+    try:
+        assert editor.protocol_edits["name"].toPlainText() == "FLIC v2"
+        assert editor.about_section()["protocol"] == (
+            {"name": "FLIC v2"} if isinstance(protocol, str) else protocol)
+        editor.protocol_edits["name"].clear()
+        ## A protocol with no name is left out, as before.
+        assert "name" not in editor.about_section().get("protocol", {})
+    finally:
+        editor.close()
+
+
+def test_use_for_protocol_fills_a_blank_box_and_leaves_a_typed_one(app, tmp_path):
+    folder = tmp_path / "rec"
+    _dfm_csv(folder / "data", 1)
+    (folder / "data" / "Program.txt").write_text((FIXTURES / "Program_v4.txt").read_text())
+    editor = ExperimentEditor(folder)
+    try:
+        box = editor.protocol_edits["name"]
+        editor.protocol_edits["version"].setText("3")
+        assert editor.use_program_button.isEnabled()          # Protocol is blank
+        _type_lines(box, "Starved 24 h.", "PR10 for 5.5 h.")
+        assert not editor.use_program_button.isEnabled()      # the box says it is typed
+        assert editor.use_program_for_protocol() == []
+        assert box.toPlainText() == "Starved 24 h.\nPR10 for 5.5 h.\n"
+        box.clear()
+        assert editor.use_program_button.isEnabled()
+        assert editor.use_program_for_protocol() == ["name"]
+        assert box.toPlainText().startswith("DFM 1: closed loop")
+        assert editor.protocol_edits["version"].text() == "3"
     finally:
         editor.close()
 
