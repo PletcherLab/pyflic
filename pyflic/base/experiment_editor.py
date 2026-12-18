@@ -577,9 +577,11 @@ class ExperimentEditor(QMainWindow):
 
     @staticmethod
     def _notes_edit(placeholder: str, height: int = 70) -> QPlainTextEdit:
+        """A box of several lines that Tab moves on from, never typing a tab."""
         edit = QPlainTextEdit()
         edit.setPlaceholderText(placeholder)
         edit.setFixedHeight(height)
+        edit.setTabChangesFocus(True)
         return edit
 
     def _build_about_page(self) -> QWidget:
@@ -688,7 +690,6 @@ class ExperimentEditor(QMainWindow):
         ## (the Lab Hub's PROTOCOL_BOX_PLAN.md).
         notes_height = 90
         protocol_box = self._notes_edit("Such as FLIC progressive ratio", notes_height)
-        protocol_box.setTabChangesFocus(True)
         self.protocol_edits: dict[str, QLineEdit | QPlainTextEdit] = {
             field: protocol_box if field == "name" else QLineEdit()
             for field in about_mod.PROTOCOL_FIELDS}

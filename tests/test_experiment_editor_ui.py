@@ -1333,6 +1333,30 @@ def test_tab_moves_from_the_protocol_box_to_version(app, tmp_path):
         editor.close()
 
 
+## Purpose: and Notes: move on with Tab too, as the Protocol box does (the
+## Lab Hub's PROTOCOL_BOX_PLAN.md, PB5).
+@pytest.mark.parametrize("box_name", ["purpose_edit", "notes_edit"])
+def test_tab_moves_on_from_purpose_and_notes(app, tmp_path, box_name):
+    editor = ExperimentEditor(tmp_path / "rec")
+    try:
+        editor.show()
+        editor.activateWindow()
+        if not QTest.qWaitForWindowActive(editor, 1000):  # pragma: no cover
+            pytest.skip("this platform will not activate the window")
+        box = getattr(editor, box_name)
+        box.setFocus()
+        QTest.keyClicks(box, "Two lines,")
+        QTest.keyClick(box, Qt.Key.Key_Return)
+        QTest.keyClicks(box, "as typed.")
+        QTest.keyClick(box, Qt.Key.Key_Tab)                  # moves on; never typed
+        assert QApplication.focusWidget() is not box
+        if box_name == "purpose_edit":
+            assert QApplication.focusWidget() is editor.experimenter_edit
+        assert box.toPlainText() == "Two lines,\nas typed."
+    finally:
+        editor.close()
+
+
 @pytest.mark.parametrize("protocol", ["FLIC v2", {"name": "FLIC v2", "version": "2"}],
                          ids=["plain_string", "one_line"])
 def test_a_protocol_written_on_one_line_opens_as_it_did(app, tmp_path, protocol):

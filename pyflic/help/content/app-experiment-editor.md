@@ -101,8 +101,8 @@ pyFLIC never uses it to analyse; it is for whoever reads the config later.
 - **Protocol and notes**: the protocol's name, version and where it is written down, and
   anything else worth knowing. **Protocol** is a box as tall as **Notes**, so you can
   write the protocol out over several lines; its lines are saved as you typed them
-  (`about.protocol.name`), and Tab moves on to **Version**. **Version** and **Link** are
-  one line each.
+  (`about.protocol.name`). **Version** and **Link** are one line each. Tab moves on from
+  each box (**Purpose**, **Protocol** and **Notes**) to the next field.
 - **From Program.txt**: what each DFM ran, in order and for how long, and which PyMCU
   wrote the file (`PyMCU 3.x` or `PyMCU 4.x`). `Program.txt` names no protocol and no
   version, so this is shown, not saved. **Use for protocol** copies it into **Protocol**
