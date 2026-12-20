@@ -27,7 +27,7 @@ from typing import Any, Callable
 from ..utils import write_result_csv
 
 #: Steps whose action is gated on the Chamber Layout rather than the
-#: Experiment Type (ADR-0007).  ``requires_layout`` on the Action carries the
+#: Experiment Type (ADR-0007).  ``requires`` on the Action carries the
 #: same information for the editor; this is the runtime half.
 _LAYOUT_GATED = {"plot_well_comparison", "transition_matrix"}
 _PR_GATED = {"plot_breaking_point", "paired_yoked_diff", "breaking_point",
@@ -96,20 +96,16 @@ def _text(step: dict, key: str, default: str) -> str:
 
 
 class ScriptContext:
-    """Everything a run needs that is not the script itself.
+    """Everything a run needs that is not the script itself: the bin a step
+    without a ``binsize`` of its own takes, and where the log goes.
 
-    Defaults are the headless ones; the Hub overrides them with its spinbox
-    values so a script run from the UI behaves exactly as before.
+    The default bin is the headless one, 30 minutes; the Hub passes its Bin
+    size box's value, so a script run from the UI behaves exactly as before.
     """
 
-    def __init__(self, *, binsize: float = 30.0, parallel: bool = True,
-                 exclusion_group: str | None = None,
-                 loader: Callable[..., Any] | None = None,
+    def __init__(self, *, binsize: float = 30.0,
                  log: Callable[[str], None] | None = None):
         self.binsize = float(binsize)
-        self.parallel = bool(parallel)
-        self.exclusion_group = exclusion_group
-        self.loader = loader
         self._log = log
 
     def log(self, message: str) -> None:

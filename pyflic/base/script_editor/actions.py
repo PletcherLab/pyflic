@@ -115,7 +115,9 @@ class Param:
     default: Any = None
     choices: list[str] | None = None       # explicit choice list
     unit: str = ""                          # displayed after numeric inputs
-    inheritable: bool = False               # "inherit from UI / script" toggle
+    inheritable: bool = False               # a box that leaves it to the script
+                                            # or the Hub ("use the script's Slice",
+                                            # "use the Hub's Bin size", "leave unset")
     derived_from: str | None = None         # default derived from another key
     required: bool = False                  # needed: the step has no default
                                             # for it when it runs

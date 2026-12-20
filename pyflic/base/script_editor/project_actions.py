@@ -13,33 +13,14 @@ Script, named by ``batch.yaml``'s ``script:`` key.
 from __future__ import annotations
 
 from dataclasses import dataclass, field
-from typing import Any, Literal
+from typing import Literal
 
 from ..project import default_project_script  # noqa: F401 - importable from here too
 from .. import ui  # noqa: F401 - pyFLIC's choices for the UI kit
 from labkit.ui.theme import Category
-from .actions import Registry
-
-ParamType = Literal["choice", "bool", "string", "int", "float", "list_str"]
-
-
-@dataclass(frozen=True)
-class Param:
-    key: str
-    label: str
-    type: ParamType
-    note: str = ""
-    default: Any = None
-    choices: list[str] | None = None
-    required: bool = False
-    ## The editor's inspector reads these of every parameter; no project
-    ## parameter has a unit, inherits, or derives its default.
-    unit: str = ""
-    inheritable: bool = False
-    derived_from: str | None = None
-    two_well_default: Any = None
-    minimum: float | None = None
-    maximum: float | None = None
+## A Project action's parameters are the catalogue's kind: none has a unit,
+## a box that leaves it unset, or a default derived from another.
+from .actions import Param, Registry
 
 
 @dataclass(frozen=True)

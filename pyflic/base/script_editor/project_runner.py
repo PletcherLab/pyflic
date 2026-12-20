@@ -11,18 +11,13 @@ from __future__ import annotations
 import os
 
 from .project_actions import PROJECT_ACTIONS_BY_NAME, PROJECT_REGISTRY
+from .runner import _as_list as _values
 
 
 def _as_list(value) -> list[str]:
-    """A list setting as names: text split on commas, a list, or one name
-    or number (``only: 5`` is member ``5``, never ``int`` iterated)."""
-    if value is None:
-        return []
-    if isinstance(value, str):
-        return [v.strip() for v in value.split(",") if v.strip()]
-    if isinstance(value, (list, tuple, set)):
-        return [str(v).strip() for v in value if str(v).strip()]
-    return [str(value).strip()] if str(value).strip() else []
+    """A list setting as names (:func:`.runner._as_list`, each as text):
+    ``only: 5`` is member ``5``, never ``int`` iterated."""
+    return [str(v).strip() for v in _values(value) if str(v).strip()]
 
 
 def validate_project_script(project, script: dict) -> list[str]:

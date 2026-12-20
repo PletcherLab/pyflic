@@ -44,10 +44,6 @@ from .project import PROJECT_FILENAME, Project, is_project_dir
 #: Scripts (the ``experiment_scripts:`` idea one level up).
 BATCH_FILENAME = "batch.yaml"
 
-#: The Batch AI narrative, written at the Batch root.  Named distinctly from a
-#: Project's own narrative so a recursive glob can tell the levels apart.
-BATCH_NARRATIVE_FILENAME = "batch_ai_narrative.md"
-
 #: The Project Script a Batch Run executes when ``batch.yaml`` names none and
 #: the caller asks for the historical default by name.
 DEFAULT_SCRIPT_NAME = "batch"
