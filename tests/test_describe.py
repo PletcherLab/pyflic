@@ -611,8 +611,8 @@ def test_sex_is_one_word(app, tmp_path, said, stated, written):
     _editor_keeps_it(folder / "flic_config.yaml")
 
 
-@pytest.mark.parametrize("stated", ["hermaphrodite", ["female", "virgin"], {"f": 1}])
-def test_a_sex_that_is_not_female_male_or_mixed_is_refused(app, tmp_path, stated):
+@pytest.mark.parametrize("stated", ["mated", ["female", "virgin"], {"f": 1}])
+def test_a_sex_that_is_not_one_of_the_lab_sexes_is_refused(app, tmp_path, stated):
     folder = _recording(tmp_path / "rec", ids=(1,), config={"about": {"sex": ["female"]}})
     answer = _set(folder, {"about": {"sex": stated}})
     assert not answer["ok"]

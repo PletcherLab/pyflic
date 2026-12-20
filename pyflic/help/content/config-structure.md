@@ -100,7 +100,7 @@ about:
   experimenter: scott
   series: pr-sucrose-2026            # shared by replicate recordings
   organism: Drosophila melanogaster
-  sex: [female]                      # one word: female, male or mixed
+  sex: [female]                      # one word: female, male, hermaphrodite or mixed
   genotype: mixed                    # a lab genotype (GEN-0012), or mixed: see below
   age_at_start: 5-7 days
   protocol: {name: FLIC progressive ratio, version: "2", link: https://...}

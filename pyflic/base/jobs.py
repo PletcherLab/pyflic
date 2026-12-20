@@ -148,8 +148,8 @@ Editor, and getting the same file the Editor would have saved.
 What it needs: the recording's folder (or its flic_config.yaml), and the
 description, in flic_config.yaml's own keys, as YAML or JSON, from a file or
 from stdin (--from -).  `pyflic describe show` gives one to start from.
-  about:   title, purpose, experimenter, series, organism, sex (female, male
-           or mixed), age_at_start, protocol (name, version, link), notes,
+  about:   title, purpose, experimenter, series, organism, sex (female, male,
+           hermaphrodite or mixed), age_at_start, protocol (name, version, link), notes,
            and factors: each factor's kind and what each level means, as in
              factors:
                Diet:
