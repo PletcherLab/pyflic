@@ -302,7 +302,7 @@ class Inspector(QWidget):
 
         if p.type == "int":
             w = QSpinBox()
-            w.setRange(-1_000_000, 1_000_000)
+            w.setRange(*(int(end) for end in _spin_range(p)))
             if value is not None:
                 try:
                     w.setValue(int(value))
@@ -313,7 +313,7 @@ class Inspector(QWidget):
 
         if p.type == "float":
             w = QDoubleSpinBox()
-            w.setRange(-1_000_000, 1_000_000)
+            w.setRange(*_spin_range(p))
             w.setDecimals(3)
             if value is not None:
                 try:
@@ -456,6 +456,14 @@ class Inspector(QWidget):
 # ---------------------------------------------------------------------------
 # Small helpers
 # ---------------------------------------------------------------------------
+
+def _spin_range(p: Param) -> tuple[float, float]:
+    """A number box's range: the parameter's own (``Param.minimum`` and
+    ``maximum``, D16), else as wide as before."""
+    low = p.minimum if getattr(p, "minimum", None) is not None else -1_000_000
+    high = p.maximum if getattr(p, "maximum", None) is not None else 1_000_000
+    return float(low), float(high)
+
 
 def _select_by_data(combo: QComboBox, value: Any) -> None:
     for i in range(combo.count()):

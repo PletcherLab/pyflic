@@ -14,8 +14,8 @@ without anyone remembering which buttons were pressed in which order.
 
 There are two script levels with **separate action registries**, and they cannot mix. A
 Project Script that names an Experiment Script action is refused before it starts, with
-the step named. An Experiment Script that names a project action skips that step as an
-unknown action.
+the step named. An Experiment Script that names a project action is refused the same
+way, and the message says the action belongs in a Project Script.
 
 | Level | Lives in | Acts on | Run from |
 |---|---|---|---|
@@ -61,10 +61,20 @@ Keep `build_combined_analysis` after the members' analyses. `project_report` bui
 Combined Analysis only when there is none yet, so without that step the report pools
 whatever the last Combined Analysis held.
 
-A Project Script is checked before it runs: every step must be a project action, and
-`run_in_experiments` must name an Experiment Script that exists. It then stops at its first
-failing step. `run_in_experiments` itself carries on past a member that fails, and logs how
-many members ran.
+A script of either level is checked before its first step, and a script with a problem runs
+nothing: the message names each step and setting at fault. It refuses an action or a
+setting its level does not know (`slice` is a setting of every Experiment Script step, and
+the retired `start`, `end` and `plot_breaking_point`'s `config` are let through as before),
+a value of the wrong kind or outside its choices or range, a required value left out
+(`param_sensitivity`'s `values`, `run_in_experiments`'s `script`), a step not written
+as `- action: …`, a script with no steps, and two scripts of one name. A Project Script's check
+covers the Experiment Script each `run_in_experiments` step names, in `experiment_scripts:`
+or in each member's own `scripts:`. A step a member cannot run (a two-well step on a
+one-well recording) is not refused: it is skipped with a line in the log.
+
+A Project Script then stops at its first failing step. `run_in_experiments` runs every
+member, whatever happens in one, and logs how many ran; then, if any failed, it fails,
+naming them, so the Project's run is reported as failed.
 
 ### Built-in Project Scripts
 
@@ -149,9 +159,10 @@ different exclusion sets. It also means a script name that does not match any gr
 CSV applies no exclusions at all, with only a log line saying the group lists no chambers —
 so if exclusions seem not to be taking effect, check that spelling first.
 
-`write_summary` records which chambers were excluded and what the experiment looked like
-afterwards. Putting it immediately after exclusions means your summary describes the data
-your results were actually computed from.
+`write_summary` records which chambers were excluded — the load's group and the step's
+together, named `'general' + 'Standard Analysis'` — which the `constants:` cutoffs removed,
+and what the experiment looked like afterwards. Putting it immediately after exclusions
+means your summary describes the data your results were actually computed from.
 
 ## Where values come from
 

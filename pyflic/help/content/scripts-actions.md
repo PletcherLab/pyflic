@@ -44,7 +44,7 @@ The member is already loaded when a script starts, so `load` reads nothing, and 
 | `transition_matrix` | — | Transition probabilities between bout types |
 | `pdf_report` | `metrics`, `binsize` | The experiment report: cover, quality control, the type's inference figures with statistics, appendices — see [Reports](reports.md) |
 
-**`tidy_export`** — the Analyze panel's **Event statistics** — takes `kind: feeding` (default) or `tasting`, and writes one row per event with its `StartMin`, `Duration`, `Licks`, `AvgIntensity` and `MaxIntensity`, labelled by chamber, well and treatment. The action key keeps its original spelling, so scripts already on disk are unaffected.
+**`tidy_export`** — the Analyze panel's **Event statistics** — takes `kind: feeding` (default) or `tasting`; a script with any other `kind` is refused before it runs. It writes one row per event with its `StartMin`, `Duration`, `Licks`, `AvgIntensity` and `MaxIntensity`, labelled by chamber, well and treatment. The action key keeps its original spelling, so scripts already on disk are unaffected.
 
 **`bootstrap`** defaults to `metric: PI` on a two-well layout and `metric: Licks` on a
 single-well one, which has no PI, with `n_boot: 2000`, `ci: 0.95`, `seed: 0`. Its `mode` is
@@ -123,11 +123,11 @@ Experiment Script, nor the ones above in a Project Script.
 | Action | Parameters | What it does |
 |---|---|---|
 | `validate_design` | — | Fail the script early when a member contradicts the design |
-| `run_in_experiments` | `script`, `only` | Run a named Experiment Script in every member, or only those listed — the one bridge between the levels. A member that fails, or has no script of that name, is logged and counted, and the step carries on |
-| `run_all_analyses` | `skip_analyzed`, `reports` | Basic analysis in every member, with its QC reports, optionally skipping every member whose saved `feeding_summary.csv` is up to date (one whose Analyzed column reads "re-run needed", its exclusions or settings changed since, runs again) and writing each member's PDF report. Like the Hub's **Analyze all**, it does not read `global.omit` |
+| `run_in_experiments` | `script`, `only` | Run a named Experiment Script in every member, or only those listed — the one bridge between the levels. The Experiment Script is checked before any member runs. Every member runs, whatever happens in one: a member that fails, or has no script of that name, is logged and counted, and after the last member the step fails, naming them, so the Project's run fails too |
+| `run_all_analyses` | `skip_analyzed`, `reports` | Basic analysis in every member, with its QC reports, optionally skipping every member whose saved `feeding_summary.csv` is up to date (one whose Analyzed column reads "re-run needed", its exclusions or settings changed since, runs again). It writes each member's report (`experiment_report.pdf` and its figures) unless `reports: false`. Like the Hub's **Analyze all**, it does not read `global.omit` |
 | `build_combined_analysis` | — | Stack the members' saved summaries into the Combined Analysis, with the experiment as a factor (unless `project.yaml` says `experiment_factor: false`), pooled and mixed-model statistics |
 | `project_report` | `ai_summary` | The Project Report; builds the Combined Analysis first when it is missing — see [Reports](reports.md#the-project-report) |
-| `render_publication_figures` | `format`, `only` | Every figure the Project's data supports, each drawn by its Spec in `plot_specs.yaml` or its default, or only the ids in `only`, into `figures/` — `svg` (default) or `pdf`. Skipped with a log line when the Project has no `plot_specs.yaml` |
+| `render_publication_figures` | `format`, `only` | Every figure the Project's data supports, each drawn by its Spec in `plot_specs.yaml` or its default, or only the ids in `only`, into `figures/` — `svg` (default) or `pdf`. With no `plot_specs.yaml`, every figure is drawn from its default, as the Project panel's **Render figures** does; a figure with no data is skipped with a log line |
 | `generate_ai_narrative` | `provider` | The [AI summary](concepts-ai-summary.md) of the Combined Analysis, into `analysis/ai_summary.txt`; `provider` is `anthropic` (default) or `openai` |
 
 The Combined Analysis never analyses a member: one with no saved summary is omitted and
@@ -164,13 +164,15 @@ metric name and a mode.
 | `B` | Well B only |
 | `mean_ab` | The mean of the two wells |
 
+Left out, `mode` is the metric's own on a two-well layout: `mean_ab` for the "(A+B avg)" metrics (`MedDuration`, `MeanDuration`, `MedTimeBtw`), `A` or `B` for a metric of one well (`LicksA`, `MedDurationB`), and `total` for the rest.
+
 Mode is meaningless for single-well experiments and for metrics that are already
 chamber-level, such as `PI`.
 
 ## Sliding-window plots
 
-The three moving-window actions share `window` and `step`, both in minutes and both
-required — defaulting to `60` and `30`.
+The three moving-window actions share `window` and `step`, both in minutes, `60` and
+`30` when left out or blank, and each at least `0.5`.
 
 `window` is how much data each point summarises; `step` is how far the window advances
 between points. A step smaller than the window means overlapping windows and a smoother

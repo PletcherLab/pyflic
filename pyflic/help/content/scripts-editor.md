@@ -49,8 +49,11 @@ Type — see [Actions for one Experiment Type](#actions-for-one-experiment-type)
 
 The centre pane: the script's **Name:**, then its steps in order. Each step card shows the
 action, the parameters set on it and, when something is wrong, a warning sign whose tooltip
-says what. A line under **Name:** says when the script has no name, or another script in the
-file has the same one — see [Naming scripts](#naming-scripts).
+says what: everything a run would refuse (an unknown setting, a value of the wrong kind or
+outside its choices or range, a required value left out), and an Experiment Type the step
+does not fit. **Run** in the Hub refuses a script with such a problem, naming each one,
+before anything starts. A line under **Name:** says when the script has no name, or another
+script in the file has the same one — see [Naming scripts](#naming-scripts).
 
 - Select a step to edit it in the inspector.
 - **Move up** and **Move down** reorder the selected step.
