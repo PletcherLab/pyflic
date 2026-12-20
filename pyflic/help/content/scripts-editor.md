@@ -10,6 +10,16 @@ Project's `project.yaml`. The Config Editor opens it too, on the config it has o
 **File → Script Editor…** (Ctrl+E) or the scripts button in its top bar, once the config
 has been saved. Press **F1**, or the `?` in its top bar, for this topic.
 
+The Hub keeps one editor per file. A second click on the same button brings the editor
+already open forward, with any unsaved work in it; the member's file and the Project's
+open side by side. Closing the Hub asks about each editor's unsaved work first.
+
+A member that reads its recording's own config, through a `flic_member.yaml`, has no
+config of its own to hold scripts, and pyFLIC never writes a recording's config. **Open
+Script Editor** says so instead of opening: such a member's Experiment Scripts go in the
+Project's `project.yaml`, under `experiment_scripts:`, which every member runs from. The
+editor does not show that section yet; edit it in a text editor.
+
 ## Layout
 
 The script switcher sits in the top bar. Below it, three panes side by side — the palette,
@@ -30,7 +40,7 @@ save: **Reload from disk** brings it back.
 The left pane, **Actions**: every action, grouped under LOAD, ANALYZE, QC and PLOTS, each
 tile with its name and one line on what it does. Type in **Search actions…** to narrow the
 list. Click a tile to add that step to the end of the script; with no script yet, the
-editor asks for a name first. A dimmed tile does not fit this configuration's Experiment
+editor asks for a name first. A faded tile does not fit this configuration's Experiment
 Type — see [Actions for one Experiment Type](#actions-for-one-experiment-type). On a
 `project.yaml` the tiles are the project actions — see
 [Project Scripts in the editor](#project-scripts-in-the-editor).
@@ -39,7 +49,8 @@ Type — see [Actions for one Experiment Type](#actions-for-one-experiment-type)
 
 The centre pane: the script's **Name:**, then its steps in order. Each step card shows the
 action, the parameters set on it and, when something is wrong, a warning sign whose tooltip
-says what.
+says what. A line under **Name:** says when the script has no name, or another script in the
+file has the same one — see [Naming scripts](#naming-scripts).
 
 - Select a step to edit it in the inspector.
 - **Move up** and **Move down** reorder the selected step.
@@ -50,9 +61,20 @@ says what.
 
 The right pane, **Step parameters**: the selected step's action and one field per
 parameter, each with a note on what it does. A required parameter is marked `*`. A field
-with **inherit from UI / script** ticked is left out of the YAML and inherits — see
+whose box below it is ticked — **use the script's Slice**, **use the Hub's Bin size** or
+**leave unset** — is left out of the YAML — see
 [Inherited parameters](#inherited-parameters). Problems with the step, such as a missing
 required parameter or an Experiment Type it does not fit, are listed at the bottom.
+
+An edit changes the field you edited and nothing else. A key the inspector has no field
+for — a hand-written `slice:` on a step whose action lists none, a note — stays in the
+step. A value a menu does not offer, such as a metric the menu leaves out for this layout,
+is shown in the menu as itself, marked "(as written)", and kept until you choose another.
+A plot's **Mode** starts on "(the metric's default: …)", naming the mode the run will use,
+which leaves `mode` out of the step so that the run works it out from the metric; it is
+written only once you choose one.
+The one addition an edit makes is a required parameter the step lacks, written as its
+field shows it.
 
 ### The YAML preview
 
@@ -74,7 +96,12 @@ editor. Closing the window with unsaved changes asks whether to save them.
 
 Saving rewrites the whole file, so **comments and formatting in it are not kept**. Keys the
 editor does not show — a script's `notes:` or its `slice:`, a Project's
-`experiment_scripts:` — are kept.
+`experiment_scripts:` — are kept. The new file is written beside the old one and then put
+in its place, so a save that fails part-way, on a full disk for instance, leaves the file
+as it was.
+
+Once saved, the Hub uses the scripts as saved: its script menus list them, and **Run** and
+**Run script** run them as they now stand. The member stays loaded.
 
 ## Order matters
 
@@ -90,12 +117,19 @@ already loaded when a script starts. See
 
 ## Inherited parameters
 
-`slice` and, on most steps that take it, `binsize` have an **inherit from UI /
-script** box in the inspector, ticked on a new step. Ticked, the parameter is left out of
-the step and inherits: `slice` from the script's own `slice:`, else the whole recording;
-`binsize` from the Analyze panel's **Bin size** box when the script
-runs from the Scripts panel, else 30 minutes. The light figure, the Program timeline and
-the Progressive Ratio curves have no such box: their `binsize` has its own default. See
+`slice` and, on most steps that take it, `binsize` have a box in the inspector, ticked on
+a new step. Ticked, the parameter is left out of the step, and the box says where its value
+comes from then:
+
+- **use the script's Slice**: `slice` is the script's own `slice:`, else the whole
+  recording;
+- **use the Hub's Bin size**: `binsize` is the Analyze panel's **Bin size** box when the
+  script runs from the Scripts panel, else 30 minutes (in `run_in_experiments`, and so in a
+  Batch Run). It never comes from the script.
+
+The light figure, the Program timeline and the Progressive Ratio curves have no such box:
+their `binsize` has its own default. The `load` step's `parallel` has a box that says
+**leave unset**: it changes nothing either way. See
 [Where values come from](scripts-overview.md#where-values-come-from).
 
 This is why a script can be re-run at another bin just by changing the Bin size box: leave
@@ -108,6 +142,12 @@ script's own `slice:`; write it in the YAML.
 A script's name — set in the switcher or in the canvas's **Name:** field — is the default
 exclusion group for a bare `remove_chambers` step, so pick names deliberately and keep them
 consistent with the groups in your `remove_chambers.csv`.
+
+Every script in a file needs a name of its own: the Hub's menus, a Project Script's
+`run_in_experiments` and a Batch Run find a script by its name, and of two with one name only
+the first could ever run. The switcher's buttons refuse a name in use. When the **Name:**
+field is left empty or given one in use, a line under it says so, and **Save to config**
+refuses, naming the problem, until it is put right.
 
 An Experiment Script named `batch` has no special meaning any more — subdir-batch mode is
 retired, and `pyflic lint` reports such scripts so you can rename them. The Project Script
