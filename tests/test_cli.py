@@ -59,3 +59,63 @@ def test_a_utf8_stream_is_left_as_it_is(monkeypatch):
     monkeypatch.setattr(sys, "stdout", stream)
     cli._utf8_output()
     assert (sys.stdout.encoding, sys.stdout.errors) == ("utf-8", "strict")
+
+
+# ---------------------------------------------------------------------------
+# pyflic batch (the Lab Hub's batch plan: pyFLIC's D3 and D19)
+# ---------------------------------------------------------------------------
+
+def _batch_exit(monkeypatch, *args) -> int:
+    monkeypatch.setattr(sys, "argv", ["pyflic", "batch", *args])
+    try:
+        cli.main()
+    except SystemExit as stop:
+        return int(stop.code or 0)
+    return 0
+
+
+def _a_project(root: Path, **extra) -> Path:
+    import yaml
+
+    root.mkdir(parents=True)
+    (root / "project.yaml").write_text(yaml.safe_dump(
+        {"name": root.name, "design": {"global": {"chamber_layout": "two_well"}}, **extra}),
+        encoding="utf-8")
+    for name in ("rep1", "rep2"):
+        (root / name / "data").mkdir(parents=True)
+        (root / name / "data" / "DFM1_0.csv").write_text("Sample,Seconds\n", encoding="utf-8")
+        (root / name / "flic_config.yaml").write_text(
+            yaml.safe_dump({"dfms": [{"id": 1, "chambers": {1: "Ctrl"}}]}), encoding="utf-8")
+    return root
+
+
+def test_batch_help_answers_and_is_not_taken_for_a_folder(capsys, monkeypatch):
+    for flag in ("--help", "-h"):
+        assert _batch_exit(monkeypatch, flag) == 0
+        out = capsys.readouterr()
+        assert "pyflic batch <dir> [script]" in out.out
+        assert "exit" in out.out.lower() and "no Project found" not in out.err
+
+
+def test_batch_on_a_projects_own_folder_says_to_give_the_folder_that_holds_it(
+        tmp_path, capsys, monkeypatch):
+    project = _a_project(tmp_path / "ProjB")
+    assert _batch_exit(monkeypatch, str(project)) == 1
+    err = capsys.readouterr().err
+    assert "is a Project" in err and str(tmp_path) in err
+    assert "no Project found" not in err
+
+
+def test_batch_exits_1_when_every_member_failed(tmp_path, capsys, monkeypatch):
+    from pyflic.base.script_editor import project_runner
+
+    def fail(_project, member, _recipe, _log):
+        raise RuntimeError(f"{member} broke")
+
+    monkeypatch.setattr(project_runner, "_run_experiment_script", fail)
+    _a_project(tmp_path / "batch" / "ProjA",
+               experiment_scripts=[{"name": "std", "steps": [{"action": "feeding_csv"}]}],
+               scripts=[{"name": "batch", "steps": [
+                   {"action": "run_in_experiments", "script": "std"}]}])
+    assert _batch_exit(monkeypatch, str(tmp_path / "batch")) == 1
+    assert "0/1 Project(s) succeeded" in capsys.readouterr().out

@@ -49,8 +49,11 @@ Type — see [Actions for one Experiment Type](#actions-for-one-experiment-type)
 
 The centre pane: the script's **Name:**, then its steps in order. Each step card shows the
 action, the parameters set on it and, when something is wrong, a warning sign whose tooltip
-says what. A line under **Name:** says when the script has no name, or another script in the
-file has the same one — see [Naming scripts](#naming-scripts).
+says what: everything a run would refuse (an unknown setting, a value of the wrong kind or
+outside its choices or range, a required value left out), and an Experiment Type the step
+does not fit. **Run** in the Hub refuses a script with such a problem, naming each one,
+before anything starts. A line under **Name:** says when the script has no name, or another
+script in the file has the same one — see [Naming scripts](#naming-scripts).
 
 - Select a step to edit it in the inspector.
 - **Move up** and **Move down** reorder the selected step.
@@ -63,13 +66,18 @@ The right pane, **Step parameters**: the selected step's action and one field pe
 parameter, each with a note on what it does. A required parameter is marked `*`. A field
 whose box below it is ticked — **use the script's Slice**, **use the Hub's Bin size** or
 **leave unset** — is left out of the YAML — see
-[Inherited parameters](#inherited-parameters). Problems with the step, such as a missing
-required parameter or an Experiment Type it does not fit, are listed at the bottom.
+[Inherited parameters](#inherited-parameters). Problems with the step are listed at the
+bottom: the same the step card's warning sign lists, from an Experiment Type it does not fit
+to a value a run would refuse.
 
 An edit changes the field you edited and nothing else. A key the inspector has no field
-for — a hand-written `slice:` on a step whose action lists none, a note — stays in the
-step. A value a menu does not offer, such as a metric the menu leaves out for this layout,
-is shown in the menu as itself, marked "(as written)", and kept until you choose another.
+for stays in the step: a hand-written `slice:` on a step whose action lists none (every
+step takes one), or a key the action does not take, such as a note. A run refuses a setting
+its action does not take, though, and the step card's warning sign and `pyflic lint` name
+it, so take such a key out of the step. A note about the script goes in the script's own
+`notes:`, beside its `name:`, which a run reads past and a save keeps. A value a menu does
+not offer, such as a metric the menu leaves out for this layout, is shown in the menu as
+itself, marked "(as written)", and kept until you choose another.
 A plot's **Mode** starts on "(the metric's default: …)", naming the mode the run will use,
 which leaves `mode` out of the step so that the run works it out from the metric; it is
 written only once you choose one.

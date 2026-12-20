@@ -444,6 +444,21 @@ def run_qc(exp, *, omit: Iterable[str] | None = None, log=print) -> SelectionRun
     return run
 
 
+def apply_auto_removal(exp, log=print) -> Path | None:
+    """Apply the ``constants:`` cutoffs to *exp* and write
+    ``removed_chambers.csv``, once per loaded experiment, as Run analysis's
+    core does; return the file, or ``None`` when they were applied before.
+
+    Generate plots and every script step that reads the feeding summary call
+    this first, so a figure or a table leaves out the same chambers whatever
+    ran before it (the Lab Hub's batch plan, decision 9)."""
+    if getattr(exp, "filtered_chambers", None) is not None:
+        return None
+    removed = exp.apply_auto_removal(range_minutes=WHOLE_RECORDING)
+    log(f"  Auto-removal (constants: cutoffs): {len(removed)} chamber(s) removed.")
+    return exp.write_removed_chambers()
+
+
 def _write_core(exp, run: SelectionRun, todo: list[Item], ctx: _Context) -> list[Path]:
     """The core, which every other item reads: the auto-removal and
     ``removed_chambers.csv``, ``summary.txt`` (with this run's Selection),
@@ -543,9 +558,16 @@ def run_plots(exp, *, metric: str = "Licks", binsize_min: float = 30.0,
     are the Chosen metric figures' (the binned time course's bin).  With
     *keep_figures* the figures come back in :attr:`SelectionRun.figures`
     for the Hub's tabs, a Slice's titled with its name
-    (:func:`slice_title`); pass ``False`` where nothing shows them."""
+    (:func:`slice_title`); pass ``False`` where nothing shows them.
+
+    The ``constants:`` cutoffs are applied first, when nothing has applied
+    them yet (:func:`apply_auto_removal`), so the figures leave out the same
+    chambers on a fresh load as after Run analysis."""
     run, todo = _plan(exp, PLOTS, omit)
     _announce(run, todo, log)
+    removed = apply_auto_removal(exp, log)
+    if removed is not None:
+        run.written.append(removed)
     ctx = _Context(exp, log, binsize_min=binsize_min, metric=metric,
                    keep_figures=keep_figures)
     _run_items(exp, run, todo, ctx)

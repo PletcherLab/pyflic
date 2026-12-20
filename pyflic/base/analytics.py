@@ -43,8 +43,11 @@ def tidy_events(
     StartMin, Licks, Duration, AvgIntensity, MaxIntensity``.
 
     *kind* selects ``"feeding"`` (DFM.durations) or ``"tasting"``
-    (DFM.tasting_durations) bouts.
+    (DFM.tasting_durations) bouts; any other raises :class:`ValueError`,
+    never feeding bouts under another name.
     """
+    if kind not in ("feeding", "tasting"):
+        raise ValueError(f"kind must be 'feeding' or 'tasting', not {kind!r}")
     rows: list[dict[str, Any]] = []
     chamber_to_treatment: dict[tuple[int, int], str] = {}
     for trt_name, trt in experiment.design.treatments.items():

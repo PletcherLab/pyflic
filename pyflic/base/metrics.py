@@ -47,9 +47,13 @@ WELL_CMP_METRICS: list[str] = [
     "MeanInt", "MedianInt",
 ]
 
-#: Default ``two_well_mode`` for each metric, used by the script runner.
+#: Default ``two_well_mode`` for each metric, used by the script runner and
+#: Generate plots.  A mode matters only on a two-well layout (a single-well
+#: one has one column per metric), so the two-well catalogue's mode wins:
+#: "Med Duration (A+B avg)" is the average of the wells, never their sum
+#: (the Lab Hub's batch plan, decision 8).
 METRIC_DEFAULT_MODE: dict[str, str] = {
-    metric: mode for _, metric, mode in TWO_WELL_BINNED + SINGLE_WELL_BINNED
+    metric: mode for _, metric, mode in SINGLE_WELL_BINNED + TWO_WELL_BINNED
 }
 
 

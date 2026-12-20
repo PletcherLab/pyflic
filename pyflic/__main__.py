@@ -101,6 +101,26 @@ _COMMANDS = ("config", "experiment", "qc", "hub", "plots", "lint", "inspect",
 #: The Jobs that are commands of their own (``pyflic.base.jobs``).
 _JOBS = ("move-into-data", "run-qc", "run-analysis")
 
+#: ``pyflic batch --help``.
+_BATCH_HELP = """\
+usage: pyflic batch <dir> [script]
+
+Run one Project Script in every Project under <dir>: the script named
+[script], else the one batch.yaml in <dir> names, else each Project's own
+'batch' script (or its first).  A Project is a folder with a project.yaml
+and at least one member folder in it; <dir> is the folder that holds the
+Projects, never a Project itself.
+
+The Exclusion Sheet in <dir> (remove_chambers.csv), if there is one, is
+applied to the Projects that run, first.  Each Project's script is checked
+before it runs.  A Project whose script has a problem, or a member of which
+fails, is reported as failed, and the run goes on to the next Project.  The
+last line says how many Projects completed and names the rest.
+
+Exit status: 0 when every Project completed; 1 when any Project failed or
+none was found; 2 when no <dir> is given.
+"""
+
 #: The Lookups that are commands of their own (``pyflic.base.lookups``).
 #: ``lint --json`` and ``describe show`` are reached through ``lint`` and
 #: ``describe``.
@@ -336,15 +356,27 @@ def main() -> None:
         return
 
     if cmd == "batch":
+        if rest and rest[0] in ("-h", "--help"):
+            sys.stdout.write(_BATCH_HELP)
+            return
         if not rest:
             print("usage: pyflic batch <dir> [script]", file=sys.stderr)
             raise SystemExit(2)
         from pyflic.base.batch import Batch
+        from pyflic.base.project import is_project_dir
         b = Batch(rest[0])
         if not len(b):
-            print(f"no Project found anywhere under {rest[0]} — a Project is "
-                  f"a folder with a project.yaml and at least one member "
-                  f"directory inside it", file=sys.stderr)
+            if is_project_dir(rest[0]):
+                ## A Project is never also a Batch: its folders are members.
+                holder = Path(rest[0]).resolve().parent
+                print(f"{rest[0]} is a Project, not a folder of Projects: "
+                      f"pyflic batch runs every Project in the folder it is "
+                      f"given — give the folder that holds it ({holder})",
+                      file=sys.stderr)
+            else:
+                print(f"no Project found anywhere under {rest[0]} — a Project is "
+                      f"a folder with a project.yaml and at least one member "
+                      f"directory inside it", file=sys.stderr)
             raise SystemExit(1)
         summary = b.run(rest[1] if len(rest) > 1 else None)
         raise SystemExit(1 if summary["failed"] else 0)

@@ -12,8 +12,11 @@ pyflic batch my_study/ "Report Pipeline"  # or the one you name
 ```
 
 From the command line there is no review window: every Project found runs, and an
-exclusion sheet at the batch folder is applied. The command exits with an error status when
-any Project fails. In the Hub, the [Batch panel](app-hub.md#batch-panel) lists the
+exclusion sheet at the batch folder is applied. The command exits with status 1 when any
+Project fails (its script is refused, a step fails, or a member of a `run_in_experiments`
+step fails) or when no Project is found, and 0 when every Project completed. Given a
+Project's own folder, it says to give the folder that holds it. `pyflic batch --help`
+says all this. In the Hub, the [Batch panel](app-hub.md#batch-panel) lists the
 Projects and runs them.
 
 ## What a Batch is not
@@ -176,9 +179,11 @@ step, and the run moves on to the next Project.
 
 The run opens by listing every Project with how many of its members it can use
 (`3/5 members, 1 blocked`), so "succeeded" can never be read as "analysed everything". It
-ends with how many Projects succeeded and the first line of each failure. Warnings and
-failures are also copied to the **Errors** tab, which badges itself while unread — in a run
-of several thousand lines, the four that matter are otherwise unfindable.
+ends with the first line of each failure, then one line that says how many Projects
+completed and names the rest: `Batch Run complete: 2/3 Project(s) succeeded; not
+completed: ProjC.` Warnings and failures are also copied to the **Errors** tab, which
+badges itself while unread — in a run of several thousand lines, the four that matter are
+otherwise unfindable.
 
 ## AI narrative of the batch
 

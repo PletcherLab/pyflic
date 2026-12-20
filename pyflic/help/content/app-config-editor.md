@@ -253,7 +253,8 @@ pyflic lint my_experiment/
 
 or use **Lint / migration check** on the Hub's Tools panel. The editor produces valid YAML,
 but the linter also catches things it cannot know — a DFM with no matching CSV, a stale key
-from an older version of pyFLIC.
+from an older version of pyFLIC, and a script a run would refuse (a mistyped step or setting,
+a value out of range), each problem named.
 
 If the Hub already has this member loaded, load it again — double-click its row in the
 Project panel — to pick up your changes.

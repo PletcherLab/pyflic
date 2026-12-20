@@ -399,3 +399,26 @@ def test_the_loader_reads_only_the_recordings_own_files(tmp_path: Path):
     (tmp_path / "DFM1_0 - Copy.csv").write_bytes(path.read_bytes())
     dfm = DFM.load(1, Parameters.single_well(), data_dir=tmp_path)
     assert [p.name for p in dfm.source_files] == ["DFM1_0.csv"]
+
+
+def test_a_row_in_another_case_is_kept_where_the_disk_ignores_case(tmp_path, monkeypatch):
+    """On a Mac's default disk 'proja' opens 'ProjA', as on Windows: the row was
+    scoped out as "not in this run" everywhere but Windows (D25).  Folding by
+    case alone would join two Projects that differ only in case on a disk that
+    keeps them apart, so the row is kept only when both name one folder."""
+    root = _batch_with_sheet(tmp_path, "proja,rep1,1,2,general,a\n")
+    rows = batch_mod.normalize_sheet_rows(sheet_mod.read_sheet(root / "remove_chambers.csv"))
+    ## Here, where case counts, 'proja' is no folder at all.
+    keep, skip = batch_mod.scope_sheet_rows(rows, ["ProjA"], root=root)
+    assert (keep, len(skip)) == ([], 1)
+    ## A case-insensitive disk: the two spellings are one folder.
+    real_samefile = batch_mod.os.path.samefile
+
+    def samefile(a, b):
+        return str(a).lower() == str(b).lower() or real_samefile(a, b)
+
+    monkeypatch.setattr(batch_mod.os.path, "samefile", samefile)
+    keep, skip = batch_mod.scope_sheet_rows(rows, ["ProjA"], root=root)
+    assert [(r.project, r.member) for r in keep] == [("proja", "rep1")] and skip == []
+    preview = batch_mod.preview_exclusion_sheet(root, projects=["ProjA"])
+    assert preview["skipped"] == 0

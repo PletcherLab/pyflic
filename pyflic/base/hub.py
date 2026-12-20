@@ -2629,14 +2629,32 @@ class AnalysisHubWindow(QMainWindow):
             QMessageBox.information(self, "Not found",
                                     f"No Experiment Script named '{name}'.")
             return
-        from .script_editor.runner import ScriptContext, run_experiment_script
+        from .script_editor.runner import (ScriptContext, run_experiment_script,
+                                           validate_experiment_script)
 
+        if self._refused(f"Experiment Script '{name}'", validate_experiment_script(recipe)):
+            return
         context = ScriptContext(binsize=self.spin_binsize.value())
 
         def run(member):
             return run_experiment_script(member, recipe, context=context)
 
         self._start_on_member(run, f"Experiment Script '{name}'")
+
+    def _refused(self, what: str, problems: list[str]) -> bool:
+        """Say why *what* cannot run, before anything starts, when the check a
+        run makes finds *problems* (the Lab Hub's batch plan, decision 3): in
+        a box, and in the Output and Errors tabs."""
+        if not problems:
+            return False
+        self._log_issue(f"{what} is not runnable, so nothing ran:\n"
+                        + "\n".join(f"  - {problem}" for problem in problems))
+        QMessageBox.warning(
+            self, "Script not runnable",
+            f"{what} is not runnable, so nothing ran:\n\n"
+            + "\n".join(f"• {problem}" for problem in problems)
+            + "\n\nFix it in the Script Editor, then run it again.")
+        return True
 
     def _find_experiment_script(self, name: str) -> dict | None:
         if self.project is not None:
@@ -2703,7 +2721,8 @@ class AnalysisHubWindow(QMainWindow):
         if not self._require_project():
             return
         from .script_editor.project_actions import builtin_project_script
-        from .script_editor.project_runner import run_project_script
+        from .script_editor.project_runner import (run_project_script,
+                                                   validate_project_script)
 
         name = self.project_script.currentText()
         project = self.project
@@ -2711,6 +2730,8 @@ class AnalysisHubWindow(QMainWindow):
         if script is None:
             QMessageBox.information(self, "Not found",
                                     f"No Project Script named '{name}'.")
+            return
+        if self._refused(f"Project Script '{name}'", validate_project_script(project, script)):
             return
         self._start(lambda: run_project_script(project, script),
                     f"Project Script '{name}'", lambda _r: self.refresh())
