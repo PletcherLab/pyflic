@@ -8,6 +8,10 @@ you.  Nothing here writes to disk — orphaned output directories in particular
 are only ever *reported*, because they may hold figures already published.
 
 Consumed by ``pyflic lint``, which runs it beside the schema linter.
+
+It also says what a run of each script would refuse (:func:`script_issues`,
+the Lab Hub's batch plan, decision 3), so a mistyped step is found before an
+overnight Batch Run, not in it.
 """
 
 from __future__ import annotations
@@ -135,6 +139,10 @@ def check_config(config_path: Path, *, in_project: bool = False
     # ---- Script windows retired by Slices (ADR-0020) -------------------
     issues += script_window_issues(_items(cfg.get("scripts")), rel)
 
+    # ---- What a run of each Experiment Script would refuse -------------
+    issues += script_issues(_items(cfg.get("scripts")), rel, level="experiment",
+                            holder=config_path.name, same_name="warning")
+
     # ---- Experiment Scripts named 'batch' (ADR-0006) -------------------
     for script in _items(cfg.get("scripts")):
         if isinstance(script, dict) and \
@@ -191,6 +199,44 @@ def script_window_issues(scripts, rel: str | None = None) -> list[MigrationIssue
                 f"window is retired, and a step that states one is skipped",
                 f"declare a Slice under global: slices: (e.g. '{example}') and "
                 f"name it with slice: on the steps or the script (ADR-0020)", rel))
+    return issues
+
+
+def script_issues(scripts, rel: str | None = None, *, level: str, holder: str,
+                  same_name: str = "error") -> list[MigrationIssue]:
+    """What a run of each script in *scripts* refuses before its first step:
+    one error a problem, named as the run names it (an unknown action or
+    setting, a value of the wrong kind or out of range, a required value left
+    out, a step that is not a mapping, no steps).  *level* is
+    ``"experiment"`` (a config's ``scripts:``, a Project's
+    ``experiment_scripts:``) or ``"project"`` (``project.yaml``'s
+    ``scripts:``); *holder* names the file or section holding them.
+
+    A second script of one name is *same_name*: an error where a run refuses
+    it (a Project's two lists), a warning in a member's config, where only
+    the first can run.  What a Project Script's ``run_in_experiments`` names is
+    checked when it runs, against the members.
+    """
+    from .script_editor.project_runner import validate_project_script
+    from .script_editor.runner import validate_experiment_script
+
+    kind = "Experiment Script" if level == "experiment" else "Project Script"
+    issues: list[MigrationIssue] = []
+    for script in scripts:
+        name = script.get("name") if isinstance(script, dict) else None
+        problems = (validate_experiment_script(script) if level == "experiment"
+                    else validate_project_script(None, script))
+        for problem in problems:
+            issues.append(MigrationIssue(
+                "error", f"{kind} '{name or '?'}' is not runnable: {problem}",
+                "correct it in the Script Editor or in the YAML: a run refuses the "
+                "whole script before its first step", rel))
+    names = [str(s.get("name")) for s in scripts if isinstance(s, dict) and s.get("name")]
+    for name in sorted({n for n in names if names.count(n) > 1}):
+        issues.append(MigrationIssue(
+            same_name,
+            f"{holder} holds {names.count(name)} {kind}s named '{name}': only the "
+            f"first can run", "rename the others", rel))
     return issues
 
 
@@ -301,6 +347,12 @@ def check_tree(root: Path) -> list[MigrationIssue]:
         ## The central Experiment Scripts the Members share.
         issues += script_window_issues(_items(meta.get("experiment_scripts")),
                                        str(root / "project.yaml"))
+        ## What a run of each would refuse, at its own level.
+        issues += script_issues(_items(meta.get("experiment_scripts")),
+                                str(root / "project.yaml"), level="experiment",
+                                holder="experiment_scripts:")
+        issues += script_issues(_items(meta.get("scripts")), str(root / "project.yaml"),
+                                level="project", holder="project.yaml")
         for entry in sorted(root.iterdir()):
             if entry.is_dir() and is_experiment_dir(entry):
                 issues += check_directory(entry, in_project=True)

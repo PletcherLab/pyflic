@@ -66,8 +66,9 @@ The right pane, **Step parameters**: the selected step's action and one field pe
 parameter, each with a note on what it does. A required parameter is marked `*`. A field
 whose box below it is ticked — **use the script's Slice**, **use the Hub's Bin size** or
 **leave unset** — is left out of the YAML — see
-[Inherited parameters](#inherited-parameters). Problems with the step, such as a missing
-required parameter or an Experiment Type it does not fit, are listed at the bottom.
+[Inherited parameters](#inherited-parameters). Problems with the step are listed at the
+bottom: the same the step card's warning sign lists, from an Experiment Type it does not fit
+to a value a run would refuse.
 
 An edit changes the field you edited and nothing else. A key the inspector has no field
 for — a hand-written `slice:` on a step whose action lists none, a note — stays in the

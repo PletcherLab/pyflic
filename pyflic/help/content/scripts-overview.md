@@ -66,11 +66,13 @@ nothing: the message names each step and setting at fault. It refuses an action 
 setting its level does not know (`slice` is a setting of every Experiment Script step, and
 the retired `start`, `end` and `plot_breaking_point`'s `config` are let through as before),
 a value of the wrong kind or outside its choices or range, a required value left out
-(`param_sensitivity`'s `values`, `run_in_experiments`'s `script`), a step not written
-as `- action: …`, a script with no steps, and two scripts of one name. A Project Script's check
-covers the Experiment Script each `run_in_experiments` step names, in `experiment_scripts:`
-or in each member's own `scripts:`. A step a member cannot run (a two-well step on a
-one-well recording) is not refused: it is skipped with a line in the log.
+(`param_sensitivity`'s `values`, `run_in_experiments`'s `script`), a step not written as
+`- action: …`, a script with no steps, and two scripts of one name. A Project Script's
+check covers the Experiment Script each `run_in_experiments` step names, in
+`experiment_scripts:` or in each member's own `scripts:`. A step a member cannot run (a
+two-well step on a one-well recording) is not refused: it is skipped with a line in the
+log. `pyflic lint`, and **Lint / migration check** on the Hub's Tools panel, report each
+script's own problems without running anything.
 
 A Project Script then stops at its first failing step. `run_in_experiments` runs every
 member, whatever happens in one, and logs how many ran; then, if any failed, it fails,

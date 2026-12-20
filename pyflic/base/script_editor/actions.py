@@ -16,7 +16,9 @@ from __future__ import annotations
 from dataclasses import dataclass, field
 from typing import Any, Callable, Literal
 
-from .. import ui  # noqa: F401 - pyFLIC's choices for the UI kit
+## Qt-free: lint (a Lookup) and a headless Batch Run read the catalogue.
+## The windows that draw it import pyFLIC's choices for the UI kit
+## (``pyflic.base.ui``) themselves.
 from labkit.ui.theme import Category
 
 # ---------------------------------------------------------------------------

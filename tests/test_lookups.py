@@ -630,3 +630,29 @@ def test_the_small_fixture_reads_as_an_experiment(tmp_path, capsys, monkeypatch)
     assert _text_from(_ask(capsys, "lint", str(folder))) == text
     assert _ask(capsys, "experiment-types", str(folder))["folder"] == str(folder)
     assert _snapshot(tmp_path) == before
+
+
+def test_lint_names_a_mistyped_step_without_qt_or_a_display(tmp_path):
+    """The batch plan's decision 3 (D14): lint says what a run would refuse."""
+    folder = _recording(tmp_path / "rec", filed=True, config=False)
+    _write(folder / "flic_config.yaml", yaml.safe_dump({**CONFIG, "scripts": [
+        {"name": "std", "steps": [{"action": "load"}, {"action": "feeding_cvs"}]}]}))
+    env = {k: v for k, v in os.environ.items()
+           if k not in ("DISPLAY", "WAYLAND_DISPLAY", "QT_QPA_PLATFORM")}
+    script = (
+        "import json, sys\n"
+        "from pyflic.base.lookups import lint_answer\n"
+        f"answer = lint_answer({str(folder)!r})\n"
+        "qt = sorted(m for m in sys.modules if m.split('.')[0] in ('PyQt6', 'qtawesome'))\n"
+        "sys.stdout.write(json.dumps({'answer': answer, 'qt': qt}))\n")
+    done = subprocess.run([sys.executable, "-c", script], cwd=_REPO, env=env,
+                          capture_output=True, timeout=120)
+    assert done.returncode == 0, done.stderr.decode(errors="replace")
+    result = json.loads(done.stdout)
+    assert result["qt"] == []
+    answer = result["answer"]
+    found = [m for m in answer["migration"] if "feeding_cvs" in m["message"]]
+    assert len(found) == 1 and found[0]["severity"] == "error"
+    assert "'std'" in found[0]["message"] and "step 2" in found[0]["message"]
+    assert found[0]["path"] == str(folder / "flic_config.yaml")
+    assert answer["ok"] is False and answer["errors"] >= 1

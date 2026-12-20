@@ -165,3 +165,31 @@ def test_the_editors_number_boxes_keep_to_each_parameters_range(app, tmp_path):
     finally:
         window._dirty = False
         window.close()
+
+
+def test_the_inspector_lists_what_the_step_card_lists(app, tmp_path):
+    """The form and the card agree: everything a run refuses, in both."""
+    from pyflic.base.script_editor.actions import validation_issues
+    from pyflic.base.script_editor.window import ScriptEditorWindow
+
+    steps = [{"action": "binned_csv", "bin_size": 5},
+             {"action": "plot_binned", "metric": "Licks", "mode": "sum"},
+             {"action": "bootstrap", "n_boot": 0}]
+    config = tmp_path / "flic_config.yaml"
+    config.write_text(yaml.safe_dump({"dfms": [{"id": 1, "chambers": dict(CHAMBERS)}],
+                                      "scripts": [{"name": "s", "steps": steps}]}),
+                      encoding="utf-8")
+    window = ScriptEditorWindow(str(config))
+    try:
+        inspector = window._inspector
+        for step in steps:
+            inspector.show_step(dict(step))
+            issues = validation_issues(step, experiment_type=inspector._experiment_type)
+            assert issues, step
+            shown = inspector._val_lbl.text()
+            assert not inspector._val_lbl.isHidden()
+            for issue in issues:
+                assert issue in shown, (issue, shown)
+    finally:
+        window._dirty = False
+        window.close()

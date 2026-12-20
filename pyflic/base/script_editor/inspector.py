@@ -10,6 +10,7 @@ does not offer and a number a spin box cannot show are kept as they are
 
 from __future__ import annotations
 
+import html
 from typing import Any
 
 from PyQt6.QtCore import Qt, pyqtSignal
@@ -31,7 +32,7 @@ from .. import ui  # noqa: F401 - pyFLIC's choices for the UI kit
 from labkit.ui.icons import icon
 from labkit.ui.theme import Category, category_color
 from .actions import (EXPERIMENT_REGISTRY, Action, Param, Registry, default_mode_for_metric,
-                      metric_choices, param_default, unmet)
+                      metric_choices, param_default, unmet, validation_issues)
 
 #: What a parameter's inherit box says, and its tooltip: where the value
 #: comes from when the step leaves it out (the Lab Hub's batch audit,
@@ -220,9 +221,10 @@ class Inspector(QWidget):
         self._form_lay.addStretch(1)
 
         # Validation
-        issues = _validate(step, act, self._experiment_type)
+        issues = _validate(step, act, self._experiment_type, self._registry)
         if issues:
-            self._val_lbl.setText("⚠  " + "<br>⚠  ".join(issues))
+            self._val_lbl.setText("⚠  " + "<br>⚠  ".join(
+                html.escape(issue, quote=False) for issue in issues))
             self._val_lbl.setVisible(True)
         else:
             self._val_lbl.setVisible(False)
@@ -437,9 +439,11 @@ class Inspector(QWidget):
         self._current_step = new_step
         self.stepEdited.emit(new_step)
         # Re-validate.
-        issues = _validate(new_step, self._current_action, self._experiment_type)
+        issues = _validate(new_step, self._current_action, self._experiment_type,
+                           self._registry)
         if issues:
-            self._val_lbl.setText("⚠  " + "<br>⚠  ".join(issues))
+            self._val_lbl.setText("⚠  " + "<br>⚠  ".join(
+                html.escape(issue, quote=False) for issue in issues))
             self._val_lbl.setVisible(True)
         else:
             self._val_lbl.setVisible(False)
@@ -501,12 +505,12 @@ def _parse_list_float(text: str) -> list[float]:
     return out
 
 
-def _validate(step: dict[str, Any], act: Action, experiment_type) -> list[str]:
-    msgs: list[str] = []
+def _validate(step: dict[str, Any], act: Action, experiment_type,
+              registry: Registry | None = None) -> list[str]:
+    """What the step card on the canvas lists (:func:`.actions.validation_issues`),
+    so the form and the card agree: an experiment the step does not fit, which
+    a run skips, then everything a run refuses."""
     problem = unmet(act.requires, experiment_type)
-    if problem:
-        msgs.append(f"{problem} The step will be skipped at runtime.")
-    for p in act.params:
-        if p.required and p.key not in step:
-            msgs.append(f"Missing required parameter: {p.label} ({p.key}).")
-    return msgs
+    return [f"{issue} The step will be skipped at runtime." if issue == problem else issue
+            for issue in validation_issues(step, experiment_type=experiment_type,
+                                           registry=registry)]

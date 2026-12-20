@@ -325,3 +325,35 @@ def test_the_editor_flags_what_the_run_refuses():
     assert any("bin_size" in i for i in issues)
     issues = validation_issues({"action": "plot_binned", "mode": "sum"})
     assert any("mode" in i for i in issues)
+
+
+# ---------------------------------------------------------------------------
+# The catalogue loads no Qt: lint, a Lookup, checks scripts with it, and a
+# headless Batch Run picks its script with it
+# ---------------------------------------------------------------------------
+
+def test_the_catalogue_and_a_batchs_choice_of_script_load_no_qt(tmp_path):
+    import os
+    import subprocess
+    import sys
+
+    _make_project(tmp_path, scripts=[{"name": "batch", "steps": [
+        {"action": "validate_design"}]}])
+    env = {k: v for k, v in os.environ.items()
+           if k not in ("DISPLAY", "WAYLAND_DISPLAY", "QT_QPA_PLATFORM")}
+    script = (
+        "import sys\n"
+        "from pyflic.base.batch import resolve_designated_script\n"
+        "from pyflic.base.project import Project\n"
+        "from pyflic.base.script_editor.runner import validate_experiment_script\n"
+        f"chosen, source = resolve_designated_script(None, [], Project({str(tmp_path / 'proj')!r}))\n"
+        "assert chosen['name'] == 'batch', chosen\n"
+        "assert validate_experiment_script({'name': 's', 'steps': [{'action': 'x'}]})\n"
+        "import pyflic.base.script_editor as package\n"
+        "assert 'ScriptEditorWindow' in package.__all__\n"
+        "qt = sorted(m for m in sys.modules if m.split('.')[0] in ('PyQt6', 'qtawesome'))\n"
+        "sys.stdout.write(f'RESULT {qt}')\n")
+    root = Path(__file__).resolve().parents[1]
+    done = subprocess.run([sys.executable, "-c", script], cwd=root, env=env,
+                          capture_output=True, timeout=120)
+    assert done.stdout.decode().strip() == "RESULT []", done.stderr.decode(errors="replace")

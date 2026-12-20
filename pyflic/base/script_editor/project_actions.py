@@ -16,7 +16,9 @@ from dataclasses import dataclass, field
 from typing import Literal
 
 from ..project import default_project_script  # noqa: F401 - importable from here too
-from .. import ui  # noqa: F401 - pyFLIC's choices for the UI kit
+## Qt-free: lint (a Lookup) and a headless Batch Run read the catalogue.
+## The windows that draw it import pyFLIC's choices for the UI kit
+## (``pyflic.base.ui``) themselves.
 from labkit.ui.theme import Category
 ## A Project action's parameters are the catalogue's kind: none has a unit,
 ## a box that leaves it unset, or a default derived from another.

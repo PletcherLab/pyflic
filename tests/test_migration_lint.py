@@ -187,3 +187,84 @@ def test_a_project_of_the_wrong_shape_does_not_stop_the_checks(tmp_path: Path, p
     (root / "rep1" / "old_results").mkdir()
     assert "old_results/ is an orphaned output directory" in _messages(check_tree(root))
 
+
+
+# ---------------------------------------------------------------------------
+# Scripts: what a run would refuse, lint says first (the Lab Hub's batch plan,
+# decision 3; pyFLIC's D14).  Every finding is an error, since the run refuses
+# the whole script before its first step.
+# ---------------------------------------------------------------------------
+
+def _project_with_scripts(root: Path, *, member_scripts=None, **meta) -> Path:
+    root.mkdir(parents=True)
+    (root / "project.yaml").write_text(yaml.safe_dump(
+        {"name": "p", "design": {"global": {"chamber_layout": "two_well"}}, **meta}),
+        encoding="utf-8")
+    config = {"dfms": [{"id": 1, "chambers": {1: "Ctrl"}}]}
+    if member_scripts is not None:
+        config["scripts"] = member_scripts
+    _experiment(root / "rep1", config)
+    return root
+
+
+def _script_errors(issues) -> list:
+    return [i for i in issues if i.severity == "error" and "script" in i.message.lower()]
+
+
+def test_a_mistyped_step_in_a_members_script_is_an_error(tmp_path: Path):
+    root = _experiment(tmp_path / "exp", {"dfms": [], "scripts": [
+        {"name": "std", "steps": [{"action": "load"}, {"action": "basic_analysys"}]}]})
+    found = _script_errors(check_directory(root))
+    assert len(found) == 1
+    assert "'std'" in found[0].message and "step 2" in found[0].message
+    assert "basic_analysys" in found[0].message and "basic_analysis" in found[0].message
+    assert found[0].path == str(root / "flic_config.yaml")
+
+
+def test_each_problem_of_a_script_is_its_own_finding(tmp_path: Path):
+    root = _experiment(tmp_path / "exp", {"dfms": [], "scripts": [
+        {"name": "std", "steps": [{"action": "binned_csv", "bin_size": 5},
+                                  {"action": "plot_binned", "mode": "sum"}]},
+        {"name": "empty"}]})
+    text = _messages(_script_errors(check_directory(root)))
+    assert "bin_size" in text and "mode" in text and "'empty'" in text
+    assert len(_script_errors(check_directory(root))) == 3
+
+
+def test_the_projects_scripts_are_checked_at_their_own_level(tmp_path: Path):
+    root = _project_with_scripts(
+        tmp_path / "proj",
+        experiment_scripts=[{"name": "central", "steps": [{"action": "feeding_cvs"}]}],
+        scripts=[{"name": "batch", "steps": [{"action": "run_all_analyses",
+                                              "report": True},
+                                             {"action": "basic_analysis"}]}])
+    found = _script_errors(check_tree(root))
+    text = _messages(found)
+    assert "'central'" in text and "feeding_cvs" in text
+    assert "'batch'" in text and "report" in text
+    assert "experiment-level action" in text
+    assert all(i.path == str(root / "project.yaml") for i in found)
+
+
+def test_two_scripts_of_one_name_are_an_error(tmp_path: Path):
+    root = _project_with_scripts(
+        tmp_path / "proj",
+        scripts=[{"name": "batch", "steps": [{"action": "validate_design"}]},
+                 {"name": "batch", "steps": [{"action": "project_report"}]}])
+    assert "2 Project Scripts named 'batch'" in _messages(_script_errors(check_tree(root)))
+
+
+def test_scripts_that_run_are_not_findings(tmp_path: Path):
+    example = Path(__file__).resolve().parents[1] / "examples" / "flic_config.yaml"
+    root = tmp_path / "exp"
+    root.mkdir()
+    (root / "flic_config.yaml").write_text(example.read_text(encoding="utf-8"),
+                                           encoding="utf-8")
+    assert _script_errors(check_directory(root)) == []
+    project = _project_with_scripts(
+        tmp_path / "proj",
+        member_scripts=[{"name": "own", "steps": [{"action": "feeding_csv", "start": 0,
+                                                   "end": 60}]}],
+        experiment_scripts=[{"name": "central", "steps": [{"action": "light_summary",
+                                                           "slice": "early"}]}])
+    assert _script_errors(check_tree(project)) == []
