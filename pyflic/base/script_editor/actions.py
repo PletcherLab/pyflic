@@ -14,7 +14,7 @@ Adding a new action involves:
 from __future__ import annotations
 
 from dataclasses import dataclass, field
-from typing import Any, Literal
+from typing import Any, Callable, Literal
 
 from .. import ui  # noqa: F401 - pyFLIC's choices for the UI kit
 from labkit.ui.theme import Category
@@ -117,9 +117,12 @@ class Param:
     unit: str = ""                          # displayed after numeric inputs
     inheritable: bool = False               # "inherit from UI / script" toggle
     derived_from: str | None = None         # default derived from another key
-    required: bool = False                  # required for the step to be valid
+    required: bool = False                  # needed: the step has no default
+                                            # for it when it runs
     two_well_default: Any = None            # the default on a two-well layout,
                                             # where it differs (param_default)
+    minimum: float | None = None            # a number's smallest value
+    maximum: float | None = None            # a number's largest value
 
 
 def param_default(p: Param, capabilities=None) -> Any:
@@ -158,20 +161,24 @@ _SLICE = Param(
          "value, or, with none, the whole recording.",
     default=None, inheritable=True,
 )
+#: A bin's width, in minutes: the range of the Hub's Bin size box.
+BIN_MINUTES = (0.5, 600.0)
+
 _BINSIZE = Param(
     key="binsize", label="Bin size", type="float",
     note="Time-bin width in minutes.",
     default=None, unit="min", inheritable=True,
+    minimum=BIN_MINUTES[0], maximum=BIN_MINUTES[1],
 )
 _MM_WINDOW = Param(
     key="window", label="Window", type="float",
     note="Sliding-window width in minutes.",
-    default=60.0, unit="min", required=True,
+    default=60.0, unit="min", minimum=0.5,
 )
 _MM_STEP = Param(
     key="step", label="Step", type="float",
     note="Distance the window advances each step, in minutes.",
-    default=30.0, unit="min", required=True,
+    default=30.0, unit="min", minimum=0.5,
 )
 
 
@@ -329,7 +336,7 @@ ACTIONS: list[Action] = [
                   note="Metric name (e.g. PI, Licks, MedDuration, Events). "
                        "PI by default on a two-well layout, Licks on a "
                        "single-well one, which has no PI.",
-                  default="Licks", two_well_default="PI", required=True),
+                  default="Licks", two_well_default="PI"),
             Param(key="mode", label="Mode", type="choice",
                   choices=["total", "A", "B", "diff"],
                   note="Two-well only: which well, their sum (total) or A − B "
@@ -337,13 +344,13 @@ ACTIONS: list[Action] = [
                   default="total"),
             Param(key="n_boot", label="Bootstrap iterations", type="int",
                   note="More = tighter CIs but slower.",
-                  default=2000),
+                  default=2000, minimum=1),
             Param(key="ci", label="CI level", type="float",
                   note="e.g. 0.95 for 95% confidence intervals.",
-                  default=0.95),
+                  default=0.95, minimum=0.01, maximum=0.999),
             Param(key="seed", label="Random seed", type="int",
                   note="Optional — set for reproducibility.",
-                  default=0),
+                  default=0, minimum=0),
             _SLICE,
         ],
     ),
@@ -355,7 +362,7 @@ ACTIONS: list[Action] = [
         params=[
             Param(key="metric", label="Metric", type="string",
                   note="Metric to compare across groups.",
-                  default="MedDuration", required=True),
+                  default="MedDuration"),
             Param(key="mode", label="Mode", type="choice",
                   choices=["total", "A", "B", "mean_ab"],
                   note="Which well/aggregation.",
@@ -391,7 +398,7 @@ ACTIONS: list[Action] = [
                            "tasting_minevents", "baseline_window_minutes",
                            "samples_per_second"],
                   note="Detection parameter to vary.",
-                  default="feeding_event_link_gap", required=True),
+                  default="feeding_event_link_gap"),
             Param(key="values", label="Values", type="list_float",
                   note="Comma-separated numeric values to sweep through.",
                   default=None, required=True),
@@ -430,7 +437,7 @@ ACTIONS: list[Action] = [
             Param(key="metric", label="Metric", type="metric",
                   note="The Chosen metric: the binned time course's and the "
                        "dot plot's.",
-                  default="Licks", required=True),
+                  default="Licks"),
             _BINSIZE, _SLICE,
         ],
         notes="What the Hub's Generate plots runs: every item of the Plot Set "
@@ -455,7 +462,7 @@ ACTIONS: list[Action] = [
         params=[
             Param(key="metric", label="Metric", type="metric",
                   note="Which metric to plot.",
-                  default="Licks", required=True),
+                  default="Licks"),
             Param(key="mode", label="Mode", type="choice",
                   choices=["total", "A", "B", "mean_ab"],
                   note="Which well/aggregation.",
@@ -471,7 +478,7 @@ ACTIONS: list[Action] = [
         params=[
             Param(key="metric", label="Metric", type="metric",
                   note="Which metric to plot.",
-                  default="Licks", required=True),
+                  default="Licks"),
             Param(key="mode", label="Mode", type="choice",
                   choices=["total", "A", "B", "mean_ab"],
                   note="Which well/aggregation.",
@@ -492,7 +499,7 @@ ACTIONS: list[Action] = [
         params=[
             Param(key="metric", label="Metric", type="metric",
                   note="Which metric to plot.",
-                  default="MedDuration", required=True),
+                  default="MedDuration"),
             Param(key="mode", label="Mode", type="choice",
                   choices=["total", "A", "B", "mean_ab"],
                   note="Which well/aggregation.",
@@ -549,7 +556,7 @@ ACTIONS: list[Action] = [
         params=[
             Param(key="metric", label="Metric", type="well_metric",
                   note="Which metric to compare.",
-                  default="MedDuration", required=True),
+                  default="MedDuration"),
             _SLICE,
         ],
     ),
@@ -623,7 +630,8 @@ ACTIONS: list[Action] = [
         icon="plot", category=Category.QC, produces="figure",
         params=[
             Param(key="binsize", label="Bin size", type="float", unit="min",
-                  note="Width of the time bins.", default=10.0),
+                  note="Width of the time bins.", default=10.0,
+                  minimum=BIN_MINUTES[0], maximum=BIN_MINUTES[1]),
         ],
         notes="One column per linkage group: lit time per bin, explained by a "
               "trigger-well lick or touch within the light's decay and unexplained, "
@@ -639,7 +647,8 @@ ACTIONS: list[Action] = [
         requires="ratio",
         params=[
             Param(key="binsize", label="Bin size", type="float", unit="min",
-                  note="Resolution of the cumulative curve.", default=1.0),
+                  note="Resolution of the cumulative curve.", default=1.0,
+                  minimum=BIN_MINUTES[0], maximum=BIN_MINUTES[1]),
         ],
         notes="Mean ± SEM per treatment across chamber groups, the individual "
               "group traces faint behind. Also writes "
@@ -654,7 +663,8 @@ ACTIONS: list[Action] = [
         requires="ratio",
         params=[
             Param(key="binsize", label="Bin size", type="float", unit="min",
-                  note="Resolution of the cumulative curve.", default=1.0),
+                  note="Resolution of the cumulative curve.", default=1.0,
+                  minimum=BIN_MINUTES[0], maximum=BIN_MINUTES[1]),
         ],
         notes="One panel per chamber group; light-on bins are drawn as points "
               "and lick-free light events as rings on the paired trace.  A QC "
@@ -719,7 +729,8 @@ ACTIONS: list[Action] = [
         icon="plot", category=Category.QC, produces="figure",
         params=[
             Param(key="binsize", label="Bin size", type="float", unit="min",
-                  note="Width of the bins of each well's light heat strip.", default=10.0),
+                  note="Width of the bins of each well's light heat strip.", default=10.0,
+                  minimum=BIN_MINUTES[0], maximum=BIN_MINUTES[1]),
         ],
         notes="A band of Program Intervals coloured by Paradigm type and labelled by "
               "Paradigm name (with the Cycle of a repeating program), then one lane per "
@@ -749,14 +760,26 @@ ACTIONS: list[Action] = [
 
 class Registry:
     """The actions one script level offers, which the editor's palette,
-    canvas and inspector read: an Experiment Script's
-    (:data:`EXPERIMENT_REGISTRY`) or a Project Script's
+    canvas and inspector read, and which a run checks a script against: an
+    Experiment Script's (:data:`EXPERIMENT_REGISTRY`) or a Project Script's
     (``project_actions.PROJECT_REGISTRY``).  The levels never mix (ADR-0005).
+
+    *always* are settings every step of the level takes, whether or not its
+    action shows a field for them (``slice``, ADR-0020); *retired* are
+    settings still read, by action (``None`` for every step), which a check
+    lets pass; *fold_case* says the level's runner reads an action's name
+    without regard to case; *unknown* is what a check calls an action the
+    level does not know.
     """
 
-    def __init__(self, actions) -> None:
+    def __init__(self, actions, *, always=(), retired=None,
+                 fold_case: bool = False, unknown: str = "unknown action") -> None:
         self.actions = tuple(actions)
         self._index = {a.action: a for a in self.actions}
+        self.always = {p.key: p for p in always}
+        self._retired = {key: frozenset(names) for key, names in (retired or {}).items()}
+        self.fold_case = fold_case
+        self.unknown = unknown
 
     def get(self, name: str):
         return self._index.get(name)
@@ -768,8 +791,25 @@ class Registry:
             out.setdefault(a.category, []).append(a)
         return out
 
+    def action_name(self, step) -> str:
+        """The action *step* names, read as the level's runner reads it."""
+        raw = step.get("action") if isinstance(step, dict) else None
+        if raw is None:
+            return ""
+        name = str(raw).strip()
+        return name.lower() if self.fold_case else name
 
-EXPERIMENT_REGISTRY = Registry(ACTIONS)
+    def retired_for(self, action: str) -> frozenset[str]:
+        """The retired settings a step of *action* may still carry."""
+        return self._retired.get(None, frozenset()) | self._retired.get(action, frozenset())
+
+
+EXPERIMENT_REGISTRY = Registry(
+    ACTIONS, always=(_SLICE,), fold_case=True,
+    ## start/end on any step are skipped with a line naming the Slice to
+    ## declare (ADR-0020); plot_breaking_point's config was retired 2026-09-22.
+    retired={None: ("start", "end"), "plot_breaking_point": ("config",)},
+)
 
 
 def get_action(name: str) -> Action | None:
@@ -832,19 +872,189 @@ def describe_step(step: dict[str, Any], registry: Registry | None = None) -> str
     return " · ".join(parts) if parts else "(no parameters)"
 
 
+# ---------------------------------------------------------------------------
+# The check a run makes before its first step (the Lab Hub's batch plan,
+# decision 3), and the warnings a step card shows.
+# ---------------------------------------------------------------------------
+
+def is_blank(value) -> bool:
+    """A value a step leaves blank, which means the setting's default: a
+    hand-written ``binsize:`` with nothing after it, ``""`` or ``[]``."""
+    if value is None:
+        return True
+    if isinstance(value, str):
+        return not value.strip()
+    if isinstance(value, (list, tuple)):
+        return not value
+    return False
+
+
+def _as_number(value) -> float | None:
+    """*value* as a finite number, or ``None``: a number or its text, never
+    ``True``/``False``."""
+    import math
+
+    if isinstance(value, bool):
+        return None
+    if isinstance(value, (int, float)):
+        number = float(value)
+    elif isinstance(value, str):
+        try:
+            number = float(value.strip())
+        except ValueError:
+            return None
+    else:
+        return None
+    return number if math.isfinite(number) else None
+
+
+def _items(value) -> list | None:
+    """A list setting's items, from a list or from text split on commas; a
+    lone number is a list of one.  ``None`` for anything else."""
+    if isinstance(value, str):
+        return [part.strip() for part in value.split(",") if part.strip()]
+    if isinstance(value, (list, tuple)):
+        return [item for item in value if not is_blank(item)]
+    if isinstance(value, (int, float)) and not isinstance(value, bool):
+        return [value]
+    return None
+
+
+def _shown(value) -> str:
+    return repr(value) if isinstance(value, str) else str(value)
+
+
+def setting_problem(p, value) -> str | None:
+    """Why *value* is not one setting *p* takes, or ``None`` when it is (or is
+    blank, which means *p*'s default)."""
+    if is_blank(value):
+        return None
+    kind = p.type
+    if kind == "bool":
+        if not isinstance(value, bool):
+            return f"{_shown(value)} is not true or false (write it without quotes)"
+        return None
+    if kind in ("int", "float"):
+        number = _as_number(value)
+        if number is None:
+            return f"{_shown(value)} is not a number"
+        if kind == "int" and not number.is_integer():
+            return f"{_shown(value)} is not a whole number"
+        low, high = getattr(p, "minimum", None), getattr(p, "maximum", None)
+        if low is not None and number < low:
+            return f"{_shown(value)} is below its smallest value, {low:g}"
+        if high is not None and number > high:
+            return f"{_shown(value)} is above its largest value, {high:g}"
+        return None
+    if kind in ("list_str", "list_float"):
+        items = _items(value)
+        if items is None or any(isinstance(item, (list, tuple, dict, set, bool))
+                                for item in items):
+            return f"{_shown(value)} is not a list (write it as a, b, c)"
+        if kind == "list_float":
+            for item in items:
+                if _as_number(item) is None:
+                    return f"{_shown(item)} is not a number"
+        return None
+    if isinstance(value, (list, tuple, dict, set, bool)):
+        return f"{_shown(value)} is not a single {'name' if kind != 'choice' else 'choice'}"
+    if kind == "choice" and p.choices and str(value).strip() not in p.choices:
+        return f"{_shown(value)} is not one of {', '.join(p.choices)}"
+    return None
+
+
+def _did_you_mean(word: str, candidates) -> str:
+    import difflib
+
+    close = difflib.get_close_matches(word, list(candidates), n=1, cutoff=0.6)
+    return f" (did you mean {close[0]}?)" if close else ""
+
+
+def step_problems(step, registry: Registry | None = None, *,
+                  unknown_hint: Callable[[str], str] | None = None) -> list[str]:
+    """What a run refuses in *step*, a step of *registry*'s level (the
+    Experiment Script's by default), as lines that each begin with the
+    setting they are about; empty when it can run.
+
+    Refused: a step that is not a mapping with an action, an action or a
+    setting the level does not know (its retired settings and its *always*
+    settings excepted), a value of the wrong kind or outside its choices or
+    range, and a required setting left blank.  *unknown_hint* may say where
+    an unknown action belongs (another level's action)."""
+    registry = registry or EXPERIMENT_REGISTRY
+    if not isinstance(step, dict):
+        example = (step.strip() if isinstance(step, str) and step.strip()
+                   else "<name>")
+        return [f"is not a mapping with an action (write it as '- action: {example}')"]
+    name = registry.action_name(step)
+    if not name:
+        return ["has no action"]
+    act = registry.get(name)
+    if act is None:
+        hint = unknown_hint(name) if unknown_hint else ""
+        return [f"{registry.unknown} '{name}'"
+                + (hint or _did_you_mean(name, (a.action for a in registry.actions)))]
+    params = {p.key: p for p in act.params}
+    settable = {**registry.always, **params}
+    retired = registry.retired_for(name)
+    problems: list[str] = []
+    for key, value in step.items():
+        key = str(key)
+        if key == "action" or key in retired:
+            continue
+        p = settable.get(key)
+        if p is None:
+            known = sorted(settable)
+            problems.append(f"{key}: not a setting of {name}"
+                            + (_did_you_mean(key, known)
+                               or (f" (its settings: {', '.join(known)})" if known
+                                   else " (it takes none)")))
+            continue
+        why = setting_problem(p, value)
+        if why:
+            problems.append(f"{key}: {why}")
+    for p in act.params:
+        if p.required and is_blank(step.get(p.key)):
+            noun = ("list" if p.type.startswith("list_")
+                    else "name" if p.type == "string" else "value")
+            problems.append(f"{p.key}: {name} needs a '{p.key}' {noun}")
+    return problems
+
+
+def script_problems(script, registry: Registry | None = None, *,
+                    unknown_hint: Callable[[str], str] | None = None) -> list[str]:
+    """What a run refuses in *script*, each step's problems headed
+    ``step <n>:``; empty when it can run.  A script with no steps is refused:
+    it would "succeed" having done nothing."""
+    if not isinstance(script, dict):
+        return ["is not a mapping with a name and steps"]
+    steps = script.get("steps")
+    if is_blank(steps):
+        return ["has no steps"]
+    if not isinstance(steps, (list, tuple)):
+        return ["steps: is not a list of steps"]
+    return [f"step {index}: {problem}"
+            for index, step in enumerate(steps, start=1)
+            for problem in step_problems(step, registry, unknown_hint=unknown_hint)]
+
+
 def validation_issues(step: dict[str, Any], *, experiment_type=None,
                       registry: Registry | None = None) -> list[str]:
     """Return a list of human-readable warnings for *step*; *experiment_type*
     is the experiment's capabilities (:func:`capabilities_for`), *registry*
-    the script level's (the Experiment Script's by default)."""
-    issues: list[str] = []
-    act = (registry or EXPERIMENT_REGISTRY).get(step.get("action", ""))
+    the script level's (the Experiment Script's by default).
+
+    The step card's warnings: what the experiment cannot run (a run skips
+    it), then everything a run refuses (:func:`step_problems`)."""
+    registry = registry or EXPERIMENT_REGISTRY
+    if not isinstance(step, dict):
+        return step_problems(step, registry)
+    act = registry.get(registry.action_name(step))
     if act is None:
         return [f"Unknown action: {step.get('action')!r}"]
+    issues: list[str] = []
     problem = unmet(act.requires, experiment_type)
     if problem:
         issues.append(problem)
-    for p in act.params:
-        if p.required and p.key not in step:
-            issues.append(f"Missing required field: {p.label} ({p.key}).")
+    issues.extend(step_problems(step, registry))
     return issues

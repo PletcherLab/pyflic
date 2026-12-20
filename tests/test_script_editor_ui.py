@@ -109,14 +109,15 @@ def test_a_project_action_can_be_added_and_edited(app, tmp_path):
     try:
         window._on_palette_action("run_all_analyses")
         step = window._canvas.selected_step()
+        ## Member reports by default, as Analyze all (batch plan, decision 10).
         assert step == {"action": "run_all_analyses", "skip_analyzed": False,
-                        "reports": False}
+                        "reports": True}
         window._inspector._widgets["skip_analyzed"]["widget"].setChecked(True)
         assert window._canvas.selected_step()["skip_analyzed"] is True
         window._save_to_disk()
         saved = yaml.safe_load((tmp_path / "project.yaml").read_text(encoding="utf-8"))
         assert saved["scripts"][0]["steps"][-1] == {
-            "action": "run_all_analyses", "skip_analyzed": True, "reports": False}
+            "action": "run_all_analyses", "skip_analyzed": True, "reports": True}
         assert saved["design"] == PROJECT["design"]
     finally:
         _close(window)

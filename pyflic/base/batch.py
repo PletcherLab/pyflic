@@ -543,7 +543,16 @@ def normalize_sheet_rows(rows) -> list:
     return list(rows)
 
 
-def row_project_key(row, keys) -> str:
+def _same_folder(root, a: str, b: str) -> bool:
+    """Whether Project keys *a* and *b* open one folder under *root*: on a
+    disk that ignores case (a Mac's, by default) ``proja`` opens ``ProjA``."""
+    try:
+        return os.path.samefile(os.path.join(str(root), a), os.path.join(str(root), b))
+    except (OSError, ValueError):
+        return False
+
+
+def row_project_key(row, keys, root=None) -> str:
     """Which Project a sheet row addresses, given the known *keys*.
 
     A hand-written sheet does not always put the whole path in the ``project``
@@ -552,6 +561,11 @@ def row_project_key(row, keys) -> str:
     lets the second spelling slip past the filter and write into a Project that
     was not running, so the row's full path is matched against the longest
     Project key that prefixes it.
+
+    With the Batch's *root*, a row that differs from a key only in case is
+    that key's when both spellings open one folder there, as on a Mac's
+    default disk; folding case alone would join two Projects that a
+    case-keeping disk holds apart.
     """
     folded = _fold_key(
         "/".join(part for part in (getattr(row, "project", ""),
@@ -562,11 +576,22 @@ def row_project_key(row, keys) -> str:
         if (folded == candidate or folded.startswith(candidate + "/")) \
                 and len(candidate) > len(best):
             best = candidate
+    if best or root is None:
+        return best
+    parts = folded.split("/")
+    for key in keys:
+        candidate = _fold_key(key)
+        head = "/".join(parts[:candidate.count("/") + 1])
+        if head.casefold() == candidate.casefold() and len(candidate) > len(best) \
+                and _same_folder(root, head, candidate):
+            best = candidate
     return best
 
 
-def scope_sheet_rows(rows, projects) -> tuple[list, list]:
-    """Split *rows* into (for these Projects, for anyone else).
+def scope_sheet_rows(rows, projects, root=None) -> tuple[list, list]:
+    """Split *rows* into (for these Projects, for anyone else).  *root*, the
+    Batch's folder, lets a row in another case be kept where the disk opens
+    the same folder for it (:func:`row_project_key`).
 
     Unchecking a Project means "do not touch this Project" — and with recursive
     discovery the walk surfaces Projects the user may never have known were
@@ -577,13 +602,14 @@ def scope_sheet_rows(rows, projects) -> tuple[list, list]:
         return list(rows), []
     ## Folded, because on Windows 'sept2026/proja' opens the same directory as
     ## 'Sept2026/ProjA': scoping a row out on the very filesystem where its
-    ## path resolves would silently drop a declaration.
+    ## path resolves would silently drop a declaration.  A Mac's default disk
+    ## does the same, which normcase does not know: *root* asks the disk.
     wanted = {_fold_key(p) for p in projects}
     keep, skip = [], []
     for row in rows:
         ## Matched on the row's whole path, not its project cell: the two
         ## columns are one path split at a place the author chose.
-        key = row_project_key(row, wanted)
+        key = row_project_key(row, wanted, root)
         ## Scoping is asked for, so a row must name one of them.  A blank
         ## project cell is "the root itself" — the Project-root sheet contract
         ## — but at a Batch root that contract does not apply, and honouring it
@@ -607,7 +633,7 @@ def apply_exclusion_sheet(batch_dir, log=print, projects=None) -> dict:
         return {"results": [], "written": [], "counts": {}, "sheet": None}
     try:
         rows = normalize_sheet_rows(exclusion_sheet.read_sheet(path))
-        rows, out_of_scope = scope_sheet_rows(rows, projects)
+        rows, out_of_scope = scope_sheet_rows(rows, projects, root)
         if out_of_scope:
             log(f"[exclusions] {len(out_of_scope)} row(s) skipped — they name "
                 "projects that are not in this run")
@@ -640,7 +666,7 @@ def preview_exclusion_sheet(batch_dir, projects=None) -> dict:
     except Exception as err:  # noqa: BLE001
         return {"sheet": path, "results": [], "counts": {}, "skipped": 0,
                 "error": str(err)}
-    rows, out_of_scope = scope_sheet_rows(rows, projects)
+    rows, out_of_scope = scope_sheet_rows(rows, projects, root)
     results = exclusion_sheet.plan_sheet(root, rows)
     counts: dict = {}
     for item in results:
@@ -771,14 +797,18 @@ def run_batch(batch_dir, script_name: str | None = None,
             results[key] = str(err) or type(err).__name__
             plog(f"FAILED: {results[key]}")
 
+    ## What failed first, then one line last that says how many Projects
+    ## completed and names the rest (the Lab Hub's batch plan, decision 2).
     ok = sum(1 for value in results.values() if value == "ok")
-    log(f"Batch Run complete: {ok}/{len(targets)} Project(s) succeeded.")
-    if ok < len(targets):
+    failed = [key for key, message in results.items() if message != "ok"]
+    if failed:
         log("Failed:")
-        for key, message in results.items():
-            if message != "ok":
-                headline = message.splitlines()[0] if message else "<no message>"
-                log(f"  {key}: {headline}")
+        for key in failed:
+            message = results[key]
+            headline = message.splitlines()[0] if message else "<no message>"
+            log(f"  {key}: {headline}")
+    log(f"Batch Run complete: {ok}/{len(targets)} Project(s) succeeded"
+        + (f"; not completed: {', '.join(failed)}." if failed else "."))
     return results
 
 

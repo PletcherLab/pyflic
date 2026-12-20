@@ -38,6 +38,8 @@ class Param:
     inheritable: bool = False
     derived_from: str | None = None
     two_well_default: Any = None
+    minimum: float | None = None
+    maximum: float | None = None
 
 
 @dataclass(frozen=True)
@@ -79,8 +81,12 @@ PROJECT_ACTIONS: list[ProjectAction] = [
                   note="Directory names, comma separated. Blank = every "
                        "member."),
         ],
-        notes="Continue-on-error: a member where the name resolves nowhere "
-              "is logged and counted, and the run carries on.",
+        notes="Every member runs, whatever happens in one: a member that "
+              "fails, or where the name resolves nowhere, is logged and "
+              "counted, and the run carries on to the next.  The step then "
+              "fails, naming them, so the Project's run is not counted a "
+              "success.  Before anything runs, the Experiment Script is "
+              "checked like any script.",
     ),
     ProjectAction(
         action="run_all_analyses",
@@ -94,7 +100,9 @@ PROJECT_ACTIONS: list[ProjectAction] = [
                        "up to date.  A member reading 're-run needed' — its "
                        "exclusions or settings changed since — runs again."),
             Param(key="reports", label="Also write per-member reports",
-                  type="bool", default=False),
+                  type="bool", default=True,
+                  note="Each member's experiment_report.pdf and its figures, "
+                       "as the Hub's Analyze all writes them."),
         ],
     ),
     ProjectAction(
@@ -121,17 +129,18 @@ PROJECT_ACTIONS: list[ProjectAction] = [
     ProjectAction(
         action="render_publication_figures",
         label="Render publication figures",
-        blurb="Vector figures from plot_specs.yaml into figures/",
+        blurb="Vector figures into figures/, as Render figures draws them",
         icon="plot", category=Category.PLOTS, produces="figure",
         params=[
             Param(key="format", label="Format", type="choice",
                   choices=["svg", "pdf"], default="svg"),
             Param(key="only", label="Only these plot ids", type="list_str",
-                  note="Blank = every plot in plot_specs.yaml."),
+                  note="Blank = every figure."),
         ],
-        notes="Skipped with a log line when the Project has no "
-              "plot_specs.yaml — an unattended run must not fail for want of "
-              "a curated figure set.",
+        notes="Draws every figure the Project's data supports, as the Hub's "
+              "Render figures does: from its Spec in plot_specs.yaml, or its "
+              "default when the file has none or there is no file.  A figure "
+              "with no data is skipped with a log line.",
     ),
     ProjectAction(
         action="generate_ai_narrative",
@@ -150,7 +159,7 @@ PROJECT_ACTIONS_BY_NAME: dict[str, ProjectAction] = {
 }
 
 #: What the Script Editor offers on a ``project.yaml``.
-PROJECT_REGISTRY = Registry(PROJECT_ACTIONS)
+PROJECT_REGISTRY = Registry(PROJECT_ACTIONS, unknown="unknown project action")
 
 # ---------------------------------------------------------------------------
 # Built-in pipelines
