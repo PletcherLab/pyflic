@@ -302,7 +302,7 @@ Build none of these unasked, and avoid choices that would block them.
 | Window `experiment`, "FLIC Experiment Editor", `needs_folder = true` | `pyflic experiment {folder} --person={person}` | Wizard step **Describe it in pyFLIC**. Started bare it would open on pyFLIC's own folder |
 | Lookup `version` | `pyflic version --json` | The card's version; **Copy pyFLIC's version** for LabData's **Code version** |
 | Lookup `inspect` | `pyflic inspect {folder}` | Claude in a Chat, through the Lab Plugin's Skills: what a folder is, its recording and its config |
-| Lookup `lint` | `pyflic lint {folder} --json` | Claude in a Chat: a description's problems. Exits 0 whenever it could check |
+| Lookup `lint` | `pyflic lint {folder} --json` | Claude in a Chat: a description's problems, and (since the batch plan's BS-A1) each script a run would refuse, as an error saying it "is not runnable". The Skills pass that one on and go on, since filing reads no script. Exits 0 whenever it could check |
 | Lookup `experiment-types` | `pyflic experiment-types {in_folder}` (a folder value, not required) | Claude in a Chat: the Experiment Types and Chamber Layouts on offer |
 | Lookup `describe-show` | `pyflic describe show {folder}` | Claude in a Chat: a recording's description, every problem the Experiment Editor's Save would list, and what is missing, as questions |
 | Job `describe-set` | `pyflic describe set {folder} --from=- --start-from={start_from} --if-unchanged={if_unchanged} --person={person}`, the description on stdin, `commit = "--commit"` | Claude in a Chat: write a recording's description as the Experiment Editor's Save would |
