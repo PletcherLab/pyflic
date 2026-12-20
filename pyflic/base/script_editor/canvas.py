@@ -4,8 +4,8 @@ The canvas is the editor's single source of truth for the currently-being-
 edited script.  It exposes:
 
 * :pyattr:`stepsChanged` — emitted whenever the script structure changes
-  (add/remove/reorder/rename/start-end edits) so the window can update the
-  YAML preview and flag unsaved changes.
+  (add/remove/reorder/rename/a step's parameters) so the window can update
+  the YAML preview and flag unsaved changes.
 * :pyattr:`stepSelected(int)` — emitted when the user clicks a step card.
   ``-1`` means "no selection".
 """
@@ -207,6 +207,14 @@ class Canvas(QWidget):
         self._name_edit.setPlaceholderText("script name (e.g. quick_overview)")
         self._name_edit.textChanged.connect(self._on_name_changed)
         header_lay.addRow("Name:", self._name_edit)
+        ## What is wrong with the name, when something is: the window knows
+        ## the file's other scripts, and says it here (set_name_problem).
+        self._name_problem = QLabel(self._header)
+        self._name_problem.setWordWrap(True)
+        self._name_problem.setStyleSheet(
+            f"color: {category_color(Category.QC)}; font-size: 9pt;")
+        self._name_problem.setVisible(False)
+        header_lay.addRow("", self._name_problem)
 
         outer.addWidget(self._header)
 
@@ -273,6 +281,13 @@ class Canvas(QWidget):
         self._experiment_type = et
         for i in range(self._list.count()):
             self._rerender_row(i)
+
+    def set_name_problem(self, problem: str) -> None:
+        """Say under the Name field what is wrong with the name — none, or
+        one another script in the file has — or nothing when *problem* is
+        empty."""
+        self._name_problem.setText(f"⚠  {problem}" if problem else "")
+        self._name_problem.setVisible(bool(problem))
 
     def load_script(self, script: dict[str, Any] | None) -> None:
         self._list.blockSignals(True)

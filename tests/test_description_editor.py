@@ -172,7 +172,7 @@ CONFIGS: dict[str, object] = {
     "sex mixed spelt": {"about": {"sex": "MIXED"}},
     "about not a mapping": {"about": "a recording", "dfms": [{"id": 1}]},
     "about empty": {"about": {}, "global": {"constants": {"x": 1}}},
-    "long title": {"about": {"title": "x" * 80, "sex": ["hermaphrodite"],
+    "long title": {"about": {"title": "x" * 80, "sex": ["mated"],
                              "protocol": "FLIC v2", "organism": "",
                              "factors": {"G": {"kind": "strain", "levels": {"a": 7}}}},
                    "global": {"experimental_design_factors": {"G": ["a", 2, True]}}},

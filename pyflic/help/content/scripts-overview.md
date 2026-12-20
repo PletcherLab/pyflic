@@ -190,6 +190,9 @@ To compare phases of one analysis side by side, declare [Facets](concepts-facets
 - **Run Batch** on the Batch panel — one Project Script in every checked Project; see
   [Running many projects at once](scripts-batch.md)
 
+After **Save to config** in the [Script Editor](scripts-editor.md), **Run** and **Run
+script** run the scripts as saved, and the menus list them.
+
 Progressive Ratio members have their own actions — the difference table, the light QC,
 the breaking point and their figures; see
 [Script actions](scripts-actions.md#analyse-actions). A step whose action needs a different
