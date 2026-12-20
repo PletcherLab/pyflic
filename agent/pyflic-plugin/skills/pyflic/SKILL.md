@@ -131,7 +131,7 @@ Read the files first, and ask only what they do not say. The order:
    side well A is on, left or right. A new recording starts as `two_well`
    with PI Direction `left`. Those are where pyFLIC starts, not facts: ask.
 4. **The About.** Title (one line of at most 60 characters), purpose,
-   experimenter, series, sex (female, male or mixed), genotype, age at start,
+   experimenter, series, sex (female, male, hermaphrodite or mixed), genotype, age at start,
    protocol (name, version, link) and notes; and for each factor its kind
    (genotype, treatment, diet, condition, sex or other) and what each level
    means. The genotype is one from the lab's list (its ID, such as

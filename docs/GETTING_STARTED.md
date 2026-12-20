@@ -310,7 +310,7 @@ In outline:
 
    The Experiment Editor (`uv run pyflic experiment "path/to/my_experiment"`) writes the
    same file with fewer settings, and its **About** tab says what the recording is: its
-   title and purpose, and the flies, including **Sex** (female, male or mixed) and
+   title and purpose, and the flies, including **Sex** (female, male, hermaphrodite or mixed) and
    **Genotype**. Genotype is one from the lab's list, or *mixed* when the design has a
    Genotype factor; opened from the Lab Hub the box offers the lab's list, and otherwise
    you type the name.

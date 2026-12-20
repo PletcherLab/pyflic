@@ -160,6 +160,7 @@ WINDOW_TITLE = "FLIC Experiment Editor"
 SEX_TOOLTIPS = {
     "female": "Every fly in the recording is female.",
     "male": "Every fly in the recording is male.",
+    "hermaphrodite": "Every animal is a hermaphrodite, as C. elegans usually is.",
     MIXED_SEX: "More than one sex in this recording. Saved as the word 'mixed'. "
     "A Sex factor makes it mixed.",
 }

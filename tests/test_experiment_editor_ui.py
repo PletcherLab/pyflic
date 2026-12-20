@@ -1751,7 +1751,7 @@ def test_choosing_one_sex_unchecks_the_others_and_a_second_click_clears(app, tmp
         editor.sex_buttons["female"].click()
         editor.sex_buttons["male"].click()
         assert editor.sex() == "male"
-        assert [b.isChecked() for b in editor.sex_buttons.values()] == [False, True, False]
+        assert [b.isChecked() for b in editor.sex_buttons.values()] == [w == "male" for w in editor.sex_buttons]
         editor.sex_buttons["male"].click()
         assert editor.sex() == ""
         assert not editor.about_section().get("sex")

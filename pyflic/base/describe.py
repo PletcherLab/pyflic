@@ -368,7 +368,7 @@ def missing(form: Form, config: dict, program: dict | None) -> list[dict]:
         ask("about.organism", f"Which organism were the flies?  ({DEFAULT_ORGANISM} "
                               "is pyFLIC's default.)")
     if not read_sex(about_mod.sex_values(about.get(about_mod.SEX_KEY)))[0]:
-        ask("about.sex", "Were the flies female, male, or mixed (more than one sex)?")
+        ask("about.sex", "Were the animals female, male, hermaphrodite, or mixed (more than one sex)?")
     if not read_genotype(about):
         ask("about.genotype", "Which genotype were the flies?  Give one from the lab's "
                               "list of genotypes, by its ID (such as GEN-0012) or its "
