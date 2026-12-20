@@ -71,9 +71,13 @@ bottom: the same the step card's warning sign lists, from an Experiment Type it 
 to a value a run would refuse.
 
 An edit changes the field you edited and nothing else. A key the inspector has no field
-for — a hand-written `slice:` on a step whose action lists none, a note — stays in the
-step. A value a menu does not offer, such as a metric the menu leaves out for this layout,
-is shown in the menu as itself, marked "(as written)", and kept until you choose another.
+for stays in the step: a hand-written `slice:` on a step whose action lists none (every
+step takes one), or a key the action does not take, such as a note. A run refuses a setting
+its action does not take, though, and the step card's warning sign and `pyflic lint` name
+it, so take such a key out of the step. A note about the script goes in the script's own
+`notes:`, beside its `name:`, which a run reads past and a save keeps. A value a menu does
+not offer, such as a metric the menu leaves out for this layout, is shown in the menu as
+itself, marked "(as written)", and kept until you choose another.
 A plot's **Mode** starts on "(the metric's default: …)", naming the mode the run will use,
 which leaves `mode` out of the step so that the run works it out from the metric; it is
 written only once you choose one.
