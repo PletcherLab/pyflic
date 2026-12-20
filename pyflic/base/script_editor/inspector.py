@@ -2,7 +2,10 @@
 
 Re-builds itself from the action catalogue every time a new step is
 selected.  Emits :pyattr:`stepEdited(dict)` with a fresh copy of the step
-whenever any field changes.
+whenever any field changes: the step as it was, with the edited field's key
+changed and nothing else.  A key the catalogue does not list, a value a menu
+does not offer and a number a spin box cannot show are kept as they are
+(the Lab Hub's batch audit, pyFLIC's D9).
 """
 
 from __future__ import annotations
@@ -14,13 +17,11 @@ from PyQt6.QtWidgets import (
     QCheckBox,
     QComboBox,
     QDoubleSpinBox,
-    QFormLayout,
     QFrame,
     QHBoxLayout,
     QLabel,
     QLineEdit,
     QScrollArea,
-    QSizePolicy,
     QSpinBox,
     QVBoxLayout,
     QWidget,
@@ -31,6 +32,26 @@ from labkit.ui.icons import icon
 from labkit.ui.theme import Category, category_color
 from .actions import (EXPERIMENT_REGISTRY, Action, Param, Registry, default_mode_for_metric,
                       metric_choices, param_default, unmet)
+
+#: What a parameter's inherit box says, and its tooltip: where the value
+#: comes from when the step leaves it out (the Lab Hub's batch audit,
+#: pyFLIC's D28).  ``binsize`` is never the script's: it is the Analyze
+#: panel's Bin size box when the script runs from the Scripts panel, else 30
+#: minutes.  A parameter not named here inherits from nothing, and its box
+#: only leaves it out.
+INHERIT_TEXT: dict[str, tuple[str, str]] = {
+    "slice": ("use the script's Slice",
+              "Left out of the step: the script's own slice:, else the whole "
+              "recording."),
+    "binsize": ("use the Hub's Bin size",
+                "Left out of the step: the Analyze panel's Bin size box when the "
+                "script runs from the Scripts panel, else 30 minutes (in "
+                "run_in_experiments, and so in a Batch Run)."),
+}
+LEAVE_UNSET: tuple[str, str] = ("leave unset", "Left out of the step.")
+
+#: How a value the step holds, but a menu does not offer, is shown.
+AS_WRITTEN = "{} (as written)"
 
 
 class Inspector(QWidget):
@@ -234,7 +255,9 @@ class Inspector(QWidget):
 
         inherit_cb: QCheckBox | None = None
         if p.inheritable:
-            inherit_cb = QCheckBox("inherit from UI / script")
+            text, tip = INHERIT_TEXT.get(p.key, LEAVE_UNSET)
+            inherit_cb = QCheckBox(text)
+            inherit_cb.setToolTip(tip)
             inherit_cb.setChecked(p.key not in step)
             widget.setEnabled(not inherit_cb.isChecked())
             inherit_cb.toggled.connect(
@@ -260,14 +283,21 @@ class Inspector(QWidget):
         return container
 
     def _build_field(self, p: Param, step: dict[str, Any]):
-        """Return (widget, getter, setter) for parameter *p*."""
+        """Return (widget, getter, setter) for parameter *p*.
+
+        Each field reports its own key when it changes: an edit writes that
+        key and leaves the rest of the step as it was (:meth:`_on_field_changed`).
+        """
         value = step.get(p.key, param_default(p, self._experiment_type))
+
+        def changed(*_args, key=p.key) -> None:
+            self._on_field_changed(key)
 
         if p.type == "bool":
             w = QCheckBox()
             if value is not None:
                 w.setChecked(bool(value))
-            w.toggled.connect(lambda _s: self._on_field_changed())
+            w.toggled.connect(changed)
             return w, (lambda: w.isChecked()), (lambda v: w.setChecked(bool(v)))
 
         if p.type == "int":
@@ -278,7 +308,7 @@ class Inspector(QWidget):
                     w.setValue(int(value))
                 except (TypeError, ValueError):
                     pass
-            w.valueChanged.connect(lambda _v: self._on_field_changed())
+            w.valueChanged.connect(changed)
             return w, (lambda: int(w.value())), (lambda v: w.setValue(int(v)))
 
         if p.type == "float":
@@ -290,28 +320,22 @@ class Inspector(QWidget):
                     w.setValue(float(value))
                 except (TypeError, ValueError):
                     pass
-            w.valueChanged.connect(lambda _v: self._on_field_changed())
+            w.valueChanged.connect(changed)
             return w, (lambda: float(w.value())), (lambda v: w.setValue(float(v)))
 
         if p.type == "choice":
             w = QComboBox()
+            if p.derived_from:
+                ## Left out of the step until one is chosen: the runner works
+                ## it out from the field it derives from, so a default pinned
+                ## here would outlive a change of that field (D9).
+                w.addItem(self._derived_label(p, step), userData=None)
             for choice in (p.choices or []):
-                w.addItem(choice)
-            if value is None and p.derived_from:
-                # compute derived default from another step field
-                src = step.get(p.derived_from)
-                if isinstance(src, str):
-                    derived = default_mode_for_metric(src)
-                    if derived:
-                        idx = w.findText(derived)
-                        if idx >= 0:
-                            w.setCurrentIndex(idx)
-            elif value is not None:
-                idx = w.findText(str(value))
-                if idx >= 0:
-                    w.setCurrentIndex(idx)
-            w.currentTextChanged.connect(lambda _t: self._on_field_changed())
-            return w, (lambda: w.currentText()), (lambda v: w.setCurrentText(str(v)))
+                w.addItem(choice, userData=choice)
+            if value is not None:
+                _select_or_show(w, value)
+            w.currentIndexChanged.connect(changed)
+            return w, (lambda: w.currentData()), (lambda v: _select_by_data(w, v))
 
         if p.type in ("metric", "well_metric"):
             w = QComboBox()
@@ -319,11 +343,8 @@ class Inspector(QWidget):
             for label, key in metric_choices(p.type, is_two_well):
                 w.addItem(label, userData=key)
             if value is not None:
-                for i in range(w.count()):
-                    if w.itemData(i) == value:
-                        w.setCurrentIndex(i)
-                        break
-            w.currentIndexChanged.connect(lambda _i: self._on_field_changed())
+                _select_or_show(w, value)
+            w.currentIndexChanged.connect(changed)
             return (
                 w,
                 (lambda: w.currentData() or ""),
@@ -337,7 +358,7 @@ class Inspector(QWidget):
             elif isinstance(value, str):
                 w.setText(value)
             w.setPlaceholderText("item1, item2, item3")
-            w.textChanged.connect(lambda _t: self._on_field_changed())
+            w.textChanged.connect(changed)
             return (
                 w,
                 (lambda: _parse_list_str(w.text())),
@@ -349,7 +370,7 @@ class Inspector(QWidget):
             if isinstance(value, list):
                 w.setText(", ".join(str(x) for x in value))
             w.setPlaceholderText("1.0, 2.5, 5.0")
-            w.textChanged.connect(lambda _t: self._on_field_changed())
+            w.textChanged.connect(changed)
             return (
                 w,
                 (lambda: _parse_list_float(w.text())),
@@ -360,33 +381,59 @@ class Inspector(QWidget):
         w = QLineEdit()
         if value is not None:
             w.setText(str(value))
-        w.textChanged.connect(lambda _t: self._on_field_changed())
+        w.textChanged.connect(changed)
         return w, (lambda: w.text().strip()), (lambda v: w.setText(str(v)))
+
+    @staticmethod
+    def _derived_label(p: Param, step: dict[str, Any]) -> str:
+        """The first entry of a menu whose default *p* derives from another
+        field: what the run will use while nothing is chosen."""
+        source = step.get(p.derived_from)
+        derived = default_mode_for_metric(source) if isinstance(source, str) else None
+        if derived:
+            return f"(the {p.derived_from}'s default: {derived})"
+        return f"(the {p.derived_from}'s default)"
 
     # ------------------------------------------------------------------
     # Field change handling
     # ------------------------------------------------------------------
 
-    def _on_inherit_toggled(self, inherited: bool, widget: QWidget, _key: str) -> None:
+    def _on_inherit_toggled(self, inherited: bool, widget: QWidget, key: str) -> None:
         widget.setEnabled(not inherited)
-        self._on_field_changed()
+        self._on_field_changed(key)
 
-    def _on_field_changed(self) -> None:
+    def _on_field_changed(self, key: str) -> None:
+        """The field of *key* changed: the step as it was, with that key
+        written from its field, or left out when its field is blank or its
+        inherit box ticked.
+
+        Nothing else is rewritten (D9): a key the catalogue does not list, a
+        value a menu does not offer, a number a spin box cannot show and a
+        default the form only displays all stay as the step had them.  The
+        one addition is a required parameter the step lacks, written as its
+        field shows it, so that the warning it raised goes away on the first
+        edit as it always has.
+        """
         if self._is_rebuilding or self._current_step is None or self._current_action is None:
             return
-        new_step: dict[str, Any] = {"action": self._current_action.action}
-        for key, entry in self._widgets.items():
-            p = entry["param"]
+        new_step: dict[str, Any] = dict(self._current_step)
+        new_step["action"] = self._current_action.action
+        missing = [k for k, entry in self._widgets.items()
+                   if entry["param"].required and k not in new_step and k != key]
+        for name in [key, *missing]:
+            entry = self._widgets.get(name)
+            if entry is None:
+                continue
             inherit_cb = entry["inherit"]
             if inherit_cb is not None and inherit_cb.isChecked():
-                # Omit field entirely ⇒ inherit from script / UI.
+                new_step.pop(name, None)
                 continue
             value = entry["get"]()
-            if value == "" or value is None:
-                continue
-            if isinstance(value, list) and not value:
-                continue
-            new_step[key] = value
+            if value is None or value == "" or (isinstance(value, list) and not value):
+                new_step.pop(name, None)
+            else:
+                new_step[name] = value
+        self._refresh_derived_labels(key, new_step)
         self._current_step = new_step
         self.stepEdited.emit(new_step)
         # Re-validate.
@@ -396,6 +443,14 @@ class Inspector(QWidget):
             self._val_lbl.setVisible(True)
         else:
             self._val_lbl.setVisible(False)
+
+    def _refresh_derived_labels(self, changed: str, step: dict[str, Any]) -> None:
+        """A menu whose default derives from the field *changed* says the
+        new default."""
+        for entry in self._widgets.values():
+            p = entry["param"]
+            if p.type == "choice" and p.derived_from == changed:
+                entry["widget"].setItemText(0, self._derived_label(p, step))
 
 
 # ---------------------------------------------------------------------------
@@ -407,6 +462,18 @@ def _select_by_data(combo: QComboBox, value: Any) -> None:
         if combo.itemData(i) == value:
             combo.setCurrentIndex(i)
             return
+
+
+def _select_or_show(combo: QComboBox, value: Any) -> None:
+    """Select *value* in *combo*; one the menu does not offer is added as an
+    entry of its own, marked as written, so the form shows the step as it is
+    and an edit elsewhere keeps it (D9)."""
+    for i in range(combo.count()):
+        if combo.itemData(i) == value:
+            combo.setCurrentIndex(i)
+            return
+    combo.addItem(AS_WRITTEN.format(value), userData=value)
+    combo.setCurrentIndex(combo.count() - 1)
 
 
 def _parse_list_str(text: str) -> list[str]:

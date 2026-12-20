@@ -1,8 +1,11 @@
 """Script Editor main window.
 
-Launched by the config editor via File → Script Editor.  The window is a
-non-modal ``QMainWindow`` parented to the config editor so it stacks
-naturally without blocking.
+Opened by the Hub (**Open Script Editor** on the Scripts panel, a member's
+``flic_config.yaml``; **Edit scripts…** on the Project panel, the Project's
+``project.yaml``) and by the Config Editor (File → Script Editor…).  The
+window is a non-modal ``QMainWindow`` parented to the window that opened it,
+so it stacks naturally without blocking, and that window keeps one editor
+per file.
 """
 
 from __future__ import annotations
@@ -21,7 +24,6 @@ from PyQt6.QtWidgets import (
     QLabel,
     QMainWindow,
     QMessageBox,
-    QPushButton,
     QSizePolicy,
     QSplitter,
     QToolButton,
@@ -33,12 +35,24 @@ from ... import APP_NAME
 from .. import ui  # noqa: F401 - pyFLIC's choices for the UI kit
 from labkit.ui.icons import apply_app_identity, icon
 from labkit.ui.theme import Category, apply_saved_theme, resolved_mode, toggle_theme
+from labkit.io_utils import atomic_write_text
 from labkit.ui.widgets import ActionButton, TopBar
-from .actions import validation_issues
 from .canvas import Canvas
 from .inspector import Inspector
 from .palette import Palette
 from .preview import Preview
+
+
+def named_scripts(raw: Any, key: str = "scripts") -> list[dict[str, Any]]:
+    """The scripts under *key* in a file's parsed YAML *raw*, as the editor
+    and the Hub read them: each a mapping with a name.  Anything else is
+    passed over, as a Project's load passes it over."""
+    if not isinstance(raw, dict):
+        return []
+    entries = raw.get(key) or []
+    if not isinstance(entries, list):
+        return []
+    return [dict(s) for s in entries if isinstance(s, dict) and s.get("name")]
 
 
 class ScriptEditorWindow(QMainWindow):
@@ -235,11 +249,7 @@ class ScriptEditorWindow(QMainWindow):
         if not isinstance(raw, dict):
             raw = {}
 
-        scripts_raw = raw.get("scripts") or []
-        self._scripts = [
-            dict(s) for s in scripts_raw
-            if isinstance(s, dict) and s.get("name")
-        ]
+        self._scripts = named_scripts(raw)
 
         # Pull experiment_type so the palette / inspector can surface warnings.
         # A Member normally states no global: at all and inherits the
@@ -284,6 +294,19 @@ class ScriptEditorWindow(QMainWindow):
         # Capture the current script back into self._scripts.
         self._commit_canvas_to_model()
 
+        ## Every script must have a name of its own: a Run, a Project
+        ## Script and a Batch Run find a script by its name, and only the
+        ## first of two could ever run (D22).
+        problems = self._name_problems()
+        if problems:
+            QMessageBox.warning(
+                self, "Cannot save",
+                "Nothing was saved.\n\n" + "\n".join(problems)
+                + "\n\nGive each script a name of its own in the Name field, "
+                  "then save again.",
+            )
+            return
+
         # Read the full file, replace `scripts`, write back.
         try:
             raw = yaml.safe_load(self._config_path.read_text(encoding="utf-8"))
@@ -302,13 +325,12 @@ class ScriptEditorWindow(QMainWindow):
         elif "scripts" in raw:
             del raw["scripts"]
 
+        text = yaml.dump(raw, default_flow_style=False, allow_unicode=True,
+                         sort_keys=False)
         try:
-            self._config_path.write_text(
-                yaml.dump(
-                    raw, default_flow_style=False, allow_unicode=True, sort_keys=False
-                ),
-                encoding="utf-8", newline="\n",
-            )
+            ## A new copy beside the file, then a rename: a save that fails
+            ## part-way leaves the file as it was (D27).
+            atomic_write_text(self._config_path, lambda handle: handle.write(text))
         except Exception as exc:  # noqa: BLE001
             QMessageBox.critical(
                 self, "Write error",
@@ -370,7 +392,7 @@ class ScriptEditorWindow(QMainWindow):
         self._cmb_script.blockSignals(True)
         self._cmb_script.clear()
         for s in self._scripts:
-            self._cmb_script.addItem(s.get("name", "(unnamed)"))
+            self._cmb_script.addItem(_shown_name(s.get("name")))
         if preferred_idx < 0 or preferred_idx >= len(self._scripts):
             self._active_idx = -1
             self._canvas.load_script(None)
@@ -380,6 +402,7 @@ class ScriptEditorWindow(QMainWindow):
             self._active_idx = preferred_idx
             self._canvas.load_script(self._scripts[preferred_idx])
         self._cmb_script.blockSignals(False)
+        self._refresh_name_problem()
         self._refresh_preview()
 
     def _on_script_switched(self, idx: int) -> None:
@@ -391,6 +414,7 @@ class ScriptEditorWindow(QMainWindow):
             self._inspector.clear()
         else:
             self._canvas.load_script(self._scripts[idx])
+        self._refresh_name_problem()
         self._refresh_preview()
 
     def _on_new_script(self) -> None:
@@ -471,12 +495,13 @@ class ScriptEditorWindow(QMainWindow):
         self._commit_canvas_to_model()
         # Re-sync the combobox label if the name changed.
         if self._active_idx >= 0:
-            new_name = self._scripts[self._active_idx].get("name", "")
+            new_name = _shown_name(self._scripts[self._active_idx].get("name"))
             current_item_text = self._cmb_script.itemText(self._active_idx)
             if new_name != current_item_text:
                 self._cmb_script.blockSignals(True)
                 self._cmb_script.setItemText(self._active_idx, new_name)
                 self._cmb_script.blockSignals(False)
+        self._refresh_name_problem()
         self._set_dirty(True)
         self._refresh_preview()
 
@@ -493,6 +518,34 @@ class ScriptEditorWindow(QMainWindow):
         merged = dict(self._scripts[self._active_idx])
         merged.update(self._canvas.current_script())
         self._scripts[self._active_idx] = merged
+
+    # ==================================================================
+    # Names
+    # ==================================================================
+
+    def _name_problem(self, index: int) -> str:
+        """What is wrong with the name of script *index*, or ``""``."""
+        name = str(self._scripts[index].get("name") or "").strip()
+        if not name:
+            return "A script has no name."
+        if any(i != index and str(s.get("name") or "").strip() == name
+               for i, s in enumerate(self._scripts)):
+            return (f"Two scripts are named {name!r}: only the first of them "
+                    f"could ever run.")
+        return ""
+
+    def _name_problems(self) -> list[str]:
+        problems: list[str] = []
+        for index in range(len(self._scripts)):
+            problem = self._name_problem(index)
+            if problem and problem not in problems:
+                problems.append(problem)
+        return problems
+
+    def _refresh_name_problem(self) -> None:
+        """The Name field says what is wrong with the active script's name."""
+        self._canvas.set_name_problem(
+            self._name_problem(self._active_idx) if self._active_idx >= 0 else "")
 
     # ==================================================================
     # Dirty-state + preview
@@ -598,11 +651,18 @@ class ScriptEditorWindow(QMainWindow):
         super().closeEvent(event)
 
 
+def _shown_name(name: Any) -> str:
+    """A script's name as the switcher lists it."""
+    text = str(name or "").strip()
+    return text or "(no name)"
+
+
 def launch(config_path: str | Path) -> None:
     """Stand-alone launcher for development.
 
-    Usually the config editor instantiates :class:`ScriptEditorWindow`
-    directly; this entry point makes it easy to smoke-test in isolation.
+    Usually the Hub or the Config Editor instantiates
+    :class:`ScriptEditorWindow` directly; this entry point makes it easy to
+    smoke-test in isolation.
     """
     import sys
 

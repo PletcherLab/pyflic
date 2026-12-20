@@ -190,6 +190,14 @@ the `generate_ai_narrative` step writes), so a Project with none is left out. Th
 is the one picked in the AI panel, checked before the run starts: with no API key, the run
 does not start. A narrative that fails does not fail the run. See [AI summary](concepts-ai-summary.md).
 
+**The default `batch` script leaves it nothing to read.** Its `build_combined_analysis` step
+rebuilds each Project's Combined Analysis, which deletes the Project's narrative (a narrative
+describes one Combined Analysis), and the script has no `generate_ai_narrative` step. Ticked
+with that script alone, the run ends with `no Project narratives in this batch — nothing to
+synthesize`. Add a `generate_ai_narrative` step after `build_combined_analysis` to the script
+the batch runs: each Project's own `batch` script, or one in `batch.yaml`'s
+`project_scripts:`. The line beside the box says so too.
+
 ## Too many tabs
 
 A Batch Run touches every member of every Project, so the figure tabs it would open run

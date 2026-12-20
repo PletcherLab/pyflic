@@ -6,9 +6,10 @@ picks a tile (click or double-click on the keyboard-navigable list).
 
 from __future__ import annotations
 
-from PyQt6.QtCore import QSize, Qt, pyqtSignal
+from PyQt6.QtCore import Qt, pyqtSignal
 from PyQt6.QtWidgets import (
     QFrame,
+    QGraphicsOpacityEffect,
     QHBoxLayout,
     QLabel,
     QLineEdit,
@@ -77,20 +78,29 @@ class _ActionTile(QPushButton):
         )
         self.setToolTip(action.blurb)
 
+    #: How far a dimmed tile fades: enough to read as "not for this
+    #: experiment", not so far that its name cannot be read.
+    DIMMED_OPACITY = 0.45
+
     def set_dimmed(self, dimmed: bool, reason: str = "") -> None:
-        """Visually fade the tile when it doesn't match the experiment type."""
-        self.setEnabled(not dimmed)  # keep clickable via re-enabling below
-        # We still want the user to be able to add it (with a warning); so
-        # re-enable but keep the faded look via stylesheet.
-        self.setEnabled(True)
+        """Fade the tile when the experiment's type cannot run its action,
+        and say why in the tooltip; restore it when it can.
+
+        The fade is an opacity effect over the whole tile, because its text
+        is in child labels with style sheets of their own, which a colour on
+        the button never reached (D17).  The tile stays enabled: the action
+        can still be added, and the canvas then marks the step.
+        """
         if dimmed:
+            if not isinstance(self.graphicsEffect(), QGraphicsOpacityEffect):
+                effect = QGraphicsOpacityEffect(self)
+                effect.setOpacity(self.DIMMED_OPACITY)
+                self.setGraphicsEffect(effect)
+            self.setToolTip(f"{self.action.blurb}\n\n⚠ {reason}" if reason
+                            else self.action.blurb)
+        else:
             self.setGraphicsEffect(None)
-            self.setStyleSheet(
-                self.styleSheet()
-                + " QPushButton { color: palette(mid); }"
-            )
-            if reason:
-                self.setToolTip(f"{self.action.blurb}\n\n⚠ {reason}")
+            self.setToolTip(self.action.blurb)
 
 
 # ---------------------------------------------------------------------------
@@ -177,11 +187,7 @@ class Palette(QWidget):
         self._experiment_type = et
         for tile, act in self._tiles:
             problem = unmet(act.requires, et)
-            if problem:
-                tile.set_dimmed(True, reason=problem)
-            else:
-                tile.setEnabled(True)
-                tile.setToolTip(act.blurb)
+            tile.set_dimmed(bool(problem), reason=problem or "")
 
     # ------------------------------------------------------------------
     # Search filter

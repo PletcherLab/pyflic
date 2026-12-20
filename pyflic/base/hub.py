@@ -166,6 +166,14 @@ def _add_row_help(row: QHBoxLayout, ref: str, tooltip: str) -> QWidget | None:
     return button
 
 
+def _pick_again(menu, text: str) -> None:
+    """Pick *text* in a rebuilt script *menu* again, while it is still listed:
+    a refresh must not quietly put another script under the Run button."""
+    index = menu.findText(text) if text else -1
+    if index >= 0:
+        menu.setCurrentIndex(index)
+
+
 #: How many of a stale Member's reasons its tooltip lists before "… and N more".
 _STALE_REASONS_SHOWN = 10
 
@@ -262,6 +270,11 @@ class AnalysisHubWindow(QMainWindow):
         #: The member the panels were last built for; a sentinel until the
         #: first build, so that one runs with nothing loaded too.
         self._selection_member: Any = _NOT_BUILT
+        #: The Script Editors open, one per file (by its real path), and the
+        #: one shown last.  A second click on a button brings its file's
+        #: editor forward rather than replacing it and its unsaved work.
+        self._script_editors: dict[str, Any] = {}
+        self._script_editor: Any = None
 
         central = QWidget()
         self.setCentralWidget(central)
@@ -565,13 +578,25 @@ class AnalysisHubWindow(QMainWindow):
             "After the run, ask an AI provider to synthesize the Projects' "
             "own narratives into batch_ai_narrative.md at the batch folder — "
             "results across the batch, design problems, and Projects that "
-            "lost a lot of chambers.")
+            "lost a lot of chambers.  A Project whose script wrote no "
+            "narrative of its own is left out.")
         narrative_row = QHBoxLayout()
         narrative_row.setContentsMargins(0, 0, 0, 0)
         narrative_row.addWidget(self.chk_batch_narrative)
         _add_row_help(narrative_row, "scripts-batch#ai-narrative-of-the-batch",
                       "The AI narrative of a batch: what it needs and writes")
-        narrative_row.addStretch(1)
+        ## Said beside the box (D21): it reads each Project's own narrative,
+        ## which rebuilding the Combined Analysis deletes and the default
+        ## `batch` script never writes again, so ticked on its own it has
+        ## nothing to read.
+        self.batch_narrative_hint = QLabel(
+            "Reads each Project's own narrative, which the default batch "
+            "script does not write: add a generate_ai_narrative step after "
+            "build_combined_analysis.")
+        self.batch_narrative_hint.setWordWrap(True)
+        self.batch_narrative_hint.setStyleSheet(
+            "color: palette(mid); font-size: 9pt;")
+        narrative_row.addWidget(self.batch_narrative_hint, 1)
         card.add_body(narrative_row)
 
         ## A Batch Run touches every member of every Project, so the figure
@@ -3515,9 +3540,25 @@ class AnalysisHubWindow(QMainWindow):
         """
         if not self._require_experiment():
             return
-        config = os.path.join(str(self.experiment.experiment_dir),
-                              "flic_config.yaml")
-        self._show_script_editor(config)
+        directory = str(self.experiment.experiment_dir)
+        ## A member that reads its recording's own config (flic_member.yaml,
+        ## ADR-0031) has no config of its own to hold scripts, and pyFLIC
+        ## never writes a recording's: say where its scripts go instead of
+        ## opening an editor that cannot save (D13).
+        location = layout_mod.config_location(directory)
+        if location.referenced:
+            QMessageBox.information(
+                self, "Scripts for this member",
+                f"'{self.experiment_name}' reads its recording's own config:\n"
+                f"{location.path}\n\n"
+                "pyFLIC never writes a recording's config, so this member's "
+                "Experiment Scripts cannot be saved there.\n\n"
+                "Write them in the Project's project.yaml, under "
+                "experiment_scripts:, which every member of the Project runs "
+                "from. The Script Editor does not show that section yet: edit "
+                "it in a text editor.")
+            return
+        self._show_script_editor(os.path.join(directory, project_mod.CONFIG_FILENAME))
 
     def _open_project_script_editor(self) -> None:
         if not self._require_project():
@@ -3526,13 +3567,82 @@ class AnalysisHubWindow(QMainWindow):
             os.path.join(self.project.project_directory,
                          project_mod.PROJECT_FILENAME))
 
-    def _show_script_editor(self, config: str) -> None:
+    def _show_script_editor(self, config: str):
+        """Show the Script Editor on *config*: the one already open on that
+        file, brought forward with its unsaved work, or a new one (D10).
+
+        Each editor is the Hub's child, so the Hub asks it about unsaved work
+        before closing (:meth:`closeEvent`), and a save reaches the Hub's
+        menus and runs (:meth:`_scripts_saved`).
+        """
         from .script_editor import ScriptEditorWindow
 
-        self._script_editor = ScriptEditorWindow(config)
-        self._script_editor.show()
-        self._script_editor.raise_()
-        self._script_editor.activateWindow()
+        key = os.path.realpath(config)
+        editor = self._open_script_editors().get(key)
+        if editor is None:
+            editor = ScriptEditorWindow(config, parent=self)
+            editor.setAttribute(Qt.WidgetAttribute.WA_DeleteOnClose)
+            editor.scriptsSaved.connect(self._scripts_saved)
+            self._script_editors[key] = editor
+        self._script_editor = editor
+        editor.show()
+        editor.raise_()
+        editor.activateWindow()
+        return editor
+
+    def _open_script_editors(self) -> dict[str, Any]:
+        """The Script Editors still open, by file.  One closed since is
+        dropped here, not from a signal of its own: a callback holding the
+        Hub can be called while the garbage collector takes both apart."""
+        for key, editor in list(self._script_editors.items()):
+            try:
+                still_open = editor.isVisible()
+            except RuntimeError:       # its window is already gone
+                still_open = False
+            if not still_open:
+                del self._script_editors[key]
+        return self._script_editors
+
+    def _scripts_saved(self, path) -> None:
+        """A Script Editor saved *path*: the Hub's menus, and what **Run**,
+        **Run script** and a Project Script's ``run_in_experiments`` run,
+        follow the file as saved (D2).
+
+        Only the scripts are read again, into the lists the Project and the
+        loaded member already hold: the Project stays open and the member
+        stays loaded.
+        """
+        import yaml as _yaml
+
+        from .script_editor.window import named_scripts
+
+        saved = os.path.realpath(str(path))
+        self.log.append_line(f"Wrote {path}")
+        try:
+            with open(saved, encoding="utf-8") as handle:
+                raw = _yaml.safe_load(handle)
+        except (OSError, UnicodeDecodeError, _yaml.YAMLError) as err:
+            self._log_issue(f"could not read the scripts just saved to {path}: {err}")
+            return
+        project = self.project
+        if project is not None:
+            project_file = os.path.join(project.project_directory,
+                                        project_mod.PROJECT_FILENAME)
+            if os.path.realpath(project_file) == saved:
+                ## In place: a Slice view of the Project shares these lists.
+                project.scripts[:] = named_scripts(raw, "scripts")
+                project.experiment_scripts[:] = named_scripts(raw, "experiment_scripts")
+            for name, found in getattr(project, "config_locations", {}).items():
+                config = project.configs.get(name)
+                if os.path.realpath(found.path) == saved and isinstance(config, dict):
+                    config["scripts"] = named_scripts(raw)
+        experiment = self.experiment
+        if experiment is not None:
+            own = os.path.join(str(experiment.experiment_dir), project_mod.CONFIG_FILENAME)
+            config = getattr(experiment, "config", None)
+            if os.path.realpath(own) == saved and isinstance(config, dict):
+                config["scripts"] = named_scripts(raw)
+        self.refresh()
 
     def _open_plot_editor(self) -> None:
         if not self._require_project():
@@ -3845,6 +3955,9 @@ class AnalysisHubWindow(QMainWindow):
         tile = self.tiles["project"]
         table = self.project_table
         table.setRowCount(0)
+        ## The script picked stays picked across a rebuild (after a save in
+        ## the Script Editor, or a finished run), while it is still there.
+        picked_project_script = self.project_script.currentText()
         self.project_script.clear()
         ## Always lit, for the same reason the Batch tile is: its panel holds
         ## "Open Project", the control that fixes the missing state.
@@ -3960,6 +4073,7 @@ class AnalysisHubWindow(QMainWindow):
         names = [s["name"] for s in project.scripts]
         names += [n for n in BUILTIN_PROJECT_SCRIPTS if n not in names]
         self.project_script.addItems(names)
+        _pick_again(self.project_script, picked_project_script)
         for widget in (self.project_script, self.run_project_script_btn,
                        self.edit_project_scripts_btn, self.design_btn,
                        self.create_member_btn, self.init_member_btn):
@@ -4073,6 +4187,7 @@ class AnalysisHubWindow(QMainWindow):
         ## its type and its light decide what they offer (ADR-0018).
         self._refresh_selection()
 
+        picked_experiment_script = self.experiment_script.currentText()
         self.experiment_script.clear()
         names: list[str] = []
         if self.project is not None:
@@ -4081,6 +4196,7 @@ class AnalysisHubWindow(QMainWindow):
             if isinstance(script, dict) and script.get("name") not in names:
                 names.append(script.get("name"))
         self.experiment_script.addItems([n for n in names if n])
+        _pick_again(self.experiment_script, picked_experiment_script)
         central = len(self.project.experiment_scripts) \
             if self.project is not None else 0
         self.scripts_hint.setText(
@@ -4254,6 +4370,13 @@ class AnalysisHubWindow(QMainWindow):
                     self, APP_NAME,
                     f"'{worker.task_name}' is still running. Closing now would "
                     "abort the application — try again once it finishes.")
+                event.ignore()
+                return
+        ## A Script Editor is the Hub's child, and would go with it unasked:
+        ## each one open asks about its unsaved work first, and a Cancel
+        ## there keeps the Hub open too.
+        for editor in list(self._open_script_editors().values()):
+            if not editor.close():
                 event.ignore()
                 return
         self._worker = None
