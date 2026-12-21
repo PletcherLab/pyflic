@@ -150,7 +150,7 @@ def test_initialize_refuses_a_missing_folder(app, tmp_path, monkeypatch):
     dialog._save()
 
     assert dialog.saved_dir is None
-    assert any("Create Project" in text for text in said)
+    assert any("Create project…" in text for text in said)
 
 
 def test_the_design_editor_waits_for_a_project(app, tmp_path):
