@@ -1547,3 +1547,80 @@ def test_an_edit_to_a_chamber_under_Chambers_writes_chambers(app, tmp_path, monk
         win.close()
     assert _as_text(_saved(path)) == _as_text(
         _legacy({"id": 1, "chambers": {1: "Ctrl", 2: "Ctrl"}, "note": "kept"}))
+
+
+# ---------------------------------------------------------------------------
+# The Script Editor follows the config after Save As (the Lab Hub's
+# APP_FAULTS_PLAN, decision 11)
+# ---------------------------------------------------------------------------
+
+_SCRIPTED = {"global": {"experiment_type": "Hedonic"},
+             "dfms": [{"id": 1, "chambers": {1: "Ctrl", 2: "Exp"}}]}
+
+
+def _save_as(win, monkeypatch, target: Path) -> None:
+    from pyflic.base import config_editor
+
+    monkeypatch.setattr(config_editor.QFileDialog, "getSaveFileName",
+                        staticmethod(lambda *a, **k: (str(target), "")))
+    monkeypatch.setattr(config_editor.QMessageBox, "information",
+                        staticmethod(lambda *a, **k: None))
+    win._confirm_save_with_problems = lambda _problems: True
+    win._save_as()
+    assert target.is_file()
+
+
+def test_the_script_editor_follows_the_config_after_save_as(app, tmp_path, monkeypatch):
+    first = tmp_path / "a"
+    first.mkdir()
+    win = _open(app, first, _SCRIPTED)
+    windows = []
+    try:
+        win._open_script_editor()
+        old = win._script_editor_window
+        windows.append(old)
+        assert old._config_path == (first / "flic_config.yaml").resolve()
+        target = tmp_path / "b" / "flic_config.yaml"
+        target.parent.mkdir()
+        _save_as(win, monkeypatch, target)
+        win._open_script_editor()
+        new = win._script_editor_window
+        windows.append(new)
+        assert new._config_path == target.resolve()
+        ## Pressed again on the same file, the same window comes forward.
+        win._open_script_editor()
+        assert win._script_editor_window is new
+    finally:
+        for w in windows:
+            try:
+                w._dirty = False
+                w.close()
+            except RuntimeError:
+                pass
+        win.close()
+
+
+def test_an_old_script_editor_with_unsaved_work_is_kept_when_its_close_is_cancelled(
+        app, tmp_path, monkeypatch):
+    from PyQt6.QtWidgets import QMessageBox
+
+    first = tmp_path / "a"
+    first.mkdir()
+    win = _open(app, first, _SCRIPTED)
+    old = None
+    try:
+        win._open_script_editor()
+        old = win._script_editor_window
+        old._set_dirty(True)
+        _save_as(win, monkeypatch, tmp_path / "b.yaml")
+        monkeypatch.setattr(QMessageBox, "question",
+                            staticmethod(lambda *a, **k: QMessageBox.StandardButton.Cancel))
+        win._open_script_editor()
+        ## Its unsaved work is not thrown away: it stays, on its own file.
+        assert win._script_editor_window is old
+        assert old._config_path == (first / "flic_config.yaml").resolve()
+    finally:
+        if old is not None:
+            old._dirty = False
+            old.close()
+        win.close()
