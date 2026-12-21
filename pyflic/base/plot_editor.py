@@ -68,7 +68,7 @@ from . import slices as slices_mod
 from . import ui  # noqa: F401 - pyFLIC's choices for the UI kit
 from .ui import error_line, status_bar_errors
 from labkit.ui.excepthook import install_excepthook
-from labkit.gui_env import sanitize_input_method_environment
+from labkit.gui_env import run_event_loop, sanitize_input_method_environment
 from .. import APP_NAME
 from labkit.ui.icons import apply_app_identity
 from labkit.ui.theme import Category, apply_saved_theme
@@ -1087,7 +1087,7 @@ def main() -> None:
     window = PlotEditorWindow(target)
     install_excepthook(status_bar_errors(window), owner=window, message=error_line)
     window.show()
-    raise SystemExit(app.exec())
+    raise SystemExit(run_event_loop(app))
 
 
 if __name__ == "__main__":

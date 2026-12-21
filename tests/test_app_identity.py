@@ -199,6 +199,8 @@ def test_the_hub_program_says_who_it_is_before_it_opens_its_window(app, monkeypa
     monkeypatch.setattr(hub, "sanitize_input_method_environment", lambda: None)
     monkeypatch.setattr(hub, "apply_saved_theme", lambda *args, **kwargs: None)
     monkeypatch.setattr(QApplication, "exec", lambda *args: 0)
+    # The window is looked at after the loop, so it is not deleted as it ends.
+    monkeypatch.setattr(hub, "run_event_loop", lambda app: app.exec())
     monkeypatch.setattr(sys, "argv", ["pyflic-hub"])
     monkeypatch.delenv("LABHUB_PERSON", raising=False)
     icon_before, name_before = app.windowIcon(), app.applicationName()

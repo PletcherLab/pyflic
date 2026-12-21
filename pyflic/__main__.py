@@ -176,6 +176,7 @@ def _launch_help(topic: str | None) -> None:
         raise SystemExit(1) from exc
 
     import pyflic.base.ui  # noqa: F401 - pyFLIC's choices for the UI kit, and its manual
+    from labkit.gui_env import run_event_loop
     from labkit.help import open_help
     from labkit.ui.excepthook import install_excepthook
     from labkit.ui.icons import apply_app_identity
@@ -206,7 +207,7 @@ def _launch_help(topic: str | None) -> None:
         print(_NO_DISPLAY_HINT, file=sys.stderr)
         raise SystemExit(1)
     install_excepthook(status_bar_errors(win), owner=win, message=error_line)
-    app.exec()
+    raise SystemExit(run_event_loop(app))
 
 
 def _describe(rest: list[str]) -> int:

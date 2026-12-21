@@ -117,6 +117,8 @@ def started(monkeypatch):
     monkeypatch.setattr(module, "sanitize_input_method_environment", lambda: None)
     monkeypatch.setattr(module, "apply_saved_theme", lambda *args, **kwargs: None)
     monkeypatch.setattr(QApplication, "exec", lambda *args: 0)
+    # The window is looked at after the loop, so it is not deleted as it ends.
+    monkeypatch.setattr(module, "run_event_loop", lambda app: app.exec())
     name_before, icon_before = app.applicationName(), app.windowIcon()
 
     def start(argv: list[str], environ: dict[str, str] | None = None):

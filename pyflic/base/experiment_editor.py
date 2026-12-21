@@ -148,7 +148,7 @@ from .filing_offer import FilingNotice, ask_new_folder_name
 from . import ui  # noqa: F401 - pyFLIC's choices for the UI kit
 from .ui import error_line, status_bar_errors
 from labkit.ui.excepthook import install_excepthook
-from labkit.gui_env import sanitize_input_method_environment
+from labkit.gui_env import run_event_loop, sanitize_input_method_environment
 from labkit.ui.icons import apply_app_identity
 from labkit.ui.theme import Category, apply_saved_theme
 from labkit.ui.widgets import ActionButton, Card, TopBar
@@ -2319,7 +2319,7 @@ def launch() -> None:
     window = ExperimentEditor(initial_path=target, person=person)
     install_excepthook(status_bar_errors(window), owner=window, message=error_line)
     window.show()
-    sys.exit(app.exec())
+    raise SystemExit(run_event_loop(app))
 
 
 if __name__ == "__main__":

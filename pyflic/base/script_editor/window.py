@@ -666,9 +666,11 @@ def launch(config_path: str | Path) -> None:
     """
     import sys
 
+    from labkit.gui_env import run_event_loop
+
     app = QApplication.instance() or QApplication(sys.argv)
     apply_app_identity(app)
     apply_saved_theme(app)
     win = ScriptEditorWindow(Path(config_path))
     win.show()
-    raise SystemExit(app.exec())
+    raise SystemExit(run_event_loop(app))

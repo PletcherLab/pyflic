@@ -93,7 +93,7 @@ from .design_form import (  # noqa: F401 - each still importable from here
 from . import ui  # noqa: F401 - pyFLIC's choices for the UI kit
 from .ui import error_line, status_bar_errors
 from labkit.ui.excepthook import install_excepthook
-from labkit.gui_env import sanitize_input_method_environment
+from labkit.gui_env import run_event_loop, sanitize_input_method_environment
 from labkit.ui.icons import apply_app_identity, icon
 from labkit.ui.theme import Category, apply_saved_theme, resolved_mode, toggle_theme
 from labkit.ui.widgets import ActionButton, Card, TopBar
@@ -3972,7 +3972,7 @@ def launch() -> None:
     win = FLICConfigEditor(initial_path=initial_path)
     install_excepthook(status_bar_errors(win), owner=win, message=error_line)
     win.show()
-    sys.exit(app.exec())
+    raise SystemExit(run_event_loop(app))
 
 
 if __name__ == "__main__":
