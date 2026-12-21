@@ -581,3 +581,51 @@ def test_on_test_experiment_small_each_job_runs_twice_alike_and_writes_only_ther
         again = quiet(job, rec)
         assert again["result"] == first[job]["result"]
     assert_same_outputs(outputs(rec), tables)
+
+
+# --------------------------------------------------------------------------- the AI narrative
+
+NARRATIVE = "A saved narrative the report must carry: marker 4417."
+
+
+def _with_narrative(root: Path) -> Path:
+    """*root*, a Project combined, with a saved AI narrative beside its
+    Combined Analysis (written by hand: no provider is asked)."""
+    from pyflic.base.ai import narrative_path
+    from pyflic.base.project import Project
+
+    proj = Project(str(root))
+    assert quiet(proj.run_all, make_reports=False) == []
+    quiet(proj.build_combined_analysis)
+    path = Path(narrative_path(proj))
+    path.write_text(NARRATIVE + "\n", encoding="utf-8")
+    return path
+
+
+def test_the_report_job_puts_a_saved_narrative_into_the_project_report(tmp_path):
+    """The Lab Hub's APP_FAULTS_PLAN, decision 8: ai/__init__.py says the
+    report embeds the narrative while its file exists."""
+    root = project(tmp_path / "P")
+    _with_narrative(root)
+    answer = quiet(report_job, root)
+    assert answer["ok"], errors(answer)
+    text = Path(answer["result"]["markdown"]).read_text(encoding="utf-8")
+    assert NARRATIVE in text and "AI summary" in text
+
+
+def test_pyflic_report_puts_a_saved_narrative_into_the_project_report(tmp_path):
+    root = project(tmp_path / "P")
+    _with_narrative(root)
+    done = _run("report", str(root))
+    assert done.returncode == 0, done.stderr[-2000:]
+    text = (root / "P_report.md").read_text(encoding="utf-8")
+    assert NARRATIVE in text
+
+
+def test_a_project_report_without_a_narrative_has_no_ai_summary(tmp_path):
+    root = project(tmp_path / "P")
+    path = _with_narrative(root)
+    path.unlink()
+    answer = quiet(report_job, root)
+    assert answer["ok"], errors(answer)
+    assert "AI summary" not in Path(answer["result"]["markdown"]).read_text(encoding="utf-8")

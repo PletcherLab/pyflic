@@ -138,3 +138,20 @@ def test_a_closed_hub_stops_listening(hubs, project_root):
     assert hub._report_listener in rm._listeners
     hub.close()
     assert hub._report_listener not in rm._listeners
+
+
+def test_create_report_puts_a_saved_narrative_into_the_project_report(hubs, project_root):
+    """The Lab Hub's APP_FAULTS_PLAN, decision 8: the narrative a Project
+    has saved goes into its report while the file exists."""
+    from pyflic.base.ai import narrative_path
+    from pyflic.base.project import Project
+
+    proj = Project(str(project_root))
+    _quiet(proj.build_combined_analysis)
+    marker = "A saved narrative the Hub's report must carry: marker 9031."
+    Path(narrative_path(proj)).write_text(marker + "\n", encoding="utf-8")
+    hub = hubs(project_root)
+    hub._project_report()
+    _finish(hub)
+    text = (project_root / "proj_report.md").read_text(encoding="utf-8")
+    assert marker in text and "AI summary" in text

@@ -849,7 +849,7 @@ class ProjectDesignDialog(QDialog):
         if not os.path.isdir(path):
             self._warn(
                 f"'{directory}' is not a folder on disk.\n\nInitializing "
-                "works on a folder you already have; use 'Create Project…' to "
+                "works on a folder you already have; use 'Create project…' to "
                 "make a new one.")
             return None
         if project_mod.is_project_dir(path):

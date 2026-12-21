@@ -15,8 +15,9 @@ In the Analysis Hub, **Experiment editor** in the [Tools panel](app-hub.md#tools
 opens it on the loaded member's config; right-click any member in the members table and
 choose **Edit…** (or the same button in
 [Member configs…](concepts-project.md#the-member-configs-dialog)) to open that member's.
-The editor has no F1 or `?` of its own: this topic is in the help window's list under
-*Applications*.
+In the editor, F1, or the `?` at the right of its title bar, opens the part of this topic
+for the tab showing (*About*, *Design* or *Chambers*), and each card, the Chambers tab and
+the bar about loose files have a `?` of their own.
 
 **Opened for a person.** The lab's Lab Hub opens the editor for whoever is using it, by
 their lab handle: `--person HANDLE`, before or after the folder, or else the environment
@@ -159,7 +160,7 @@ everything but the design.
 - **Experiment Type** and **Chamber Layout**: as in the Config Editor. A type that fixes
   the layout says so beside it.
 - **Well A** and **Well B**: what each well held, for a two-well layout.
-- **Control Level**: shown for a type that compares every level of a factor with a
+- **Control level**: shown for a type that compares every level of a factor with a
   control.
 - **Design factors**: each factor, its **kind** (genotype, treatment, diet, condition, sex
   or other) and its levels, comma-separated. See [Factorial designs](config-factors.md).

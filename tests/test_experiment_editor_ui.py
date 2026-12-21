@@ -1109,7 +1109,7 @@ def test_a_lab_types_control_level_is_part_of_the_design_taken(app, tmp_path, mo
             widget.load_dict({"id": 1}, 2)
         asked = _questions(monkeypatch, QMessageBox.StandardButton.No)
         assert editor.start_from(earlier) is False
-        assert len(asked) == 1 and "Control Level: Gr5a → w1118" in asked[0]
+        assert len(asked) == 1 and "Control level: Gr5a → w1118" in asked[0]
         assert editor.control_edit.text() == "Gr5a"
     finally:
         editor.close()

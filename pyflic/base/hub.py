@@ -677,8 +677,9 @@ class AnalysisHubWindow(QMainWindow):
         ## that is open, so it spans its own full-width row.
         validate_btn = ActionButton("Validate YAMLs", Category.NEUTRAL, "lint")
         validate_btn.setToolTip(
-            "Check this Project's project.yaml and every member's "
-            "flic_config.yaml — parse errors and semantic problems alike.  "
+            "Check that this Project's project.yaml and every member's "
+            "flic_config.yaml parse, and that each is a mapping at its top.  "
+            "It checks no setting: loading or Run analysis does.  "
             "Results go to the log.  (With no Project open, the current "
             "selection is checked instead.)")
         ## Explicitly the Project's scope: the Tools-panel validator follows
@@ -792,7 +793,8 @@ class AnalysisHubWindow(QMainWindow):
             "flic_config.yaml: any loose recording is filed into data/, with "
             "its Program.txt, Messages.csv and Baselines.csv (everything else loose goes "
             "into extra_files/), the config is "
-            "scaffolded from the design, and the config editor opens on it.")
+            "scaffolded from the design, and the Experiment Editor opens on "
+            "it.")
         self.init_member_btn.clicked.connect(self._initialize_member_folder)
         self.scaffold_btn = ActionButton("Member configs…", Category.NEUTRAL,
                                          "config")
@@ -893,8 +895,8 @@ class AnalysisHubWindow(QMainWindow):
                                              "report")
         self.view_reports_btn.setToolTip(
             "Open the Project Report, and each member's own report, in the "
-            "system PDF viewer — those of the Slice the Experiments card "
-            "shows.")
+            "system PDF viewer, and each one's Markdown copy as a tab beside "
+            "Output — those of the Slice the Experiments card shows.")
         self.view_reports_btn.clicked.connect(self._view_reports)
         buttons.append(self.view_reports_btn)
         sheet_btn = ActionButton("Apply exclusion sheet…", Category.NEUTRAL,
@@ -919,9 +921,10 @@ class AnalysisHubWindow(QMainWindow):
         buttons.append(editor_btn)
         render_btn = ActionButton("Render figures", Category.NEUTRAL, "plot")
         render_btn.setToolTip(
-            "Re-render the curated figures straight from plot_specs.yaml "
-            "into figures/ — the headless equivalent of the Plot editor's "
-            "save buttons.")
+            "Render every figure the Project's data supports into figures/, "
+            "each drawn by its Spec in plot_specs.yaml or, with none, by its "
+            "default — the headless equivalent of the Plot editor's save "
+            "buttons.")
         render_btn.clicked.connect(self._render_figures)
         buttons.append(render_btn)
         ## The project-level entry point for the narrative, so it stays
@@ -2699,13 +2702,15 @@ class AnalysisHubWindow(QMainWindow):
                     "Build combined analysis", lambda _r: self.refresh())
 
     def _project_report(self) -> None:
-        """The Project Report of the whole recording and of every Slice."""
+        """The Project Report of the whole recording and of every Slice,
+        with the saved AI narrative while there is one."""
         if not self._require_project():
             return
         from .project_report import write_all_project_reports
 
         project = self.project
-        self._start(lambda: write_all_project_reports(project, log=print),
+        self._start(lambda: write_all_project_reports(project, ai_summary=True,
+                                                      log=print),
                     "Create project report", lambda _r: self.refresh())
 
     def _render_figures(self) -> None:
@@ -2889,16 +2894,16 @@ class AnalysisHubWindow(QMainWindow):
         if not chosen:
             QMessageBox.information(
                 self, "Copy config",
-                "No file chosen — opening the scaffolded config in the config "
-                "editor instead.")
+                "No file chosen — opening the scaffolded config in the "
+                "Experiment Editor instead.")
             return False
         source = Path(chosen)
         target = directory / project_mod.CONFIG_FILENAME
         if source.resolve() == target.resolve():
             QMessageBox.warning(
                 self, "Copy config",
-                f"That is '{name}'s own config.\n\nOpening it in the config "
-                "editor instead.")
+                f"That is '{name}'s own config.\n\nOpening it in the "
+                "Experiment Editor instead.")
             return False
         import yaml as _yaml
 
@@ -2908,7 +2913,7 @@ class AnalysisHubWindow(QMainWindow):
             QMessageBox.warning(
                 self, "Copy config",
                 f"'{source.name}' could not be read:\n{err}\n\nOpening the "
-                "scaffolded config in the config editor instead.")
+                "scaffolded config in the Experiment Editor instead.")
             return False
         ## Checked BEFORE it is written: a non-conforming member makes the
         ## whole Project refuse to load, and the copy would then have to be
@@ -2921,7 +2926,7 @@ class AnalysisHubWindow(QMainWindow):
                 + "\n  - ".join(problems[:6])
                 + ("\n  - …" if len(problems) > 6 else "")
                 + "\n\nNothing was copied.  Opening the scaffolded config in "
-                "the config editor instead.")
+                "the Experiment Editor instead.")
             return False
         ## data_folder: names the source member's own recording (ADR-0021):
         ## copied, it would make this member a duplicate of that one, or —
@@ -2977,7 +2982,7 @@ class AnalysisHubWindow(QMainWindow):
         """The member's folder exists but its config does not: file what is
         loose in it, scaffold the config, and open the editor.
 
-        Filing first, config second: the config editor's view of the member
+        Filing first, config second: the Experiment Editor's view of the member
         (and every analysis after it) reads ``data/``, so a recording still
         sitting at the root would make the freshly configured member look
         empty.

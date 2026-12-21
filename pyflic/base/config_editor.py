@@ -2088,7 +2088,7 @@ class FLICConfigEditor(QMainWindow):
             "control_level — the level of the type's control factor every other "
             "level is compared with.")
         self._control_level_row = self._exp_form.rowCount()
-        self._exp_form.addRow("Control Level:", _with_help(
+        self._exp_form.addRow("Control level:", _with_help(
             self._control_level_edit, "concepts-experiment-types#control-comparisons",
             "The Treatment control every other level is compared with"))
 
@@ -3849,25 +3849,45 @@ class FLICConfigEditor(QMainWindow):
             )
             return
 
-        # If a script editor is already open for any path, bring it forward
-        # (and retarget it if the user has since opened a different yaml).
-        existing = self._script_editor_window
+        ## One Script Editor at a time, on the file this editor has open.  On
+        ## that file it is brought forward.  After Save As or Open it edits
+        ## the old file, so it is closed (it asks first about unsaved
+        ## scripts) and one opens on the new file; a close called off keeps
+        ## it, on its own file, and brings it forward.
+        target = Path(self._current_path).expanduser().resolve()
+        existing = self._live_script_editor()
         if existing is not None:
-            try:
+            if Path(existing._config_path) == target:
                 existing.raise_()
                 existing.activateWindow()
                 return
-            except RuntimeError:
-                # Underlying C++ object has been destroyed — fall through.
-                self._script_editor_window = None
+            if not existing.close():
+                existing.raise_()
+                existing.activateWindow()
+                return
+            self._script_editor_window = None
 
         from .script_editor import ScriptEditorWindow
 
-        win = ScriptEditorWindow(self._current_path, parent=self)
+        win = ScriptEditorWindow(target, parent=self)
         win.setAttribute(Qt.WidgetAttribute.WA_DeleteOnClose)
-        win.destroyed.connect(lambda: setattr(self, "_script_editor_window", None))
+        ## No destroyed handler: one that reached back into this editor ran
+        ## while Python tore both down and aborted the process.  Whether the
+        ## window is still there is asked when it is needed instead.
         self._script_editor_window = win
         win.show()
+
+    def _live_script_editor(self):
+        """The Script Editor this editor opened, while it still exists."""
+        win = self._script_editor_window
+        if win is None:
+            return None
+        from PyQt6 import sip
+
+        if sip.isdeleted(win):
+            self._script_editor_window = None
+            return None
+        return win
 
     def _toggle_theme(self) -> None:
         toggle_theme(button=self._btn_theme)

@@ -95,7 +95,7 @@ from labkit.ui.widgets import ActionButton, Card, OutputLog, TopBar
 from . import slices as slices_mod
 from labkit.ui.excepthook import install_excepthook
 from labkit.gui_env import run_event_loop, sanitize_input_method_environment
-from labkit.ui.widgets import NoWheelComboBox
+from labkit.ui.widgets import CornerFittingTabBar, NoWheelComboBox
 
 
 # ───────────────────────────────────────────────────────────────────────────
@@ -926,39 +926,86 @@ class LoadTab(QtWidgets.QWidget):
             self._status_label.setText(f"Could not launch pyflic-config: {exc}")
 
     def _on_reload_config(self) -> None:
-        """Re-read flic_config.yaml and print a summary to the log."""
+        """Re-read flic_config.yaml and print a summary to the log.
+
+        Read as a load reads it: the config the folder's layout names (its
+        own, or its recording's through ``flic_member.yaml``), a ``dfms:``
+        written as a list or keyed by DFM id, and for a Project's member the
+        design's ``global:`` with the member's own keys on top.  The Chamber
+        Layout is the one the Experiment Type gives; exclusions live in
+        ``remove_chambers.csv``, not here.  Nothing loaded changes.
+        """
         p = self._current_experiment_dir()
+        from . import analysis_settings
+        from . import experiment_types as _experiment_types
         from .layout import config_path as _config_path
+        from .project import design_for_member
 
         config_path = Path(_config_path(p))
         if not config_path.exists():
             self._append_log(f"[Reload] flic_config.yaml not found in {p}")
             return
         try:
-            cfg = yaml.safe_load(config_path.read_text(encoding="utf-8"))
+            cfg = yaml.safe_load(config_path.read_text(encoding="utf-8-sig"))
         except Exception as exc:
             self._append_log(f"[Reload] Could not parse flic_config.yaml: {exc}")
             return
+        if not isinstance(cfg, dict):
+            self._append_log(f"[Reload] {config_path} is not a mapping at its top")
+            return
 
-        g      = cfg.get("global", {}) or {}
-        params = g.get("params", {}) or {}
-        dfms   = cfg.get("dfms", []) or []
-        lines  = [
-            f"[Reload] {config_path}",
-            f"  experiment_type : {g.get('experiment_type', '(not set)')}",
-            f"  chamber_size    : {params.get('chamber_size', '(not set)')}",
-            f"  pi_direction    : {params.get('pi_direction', '(not set)')}",
+        own = analysis_settings.stated_global(cfg.get("global"))
+        design_global, project_yaml = design_for_member(p)
+        merged = dict(design_global or {})
+        merged.update(own)
+
+        def where(key: str) -> str:
+            if key in own or not design_global or key not in design_global:
+                return ""
+            return "  (from the Project's design)"
+
+        type_name = merged.get("experiment_type")
+        try:
+            exp_type = _experiment_types.get_experiment_type(type_name, p)
+            layout = exp_type.resolve_chamber_layout(merged)
+        except Exception as exc:  # noqa: BLE001 - a summary, not a check
+            layout = f"(unknown: {exc})"
+        params = merged.get("params", merged.get("parameters")) or {}
+        params = params if isinstance(params, dict) else {}
+        layout_from = "chamber_layout" if "chamber_layout" in merged else "experiment_type"
+        own_params = own.get("params", own.get("parameters")) or {}
+        own_params = own_params if isinstance(own_params, dict) else {}
+
+        nodes = cfg.get("dfms", cfg.get("DFMs")) or []
+        if isinstance(nodes, dict):
+            dfms = [(key, node) for key, node in nodes.items()]
+        elif isinstance(nodes, list):
+            dfms = [((node.get("id", node.get("ID", "?")) if isinstance(node, dict) else "?"),
+                     node) for node in nodes]
+        else:
+            dfms = []
+
+        lines = [f"[Reload] {config_path}"]
+        if project_yaml:
+            lines.append(f"  design          : {project_yaml}")
+        lines += [
+            f"  experiment_type : {type_name if type_name else '(not set: Custom)'}"
+            f"{where('experiment_type')}",
+            f"  chamber_layout  : {layout}{where(layout_from)}",
+            f"  pi_direction    : {params.get('pi_direction', '(not set)')}"
+            f"{'' if 'pi_direction' in own_params or 'pi_direction' not in params else where('params')}",
             f"  DFMs defined    : {len(dfms)}",
         ]
-        for dfm_node in dfms:
-            if not isinstance(dfm_node, dict):
+        for dfm_id, node in dfms:
+            if not isinstance(node, dict):
                 continue
-            dfm_id   = dfm_node.get("id", "?")
-            chambers = dfm_node.get("chambers", {}) or {}
-            excluded = dfm_node.get("excluded_chambers", []) or []
-            n_ch     = len(chambers) if isinstance(chambers, dict) else len(chambers)
-            excl_str = f"  excluded: {excluded}" if excluded else ""
-            lines.append(f"    DFM {dfm_id}: {n_ch} chamber(s){excl_str}")
+            chambers = node.get("chambers", {}) or {}
+            n_ch = len(chambers) if isinstance(chambers, (dict, list)) else 0
+            dfm_params = node.get("params") or {}
+            side = (dfm_params.get("pi_direction")
+                    if isinstance(dfm_params, dict) else None)
+            extra = f"  pi_direction: {side}" if side else ""
+            lines.append(f"    DFM {dfm_id}: {n_ch} chamber(s){extra}")
 
         self._append_log("\n".join(lines))
         self._status_label.setText("Config reloaded — see log.")
@@ -1085,8 +1132,9 @@ class FeedingSummaryTab(QtWidgets.QWidget):
         clear_all_btn.clicked.connect(lambda: self._set_all_and_sync(False))
         auto_filter_btn = ActionButton("Auto Filter", Category.QC, icon_name="qc")
         auto_filter_btn.setToolTip(
-            "Apply the auto-removal cutoffs under global.constants in flic_config.yaml "
-            "(or the type's defaults) to tick the chambers that fail them."
+            "Apply the auto-removal cutoffs under global.constants in flic_config.yaml, "
+            "or for a Project's member under design.global.constants in project.yaml "
+            "(or the type's defaults), to tick the chambers that fail them."
         )
         auto_filter_btn.clicked.connect(self.auto_filter_requested)
         criteria_btn = ActionButton("View Criteria", Category.TOOLS, icon_name="info")
@@ -2025,36 +2073,6 @@ _OPTO_DETAIL_HELP: dict[str, str] = {
 }
 
 
-class _CornerFittingTabBar(QtWidgets.QTabBar):
-    """A tab bar whose tabs are at least as tall as its tab widget's corner.
-
-    QTabWidget gives a corner widget no more height than the tab bar's, so the
-    36-pixel ``?`` (pyLabKit's since 2026-12-20) lost its top pixel and hung
-    over the pane below the 29-pixel tabs.  The tabs grow to the corner's
-    height instead; a corner no taller than a tab leaves them as they were.
-
-    The idea is pyLabKit's ``labkit.ui.widgets._CornerFittingTabBar`` (the
-    ``PlotDock``'s tab bar, HI1), which is private there; copied small, and
-    listed in ``MIRRORED.md``.  One difference: the corner here is the button
-    itself, whose fixed size (36) is larger than its size hint (35), so the
-    height asked for is the larger of the two.
-    """
-
-    def tabSizeHint(self, index: int) -> QSize:  # noqa: N802 (Qt naming)
-        hint = super().tabSizeHint(index)
-        tabs = self.parentWidget()
-        corner = (tabs.cornerWidget(Qt.Corner.TopRightCorner)
-                  if isinstance(tabs, QtWidgets.QTabWidget) else None)
-        if corner is not None and not corner.isHidden():
-            # QTabWidget bounds its corner by the tab bar's height less the tab
-            # bar base's, which differs between styles (1 in Fusion, 2 in Windows).
-            base = tabs.style().pixelMetric(
-                QtWidgets.QStyle.PixelMetric.PM_TabBarBaseHeight, None, tabs)
-            wanted = corner.sizeHint().expandedTo(corner.minimumSize()).height()
-            hint.setHeight(max(hint.height(), wanted + base))
-        return hint
-
-
 def _follow_tabs(tabs: QtWidgets.QTabWidget, refs: dict[str, str],
                  default: str):
     """One ``?`` in *tabs*' corner that opens the help of the tab showing;
@@ -2066,7 +2084,7 @@ def _follow_tabs(tabs: QtWidgets.QTabWidget, refs: dict[str, str],
         return None
     if tabs.count() == 0:
         # Before any tab, which a replaced tab bar would lose.
-        tabs.setTabBar(_CornerFittingTabBar(tabs))
+        tabs.setTabBar(CornerFittingTabBar(tabs))
     tabs.setCornerWidget(button, Qt.Corner.TopRightCorner)
 
     def follow(index: int) -> None:
@@ -2229,10 +2247,12 @@ class MainWindow(QtWidgets.QMainWindow):
         ## whose fast path skips the Load tab (and its QC run) entirely.
         self._btn_run_qc = ActionButton("Run QC", Category.QC, icon_name="qc")
         self._btn_run_qc.setToolTip(
-            "Compute the QC bundle for the loaded experiment — integrity, "
-            "data breaks, bleeding, and the Raw / Baselined / Cumulative "
-            "Licks plots — and refresh the DFM tabs.  Progress streams to "
-            "the Load tab's log.")
+            "Write the QC reports of the loaded experiment into its qc/ "
+            "folder — integrity, data breaks, the Raw / Baselined / "
+            "Cumulative Licks plots, and, where the experiment has them, "
+            "simultaneous feeding, bleeding, the opto light QC and its "
+            "figures, and the Program timeline — and refresh the DFM tabs.  "
+            "Progress streams to the Load tab's log.")
         self._btn_run_qc.setEnabled(False)
         self._btn_run_qc.clicked.connect(self._on_run_qc)
         self._top_bar.add_right(self._btn_run_qc)
@@ -2435,8 +2455,8 @@ class MainWindow(QtWidgets.QMainWindow):
         self.statusBar().showMessage(
             "Recomputed feeding/tasting with new parameters"
             + (" and the opto light QC" if self._opto_tab is not None else "")
-            + ".  QC plots reflect original disk-cached images; re-run "
-              "write_qc_reports to refresh them."
+            + ".  QC plots reflect original disk-cached images; press "
+              "Run QC to refresh them."
         )
 
     # ------------------------------------------------------------------
@@ -2548,7 +2568,9 @@ class MainWindow(QtWidgets.QMainWindow):
             summary = (
                 "Auto filter has not been run yet.\n\n"
                 "Click 'Auto Filter' to apply the auto-removal cutoffs\n"
-                "under global.constants in flic_config.yaml."
+                "under global.constants in flic_config.yaml, or for a\n"
+                "Project's member under design.global.constants in\n"
+                "project.yaml."
             )
 
         dlg = QtWidgets.QDialog(self)
@@ -2632,7 +2654,8 @@ class MainWindow(QtWidgets.QMainWindow):
             constants = (self._exp.global_constants or {})
             if not constants:
                 self.statusBar().showMessage(
-                    "Auto filter: no cutoffs under global.constants in flic_config.yaml — "
+                    "Auto filter: no cutoffs under global.constants in flic_config.yaml "
+                    "(for a Project's member, design.global.constants in project.yaml) — "
                     "no chambers removed." + kept
                 )
             elif found:

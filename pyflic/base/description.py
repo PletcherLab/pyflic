@@ -1487,7 +1487,7 @@ class Form:
         for label, here, value in (
                 ("Well A", self.well_a, wells.get("A")),
                 ("Well B", self.well_b, wells.get("B")),
-                ("Control Level", self.control, theirs.get("control_level"))):
+                ("Control level", self.control, theirs.get("control_level"))):
             here, there = here.strip(), about_mod._text(value)
             if here and here != there:
                 changes.append(f"{label}: {here} → {there or 'none'}")

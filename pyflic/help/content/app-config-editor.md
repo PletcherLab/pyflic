@@ -33,6 +33,8 @@ own section, and every detection parameter a `?` that opens
 [Parameter reference](reference-parameters.md) at that parameter, so you can read what a
 value does without leaving the form. **File → Script Editor…** (Ctrl+E), or the scripts
 button in the top bar, opens the [Script Editor](scripts-editor.md) on the saved file.
+After **Save As…** or **Open…** it opens on the new file: the one still open on the old file
+closes first, asking about unsaved scripts, and stays if you cancel.
 
 ## The two tabs
 
@@ -77,7 +79,7 @@ the save (see [Exclusion Groups and Slices](#exclusion-groups-and-slices)).
 - **Well A** and **Well B** — the names of the two wells, for a two-well layout.
 - **Transform Licks** — the 0.25-power transform of lick counts; see
   [The lick transform](concepts-metrics.md#the-lick-transform).
-- **Control Level** — shown for a type with a Treatment control: the level of its control
+- **Control level** — shown for a type with a Treatment control: the level of its control
   factor that every other level is compared with. See
   [Control comparisons](concepts-experiment-types.md#control-comparisons).
 - **Optogenetics** — `auto`, `yes` or `no`: whether the optogenetic light QC runs. Each

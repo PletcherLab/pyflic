@@ -104,7 +104,9 @@ PROJECT_ACTIONS: list[ProjectAction] = [
         params=[
             Param(key="ai_summary", label="Include AI narrative", type="bool",
                   default=False,
-                  note="Requires a provider API key in .env."),
+                  note="Includes the narrative already saved (analysis/"
+                       "ai_summary.txt), while it exists; needs no API key. "
+                       "Generating one (generate_ai_narrative) does."),
         ],
         notes="Builds the Combined Analysis first if it is missing, so this "
               "one action is the whole Create-report button.",
