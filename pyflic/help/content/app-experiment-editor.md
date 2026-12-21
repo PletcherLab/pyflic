@@ -160,7 +160,7 @@ everything but the design.
 - **Experiment Type** and **Chamber Layout**: as in the Config Editor. A type that fixes
   the layout says so beside it.
 - **Well A** and **Well B**: what each well held, for a two-well layout.
-- **Control Level**: shown for a type that compares every level of a factor with a
+- **Control level**: shown for a type that compares every level of a factor with a
   control.
 - **Design factors**: each factor, its **kind** (genotype, treatment, diet, condition, sex
   or other) and its levels, comma-separated. See [Factorial designs](config-factors.md).

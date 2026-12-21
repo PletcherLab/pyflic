@@ -843,7 +843,7 @@ class ExperimentEditor(QMainWindow):
         self.control_edit = QLineEdit()
         self.control_edit.setMaximumWidth(220)
         self._control_row = self.design_form.rowCount()
-        self.design_form.addRow("Control Level:", self.control_edit)
+        self.design_form.addRow("Control level:", self.control_edit)
         self.type_needs = QLabel("")
         self.type_needs.setObjectName("PyflicCardSubtitle")
         self.type_needs.setWordWrap(True)
@@ -1795,7 +1795,7 @@ class ExperimentEditor(QMainWindow):
         for label, edit, value in (
                 ("Well A", self.well_a_edit, wells.get("A")),
                 ("Well B", self.well_b_edit, wells.get("B")),
-                ("Control Level", self.control_edit, theirs.get("control_level"))):
+                ("Control level", self.control_edit, theirs.get("control_level"))):
             here, there = _text(edit), about_mod._text(value)
             if here and here != there:
                 changes.append(f"{label}: {here} → {there or 'none'}")
