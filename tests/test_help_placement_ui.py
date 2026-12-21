@@ -524,6 +524,23 @@ def test_a_followed_tab_bar_is_as_tall_as_its_help_button(app):
         tabs.deleteLater()
 
 
+def test_a_followed_tab_bar_is_pylabkits_not_a_copy(app):
+    """pyLabKit made its tab bar public (the Lab Hub's AF-kit), so the QC
+    Viewer imports it and keeps no copy (APP_FAULTS_PLAN, decision 15)."""
+    from PyQt6.QtWidgets import QTabWidget
+
+    from labkit.ui.widgets import CornerFittingTabBar
+    from pyflic.base import qc_viewer
+
+    tabs = QTabWidget()
+    try:
+        qc_viewer._follow_tabs(tabs, qc_viewer._DFM_SUBTAB_HELP, "app-qc-viewer#the-dfm-tabs")
+        assert type(tabs.tabBar()) is CornerFittingTabBar
+        assert not hasattr(qc_viewer, "_CornerFittingTabBar")
+    finally:
+        tabs.deleteLater()
+
+
 def test_the_viewers_tab_corners_hold_their_help_button_whole(viewer, app):
     win = viewer
     win.resize(1200, 800)

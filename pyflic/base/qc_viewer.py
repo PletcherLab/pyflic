@@ -95,7 +95,7 @@ from labkit.ui.widgets import ActionButton, Card, OutputLog, TopBar
 from . import slices as slices_mod
 from labkit.ui.excepthook import install_excepthook
 from labkit.gui_env import run_event_loop, sanitize_input_method_environment
-from labkit.ui.widgets import NoWheelComboBox
+from labkit.ui.widgets import CornerFittingTabBar, NoWheelComboBox
 
 
 # ───────────────────────────────────────────────────────────────────────────
@@ -2073,36 +2073,6 @@ _OPTO_DETAIL_HELP: dict[str, str] = {
 }
 
 
-class _CornerFittingTabBar(QtWidgets.QTabBar):
-    """A tab bar whose tabs are at least as tall as its tab widget's corner.
-
-    QTabWidget gives a corner widget no more height than the tab bar's, so the
-    36-pixel ``?`` (pyLabKit's since 2026-12-20) lost its top pixel and hung
-    over the pane below the 29-pixel tabs.  The tabs grow to the corner's
-    height instead; a corner no taller than a tab leaves them as they were.
-
-    The idea is pyLabKit's ``labkit.ui.widgets._CornerFittingTabBar`` (the
-    ``PlotDock``'s tab bar, HI1), which is private there; copied small, and
-    listed in ``MIRRORED.md``.  One difference: the corner here is the button
-    itself, whose fixed size (36) is larger than its size hint (35), so the
-    height asked for is the larger of the two.
-    """
-
-    def tabSizeHint(self, index: int) -> QSize:  # noqa: N802 (Qt naming)
-        hint = super().tabSizeHint(index)
-        tabs = self.parentWidget()
-        corner = (tabs.cornerWidget(Qt.Corner.TopRightCorner)
-                  if isinstance(tabs, QtWidgets.QTabWidget) else None)
-        if corner is not None and not corner.isHidden():
-            # QTabWidget bounds its corner by the tab bar's height less the tab
-            # bar base's, which differs between styles (1 in Fusion, 2 in Windows).
-            base = tabs.style().pixelMetric(
-                QtWidgets.QStyle.PixelMetric.PM_TabBarBaseHeight, None, tabs)
-            wanted = corner.sizeHint().expandedTo(corner.minimumSize()).height()
-            hint.setHeight(max(hint.height(), wanted + base))
-        return hint
-
-
 def _follow_tabs(tabs: QtWidgets.QTabWidget, refs: dict[str, str],
                  default: str):
     """One ``?`` in *tabs*' corner that opens the help of the tab showing;
@@ -2114,7 +2084,7 @@ def _follow_tabs(tabs: QtWidgets.QTabWidget, refs: dict[str, str],
         return None
     if tabs.count() == 0:
         # Before any tab, which a replaced tab bar would lose.
-        tabs.setTabBar(_CornerFittingTabBar(tabs))
+        tabs.setTabBar(CornerFittingTabBar(tabs))
     tabs.setCornerWidget(button, Qt.Corner.TopRightCorner)
 
     def follow(index: int) -> None:
