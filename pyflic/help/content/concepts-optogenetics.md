@@ -50,12 +50,12 @@ light QC* group below it.
 ## Generations
 
 No data file states its firmware version. pyFLIC reads the shape of each DFM's file once, at
-load, and calls it the recording's **Generation**. A recording from DFM firmware 4.0.1 is
+load, and calls it the recording's **Generation**. A recording from DFM firmware 4.0.0 or later is
 **generation 3**. It records, on every row, the **Program Interval**, **Cycle** and
 **Paradigm** in force, and for each well its **Phase** (`A` in Acclimation, `M` after), its
 running **Activations**, its **Requirement** and **Progress** under a ratio Paradigm, and
 the milliseconds its LED was on (`OnMs`). The light QC reads those decisions instead of
-reconstructing them. A `BaselineSet` column names the set of baselines in the recording's
+reconstructing them. From PyMCU 4.0.1, a `BaselineSet` column names the set of baselines in the recording's
 `Baselines.csv` that each row's thresholds were measured from.
 
 Older recordings hold less, and this help notes where they differ:
@@ -527,13 +527,14 @@ rows (`OptoLightQC`, `OptoUnexplainedFraction`) until you exclude it by hand or 
 ## Outputs
 
 Basic analysis and the Hub's **Run QC** write, into the member's `qc/opto/` (the four
-tables are Run QC's *Opto light QC tables* item, the figure its *Light explained by licks*):
+tables, and `opto_baselines.csv` when it is written, are Run QC's *Opto light QC tables* item, the figure its *Light explained by licks*):
 
 | File | One row per | Holds |
 |---|---|---|
 | `opto_light_qc.csv` | linkage group | `Generation`, wells, trigger wells, chambers, their `Roles`, treatment, lit and unexplained time, onset, the contact evidence, `FirmwareEvents` and `PyflicEvents` under a ratio Paradigm (`FirmwareEvents` `NA` under `Counter: Contact`), `AcclimationActivations` and `AcclimationExpected`, the rule checks' columns (below), `LikelyCause`, `Flags`, `Verdict`, `Excluded` |
 | `opto_light_intervals.csv` | group × window | the window's printed `Interval`, and on generation 3, as the rows recorded it, `ProgramInterval`, `Cycle`, `Paradigm` and `ParadigmType`; its mode, the `HoldMs` it was judged with, its trigger wells, `LitSource`; lit, unexplained and contact time; feeding bouts and unlit ones |
 | `opto_light_events.csv` | light event | its `Well`, onset, end and duration, interval, `Phase`, the `RequirementMet` and `FirmwareEvents` behind it (`FirmwareEvents` `NA` under `Counter: Contact`), `UnexplainedSec`, `Explained`, `OverrunSec` (the light's time past the last lick plus the Hold), its `Source`, and on generation 3 the ledger's columns (below) |
+| `opto_baselines.csv` | well | written only when the data have PyMCU's Baseline columns: `DFM`, `Well`, `BaselineStart`, `BaselineEnd`, `BaselineMin`, `BaselineMax`, `BaselineMaxMove`, `Updates`, `CapCounts`, `ReachedCap` |
 | `opto_program.csv` | program interval | the program as read: the Paradigm's name and type (`ParadigmType`, as PyMCU spells it) with its settings (`HoldMs`, `ActivationMs`, `LockoutMs`, `Acclimation`, the Requirement series …, `NA` where the type has none), linkage, trigger wells, and for a PyMCU 3.x export the raw `F` and `P` it echoed (`LegacyF`, `LegacyP`) |
 | `opto_light_dfm<id>.png` | DFM | the QC figure, below |
 
@@ -687,7 +688,7 @@ they do. Under a type with the **Paired and yoked**
 asks Progressive Ratio's question of it: does the paired fly feed differently from a fly
 that got the same light for free? A Progressive Ratio experiment has its own
 [paired − yoked difference](concepts-progressive-ratio.md#statistics) instead, and a type
-without the module, such as Hedonic, has neither.
+without the module, such as Hedonic or Simple 12-well, has neither.
 
 - **`analysis/yoked_comparison.csv`**, written by basic analysis and by Run analysis's
   *Paired and yoked comparison* beside the light table, only when a yoked group exists (the
@@ -703,7 +704,10 @@ without the module, such as Hedonic, has neither.
 - **Paired and yoked**, in both reports after the light results: the differences by
   treatment, each tested against zero with the paired t-test (a one-sample t-test on the
   differences) and the Wilcoxon signed-rank test beside it, then compared between
-  treatments, one observation per group; a Project adds the mixed models. A figure plots
+  treatments, one observation per group; a Project adds the mixed models and, with
+  [the experiment as a factor](concepts-project.md#the-experiment-as-a-factor), a test with
+  the experiment as a fixed factor, and the figure's caption says whether the experiments
+  differ (the figure itself is never corrected). A figure plots
   each group's paired value against its yoked mean over the identity line. With one
   treatment, the one-treatment note replaces the comparison between treatments. When the
   type's [control comparison](concepts-experiment-types.md#control-comparisons) is Paired

@@ -65,10 +65,11 @@ From the `pyflic` folder, put `uv run` in front of each: `uv run pyflic qc my_ex
 | `pyflic` | Analysis Hub — the same as `pyflic hub` |
 | `pyflic hub [folder]` | Analysis Hub, opened on a Batch, a Project or an Experiment Directory |
 | `pyflic config [folder]` | Config Editor, on the folder's `flic_config.yaml` (or a YAML file you name; default: the current folder's, else an empty editor) |
+| `pyflic experiment [folder]` | Experiment Editor: one recording's About, design and chambers (default: the current folder); `--person HANDLE` opens it for a person |
 | `pyflic qc [experiment]` | QC Viewer on an Experiment Directory (default: the current folder) |
 | `pyflic plots [project]` | Plot Editor, on a Project's publication figures |
 | `pyflic help [topic]` | This help window |
-| `pyflic lint <folder>` | Validate every `flic_config.yaml` under the folder, and report old layouts; with `--json`, the same findings as JSON |
+| `pyflic lint <folder>` | Validate every `flic_config.yaml` under the folder (or one config you name), report old layouts, and name every script a run would refuse; with `--json`, the same findings as JSON |
 | `pyflic inspect <folder>` | Say what a folder is, as JSON: a recording, an Experiment Directory, a member, a Project; its DFMs, its config and its files |
 | `pyflic experiment-types [folder]` | List the Experiment Types and Chamber Layouts a config can name, as JSON |
 | `pyflic describe show <folder>` | Say a recording's description as JSON: its About, design and chambers, what the Experiment Editor's Save would warn about, and what is still missing |
@@ -77,12 +78,12 @@ From the `pyflic` folder, put `uv run` in front of each: `uv run pyflic qc my_ex
 | `pyflic project init <folder>` | Make a Project of a folder of recordings, as **Initialize existing directory…** does; a dry run unless `--commit` |
 | `pyflic project create <folder> --recording R …` | Make a new Project whose members read recordings where they are, each through a `flic_member.yaml`; a dry run unless `--commit` |
 | `pyflic run-qc <folder>` | Run QC on a recording, or on every member of a Project, as **Run QC** does, and say what it found and wrote |
-| `pyflic run-analysis <folder>` | Run the analysis, as **Run analysis** does (on a Project, **Analyze all** and then **Combine**), and say what it wrote |
+| `pyflic run-analysis <folder> [--binsize MIN]` | Run the analysis, as **Run analysis** does (on a Project, **Analyze all** and then **Combine**), and say what it wrote; `--binsize` is the Bin size, 0.5 to 600 minutes, 30 by default |
 | `pyflic report <folder>` | Write the PDF report of a Project or an Experiment Directory; with `--json`, say what it wrote |
-| `pyflic batch <folder> [script]` | Run the designated Project Script in every Project under the folder |
+| `pyflic batch <folder> [script]` | Run the designated Project Script in every Project under the folder; exits 1 when any Project did not complete |
 | `pyflic clear-cache <experiment>` | Remove an Experiment Directory's cached feeding summaries |
 | `pyflic skill` | Print pyFLIC's own Skill for Claude, the text of its `SKILL.md`, as JSON |
-| `pyflic version` | Print the installed version |
+| `pyflic version` | Print the installed version; with `--json`, the name, version and commit |
 | `pyflic-types [type]` | Experiment Type Editor, on the shipped types and your lab's library (optionally opened on one type) |
 
 `pyflic inspect`, `pyflic experiment-types`, `pyflic describe show`, `pyflic skill` and

@@ -14,6 +14,7 @@ my_experiment/
     DFM2_0.csv
     Messages.csv          <-- optional: what the MCU logged while it recorded
     Program.txt           <-- optogenetic recordings: the program the MCU exported
+    Baselines.csv         <-- optional: the baselines PyMCU measured, when it wrote them
 ```
 
 Only two things are required: a configuration file named `flic_config.yaml`, and a `data/`
@@ -29,7 +30,9 @@ without its `Program.txt` pyFLIC warns loudly. pyFLIC also reads the older expor
 
 Copy the `Messages.csv` PyMCU writes beside the data into `data/` as well. It is optional
 too: the integrity report checks the lost records and restarts it logs against the data,
-and the QC Viewer lists it under each DFM's integrity report.
+and the QC Viewer lists it under each DFM's integrity report. Copy the `Baselines.csv` PyMCU
+writes, when there is one, too: the light QC reads from it the baselines each record's
+thresholds were measured from.
 
 ## What pyFLIC adds
 

@@ -161,8 +161,9 @@ Which group applies depends on how you load:
 That script-step default is worth internalising: a script named `Standard Analysis` with a
 bare `remove_chambers` step applies the group `Standard Analysis`. It is what lets one CSV
 serve several scripts with different exclusion sets and no extra configuration — and it is
-also why a typo in a script name silently applies *no* exclusions, since a group that does
-not exist is simply empty.
+also why a typo in a script name applies *no* exclusions, since a group that does not
+exist is simply empty. The run log says so, in one line: `No chambers listed for group
+'<name>' in remove_chambers.csv.`
 
 > **`excluded_chambers` in YAML no longer works.** The key is ignored at load time and
 > pyFLIC prints a warning telling you to migrate it to `remove_chambers.csv`. If you are
@@ -178,9 +179,12 @@ than `max_ceiling_minutes`, and always removes chambers whose lick value is `NaN
 and clears the feeding-summary cache, so everything computed afterwards reflects the
 filtered set.
 
-It does not run at load. An analysis runs it once, before writing the summary, so the
-Hub's *Run analysis* and *Analyze all*, and a Batch Run, all apply it; the QC Viewer's **Auto
-Filter** and the Python API run it on demand. For a Progressive Ratio experiment
+It does not run at load. It runs once for each loaded experiment, before anything reads
+the design: an analysis before writing the summary, so the Hub's *Run analysis* and
+*Analyze all*, and a Batch Run, all apply it; *Generate plots* before its first figure; and
+a script before its first step that reads the design (every step but `load`,
+`remove_chambers` and the QC steps). Each of these writes `analysis/removed_chambers.csv`.
+The QC Viewer's **Auto Filter** and the Python API run it on demand. For a Progressive Ratio experiment
 it also takes out the chamber groups that fail the light QC — see
 [Progressive Ratio experiments](concepts-progressive-ratio.md#light-qc). With
 `exclude_failed_opto_chambers` on, it takes out every chamber of a linkage group that fails

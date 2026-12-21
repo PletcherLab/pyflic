@@ -128,7 +128,7 @@ of the paired fly turns the light on. Where the recording says so depends on its
 |---|---|---|
 | 1 (older firmware, 27 columns) | a flag inside the signal: while a well is in training its raw value is offset by 65536 (any sample above 40000) | the last flagged minute of the paired chamber's sucrose well; a light event that begins on the row that clears the flag is the last Training pairing, not the first Test one |
 | 2 (PyMCU 4 with firmware 3.x or older) | nowhere | none: see [No training information](#no-training-information) |
-| 3 (firmware 4.0.1) | the paired sucrose well's `Phase` | its first row in Phase `M` (Main) under a ratio Paradigm |
+| 3 (firmware 4.0.0 or later) | the paired sucrose well's `Phase` | its first row in Phase `M` (Main) under a ratio Paradigm |
 
 A group's training end differs between groups, because it depends on the fly, and every
 Progressive Ratio time axis runs from it rather than from the start of the recording.
@@ -309,7 +309,8 @@ breaking point.
 
 ### Fixed ratio
 
-Under a FixedRatio Test Paradigm every light event needs the same number of feeding bouts.
+Under a FixedRatio Test Paradigm every light event needs the same Requirement, its `Ratio`:
+the same milliseconds of contact, or with `Counter: Events` the same number of feeding bouts.
 The same first-gap rule runs, and what it counts is the activations the fly earned before
 its first long pause. `BreakRequirement` is the constant `Ratio`, the trend check is
 skipped, and the report's section is titled **Fixed ratio: activations earned**. The Project
@@ -415,6 +416,7 @@ keep one-minute bins whatever the Bin size.
 | `feeding_summary_facet.csv` | chamber × Facet | the same, per group's own Training and Test windows (or `Recording`) |
 | `paired_yoked_diff.csv` | pair × Facet | paired − yoked `dLicksA/B`, `dEventsA/B`, `dPI`, `dEventPI`, `dMedDurationA/B`, `dPersistA`, `dPersistCensored`, with `PairedChamber`, `YokedChamber`, `TrainingMinutes`; no row for a single chamber, so a design without yoked controls writes the header only |
 | `pr_breaking_point.csv` | chamber group | `BreakingPoint`, `BreakMin`, `Censored`, `TestMinutes`, `LargestRequirement`, `BreakRequirement`, `FirmwareEvents`, `ParadigmType`, `LickFreeLightEvents`, `LightQC` |
+| `pr_simulated_yoked_lights.csv` | simulated light | with `pr_simulated_yoked_bp` on, every light the [replay](#the-simulated-yoked-breaking-point) gave each yoked fly |
 | `pr_light_qc.csv` | chamber group | `PairedChamber`, `YokedChamber` (`NA` for a single chamber), the light QC's counts, trend (`TrendRho`, and `TrendRhoFirmware` on generation 3), resting level, `Flags`, `Verdict`, `Excluded`, and `Notes`, which name a DFM restart that ended the Test window |
 | `pr_light_events.csv` | Test light event | the paired chamber's light event ledger: `MinutesSincePrev`, `LicksSincePrev`, `Explained` (a sucrose lick or touch within the light's Hold), `LickFree`, `RestingLevel`, `Counted` (whether the breaking point holds it); on generation 3 also the `Requirement` it met, the `FirmwareEvents` since the previous one and its `Phase` |
 | `light_summary.csv`, `light_wells.csv` | chamber, well | the [light table](concepts-optogenetics.md#the-light-table) |
@@ -457,6 +459,15 @@ without yoked controls has no difference to test, and the breaking point is its 
 - **Do treatments differ in breaking point?** The same tests, which enter a censored count
   as observed, plus a pairwise **log-rank test** on the ratio reached, which treats it as the
   lower bound it is. The still-responding curve draws the same thing.
+
+In a Project with [the experiment as a factor](concepts-project.md#the-experiment-as-a-factor)
+(the default), the headline treatment test also takes the experiment as a fixed factor, with
+the pooled test and the mixed model beside it. The breaking point and the paired − yoked
+difference are tested for a difference between the experiments too, in
+`<name>_ExperimentTests.csv`. Where the experiments differ, the pooled breaking-point,
+simulated yoked and difference figures are drawn corrected and say so under them, and
+`<name>_BreakingPoint_corrected.csv` and `<name>_PairedYokedDiff_corrected.csv` are
+written beside the tables as measured. The time courses are never corrected.
 
 See [Reports](reports.md) for where each table appears.
 

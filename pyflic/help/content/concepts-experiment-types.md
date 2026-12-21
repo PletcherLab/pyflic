@@ -145,7 +145,7 @@ the Role comparison then comes first.
 - a **Treatment control** — one of the type's factors. The Design names the control level
   with `control_level:`, one of that factor's levels, and every other level is compared
   with it by Dunnett's test, the other factors held at the same levels. The Project design
-  editor and the Config Editor show a **Control level** field for such a type. A Design of
+  editor and the Config Editor show a **Control level** field (*Control Level* in the Config Editor) for such a type. A Design of
   the type that names no control level fails to load, and so does a `control_level` under
   a type with no Treatment control.
 
@@ -319,7 +319,7 @@ What the Progressive Ratio module adds:
 - A **breaking point** — the lick-backed light events the paired fly completed before its
   first long pause — and **sucrose persistence**, the same question asked of feeding.
 - Its own constants (`require_training_complete`, `exclude_failed_pr_groups`, the light QC
-  thresholds, `pr_break_gap_min`, `pr_test_window_min`), figures and report sections.
+  thresholds, `pr_break_gap_min`, `pr_test_window_min`, `pr_simulated_yoked_bp`), figures and report sections.
 
 All of it is explained in [Progressive Ratio experiments](concepts-progressive-ratio.md).
 
