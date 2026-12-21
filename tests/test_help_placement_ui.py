@@ -439,6 +439,53 @@ def test_the_opto_detail_panes_help_follows_the_pane(viewer):
         assert corner.ref == _OPTO_DETAIL_HELP[details.tabText(index)]
 
 
+def _assert_corner_fits(tabs) -> None:
+    """The ``?`` in *tabs*' corner shows whole, within the tab bar's row."""
+    corner = tabs.cornerWidget(Qt.Corner.TopRightCorner)
+    bar = tabs.tabBar().geometry()
+    box = corner.geometry()
+    assert corner.visibleRegion().boundingRect().height() == corner.height(), "the ? is cut off"
+    assert box.top() >= 0, (box, bar)
+    assert box.top() >= bar.top(), (box, bar)
+    assert box.bottom() <= bar.bottom(), (box, bar)
+
+
+def test_a_followed_tab_bar_is_as_tall_as_its_help_button(app):
+    """At 36 pixels the ? is taller than a tab; the tabs grow to fit it,
+    rather than the ? losing its top pixel and hanging over the pane."""
+    from PyQt6.QtWidgets import QLabel, QTabWidget
+
+    from pyflic.base.qc_viewer import _DFM_SUBTAB_HELP, _follow_tabs
+
+    tabs = QTabWidget()
+    button = _follow_tabs(tabs, _DFM_SUBTAB_HELP, "app-qc-viewer#the-dfm-tabs")
+    for label in ("Integrity", "Sim. Feeding", "Program"):
+        tabs.addTab(QLabel(label), label)
+    tabs.resize(600, 300)
+    tabs.show()
+    app.processEvents()
+    try:
+        _assert_corner_fits(tabs)
+        ## The tabs still follow, and still open their help.
+        tabs.setCurrentIndex(2)
+        assert button.ref == _DFM_SUBTAB_HELP["Program"]
+    finally:
+        tabs.close()
+        tabs.deleteLater()
+
+
+def test_the_viewers_tab_corners_hold_their_help_button_whole(viewer, app):
+    win = viewer
+    win.resize(1200, 800)
+    win.show()
+    win._tabs.setCurrentIndex(_tab(win, "DFM 1"))
+    app.processEvents()
+    _assert_corner_fits(win._dfm_tab_widgets[1]._tabs)
+    win._tabs.setCurrentIndex(_tab(win, "Opto Light QC"))
+    app.processEvents()
+    _assert_corner_fits(win._opto_tab._details)
+
+
 def test_the_auto_filter_criteria_window_opens_its_section(viewer, opened, monkeypatch):
     shown: list[QDialog] = []
 

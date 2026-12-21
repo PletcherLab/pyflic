@@ -76,7 +76,7 @@ from labkit.handover import take_person, titled
 from . import ui  # noqa: F401 - pyFLIC's choices for the UI kit
 from .ui import DOCK_LABELS, error_report
 from labkit.ui.excepthook import install_excepthook
-from labkit.gui_env import sanitize_input_method_environment
+from labkit.gui_env import run_event_loop, sanitize_input_method_environment
 from .light_summary import NO_TRAINING_INFORMATION
 from .light_summary import no_training_information as _no_training_information
 from .opto_light import dfms_without_program as _dfms_without_program
@@ -4614,7 +4614,7 @@ def main() -> None:
     window = AnalysisHubWindow(target=target, person=person)
     install_excepthook(window._log_issue, owner=window, message=error_report)
     window.show()
-    raise SystemExit(app.exec())
+    raise SystemExit(run_event_loop(app))
 
 
 if __name__ == "__main__":
