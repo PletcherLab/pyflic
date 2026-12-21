@@ -213,7 +213,8 @@ These older names are accepted and mapped to the canonical parameter:
 | `samples_per_sec` | `samples_per_second` |
 | `pi_multiplier` | `pi_direction` (`1` → `left`, otherwise `right`) |
 
-The Config Editor writes canonical names. Prefer them in new configurations.
+The Config Editor keeps an alias the file uses until you change that setting, and then
+writes the canonical name. Prefer the canonical names in new configurations.
 
 ---
 

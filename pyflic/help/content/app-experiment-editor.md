@@ -12,7 +12,11 @@ pyflic experiment <folder> --person scott   # for a person, as the Lab Hub opens
 ```
 
 In the Analysis Hub, **Experiment editor** in the [Tools panel](app-hub.md#tools-panel)
-opens it on the loaded member's config.
+opens it on the loaded member's config; right-click any member in the members table and
+choose **Edit…** (or the same button in
+[Member configs…](concepts-project.md#the-member-configs-dialog)) to open that member's.
+The editor has no F1 or `?` of its own: this topic is in the help window's list under
+*Applications*.
 
 **Opened for a person.** The lab's Lab Hub opens the editor for whoever is using it, by
 their lab handle: `--person HANDLE`, before or after the folder, or else the environment
@@ -65,7 +69,7 @@ What goes where:
 | The DFM files, the Environmental Monitor's `DFM99_0.csv` among them, `Program.txt`, `Messages.csv` and `Baselines.csv` | into `data` |
 | `flic_config.yaml`, `experiment_type.yaml`, any other `.yaml` file, and `remove_chambers.csv` | stay at the folder's top (at the new folder's top) |
 | Any other file | into `extra_files` |
-| Hidden files, folders and shortcuts | stay where they are |
+| Hidden files, Excel's lock files (`~$…`), what a file manager keeps in a folder (`Thumbs.db`, `desktop.ini`), folders and shortcuts | stay where they are |
 
 The files that go into `data` are the ones LabData counts as the recording when it files
 a folder, so LabData files a moved folder with every file it would have filed unmoved.
@@ -203,7 +207,8 @@ Config Editor shows them.
 `about:`, the design keys under `global:`, and `dfms:`. Every other key the file holds —
 detection `params:`, `constants:`, Slices, exclusions, the Selection, optogenetics, a
 DFM's other parameter overrides, `scripts:`, `data_folder:` — is written back exactly as it was
-read. A new standalone config gets an empty `params:`, which means every default.
+read. A new standalone config gets no `params:`, which means every default, and an empty
+`params:` the file held is dropped, since it says the same.
 
 Inside `about:`, the editor writes the fields it shows and keeps the rest as read: the
 catalogue's id, a level's registry term, any key pyFLIC does not know, and what the file

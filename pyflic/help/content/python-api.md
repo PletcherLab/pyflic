@@ -23,7 +23,8 @@ exp = load_experiment_yaml(
 `load_experiment_yaml` reads the configuration and returns the right subclass for the
 experiment type — you do not choose the class yourself.
 
-Note `exclusion_group`: it defaults to applying the `general` group. Pass `None` if you
+Note `exclusion_group`: it defaults to the group the config's (or the Project design's)
+`exclusion_group:` names, and to `general` when that is unset. Pass `None` if you
 want the unfiltered design, and be deliberate about which you want, because the two give
 different numbers. See [exclusions](config-dfms-chambers.md#excluding-chambers).
 
@@ -113,8 +114,9 @@ write_experiment_report(exp)
 ## Progressive Ratio experiments
 
 A `ProgressiveRatioExperiment` adds the chamber-group tables and figures. Every method
-works on the loaded design, so run `exp.auto_remove_chambers()` first — as basic analysis
-does — when you want the numbers the pipeline reports.
+works on the loaded design, so run `exp.apply_auto_removal()` first — as basic analysis
+does; it applies the cutoffs once and keeps their record — when you want the numbers the
+pipeline reports.
 
 ```python
 exp.roles_table()                 # DFM, Chamber, Group, Role, Partner
@@ -174,7 +176,7 @@ See [Optogenetic experiments](concepts-optogenetics.md).
 
 A few modules read what the firmware recorded. Each takes a loaded experiment or DFM.
 
-**The Paradigm state.** Every `DFM` has a `generation` (3 on firmware 4.0.1; 1 or 2 on an
+**The Paradigm state.** Every `DFM` has a `generation` (3 on firmware 4.0.0 or later; 1 or 2 on an
 older recording) and, on generation 3, a `paradigm`: the 63 firmware columns as arrays, one
 row per `raw_df` row, wells numbered 1–12. `raw_df` does not hold them.
 

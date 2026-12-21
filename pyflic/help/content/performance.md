@@ -22,8 +22,10 @@ With `use_disk_cache=True` (the default), the computed feeding summary is cached
 `<experiment directory>/.pyflic_cache/`.
 
 The cache key is derived from the **SHA-256 hash of the configuration file** together with
-the **modification times and sizes of every DFM CSV** in `data/`, and of `Program.txt` and
-`Messages.csv` there when present, and from the time range and lick transform asked for.
+the **modification times and sizes of every DFM CSV** in `data/` (or the folder
+`data_folder` names), and of `Program.txt`, `Messages.csv` and `Baselines.csv` there when
+present, and from the time range and lick transform asked for, the Project design's
+`global:` a member inherits, the chambers its exclusion groups removed, and the Slice.
 Change a parameter, edit the configuration, or replace a data file, and the key changes and
 the cache is bypassed automatically. A pyFLIC release that changes how the summary is
 computed retires the old entries the same way.
@@ -66,7 +68,9 @@ exp = load_experiment_yaml(path, range_minutes=(0, 240))
 
 Analysing a window rather than a whole multi-day recording is often the largest saving
 available. Outputs still go to `analysis/`, so a ranged run replaces the whole-recording
-results there; to compare phases of one recording, use [Facets](concepts-facets.md).
+results there. To analyse a part of a recording on its own, beside the whole, declare a
+[Slice](concepts-slices.md), whose outputs go to `slices/<name>/`; to compare phases of
+one recording within one analysis, use [Facets](concepts-facets.md).
 
 ## In the hub
 

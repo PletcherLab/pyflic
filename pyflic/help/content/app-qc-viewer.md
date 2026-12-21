@@ -14,11 +14,17 @@ data produce output that looks entirely plausible.
 Opened from the Hub's QC panel (**Open QC Viewer**, on its *View* card), the viewer starts
 directly on the member the Hub already loaded — no second load. The **Run QC** button in the
 viewer's top bar computes the whole QC bundle for that experiment (integrity, data breaks,
-bleeding, and the raw / baselined / cumulative-licks plots), whatever the Hub's QC panel has
+the raw / baselined / cumulative-licks plots, simultaneous feeding, bleeding and, for an
+optogenetic experiment, the opto light QC tables, the *Light explained* figures and the
+Program timeline), whatever the Hub's QC panel has
 ticked — the Hub's own **Run QC** writes only the ticked items — and refreshes the DFM tabs
 in place, so the plots appear without a round-trip back to the Hub; progress streams to the
 Load tab's log, and unsaved exclusion checkboxes survive the refresh. Loading from the Load
 tab runs the same QC as part of the load.
+
+Opened from the Hub's members table (right-click a member, **QC viewer…**), it starts on the
+loaded member the same way; on any other member it opens at its Load tab with the folder
+filled in, and **Load** reads it there, leaving the Hub's loaded member as it is.
 
 **Help follows the tab.** The `?` in the top bar and **F1** open the section for the tab
 you are on — on a DFM tab, for its sub-tab. Each DFM tab and the Opto Light QC tab's lower
@@ -51,7 +57,10 @@ The **Load Experiment** card names what to load and how:
 **Load** reads the recording, writes its QC reports into `qc/` and fills the other tabs.
 **Edit Config** opens the [Config Editor](app-config-editor.md) on the folder's
 `flic_config.yaml`, and **Reload Config** re-reads that file and prints a short summary of
-it — the type, the DFMs and their chamber counts — to the log below. The log also carries
+what it states — its own `experiment_type`, the number of DFMs and, for a `dfms:` written as
+a list, each DFM's chamber count — to the log below. It changes nothing that is loaded, and
+it reads the file alone, so a Project member's type, which the design gives, shows as
+`(not set)`. The log also carries
 everything the load prints, including each DFM's integrity report.
 
 ### Viewing a Slice
@@ -292,6 +301,10 @@ Each parameter has a `?` button that opens
 [Parameter reference](reference-parameters.md) at that parameter. The fields start at the
 first DFM's values.
 
+After **Recompute** the feeding and tasting results, and the opto light QC, follow the new
+values, but the Raw, Baselined and Cumulative Licks sub-tabs still show the images written
+to `qc/`; press **Run QC** in the top bar to redraw them.
+
 Changing parameters here affects only this session. It is a place to experiment, not a
 place to configure.
 
@@ -325,9 +338,11 @@ tab's Exclude Wells panel.
 **Auto Filter** applies the automatic cutoffs — those under `global.constants`, or the
 Experiment Type's defaults — and ticks the chambers they would remove, beside the ones
 already ticked: a chamber you excluded by hand stays ticked even when the cutoffs pass
-it, and with no cutoffs the ticks are left as they are. For a Progressive
-Ratio experiment that includes the chamber groups whose training never completed or whose
-light QC failed. **View Criteria** shows what the last run used and why each chamber was
+it. A chamber whose lick value is NaN is always ticked, and the signal ceiling's
+`max_ceiling_minutes` is 30 under every type unless set to `null`. For a Progressive
+Ratio experiment the cutoffs include the chamber groups whose training never completed or
+whose light QC failed, and with `exclude_failed_opto_chambers` on, every chamber of a
+linkage group that failed the optogenetic light QC. **View Criteria** shows what the last run used and why each chamber was
 selected; its window opens this section with **F1**. Review the selection before saving —
 automatic criteria are a starting point, not a verdict. See
 [Automatic exclusion](config-dfms-chambers.md#automatic-exclusion).

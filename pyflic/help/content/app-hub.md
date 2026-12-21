@@ -179,6 +179,9 @@ Right-click a member for **Edit…**, **All settings…**, **QC viewer…** and 
 **All settings…** opens the same file in the **Config Editor**, which has every other
 setting and no About. They are the two buttons of
 [Member configs…](concepts-project.md#the-member-configs-dialog), with the same words.
+**QC viewer…** opens the [QC Viewer](app-qc-viewer.md) on the member, at once on the loaded
+one and at its Load tab on any other, without changing which member the Hub has loaded; it
+is greyed on a blocked row. **Open folder** opens the member's folder.
 
 **Red rows are blocked members** — folders a run cannot use as they stand, including ones
 the Project cannot even see yet because they have no config. Hover for the reason. These
@@ -264,8 +267,8 @@ Appears when a Project is open, in the order the work happens:
 - **Combine** / **Create report** — pool the members' summaries, and write the Project
   Report: the whole recording's, and each Slice's from the members that cover it.
 - **View reports** — opens the Project Report and each member's own report
-  (`analysis/experiment_report.pdf`), those of the Slice the picker shows, and shows each
-  as a tab beside **Output**. A report written in the Hub opens as a tab the same way. See
+  (`analysis/experiment_report.pdf`), those of the Slice the picker shows, each in the
+  system's PDF viewer and its Markdown copy as a tab beside **Output**. A report written in the Hub opens as a tab the same way. See
   [Reports](reports.md).
 - **Apply exclusion sheet…** — see [Excluding chambers in bulk](concepts-exclusions.md).
 - **Plot editor…** / **Render figures** — the Project's publication figures.
@@ -274,7 +277,9 @@ Appears when a Project is open, in the order the work happens:
 - **AI narrative…** — the project-level entry point for the AI-written narrative of the
   Combined Analysis, using the provider picked in the AI panel.
 - **Script row** — pick a Project Script and **Run script**, or **Edit scripts…** to open
-  the Script Editor on `project.yaml`. Project Scripts live here, with the Project they
+  the Script Editor on `project.yaml`. **Run script** checks the script first: one with a
+  problem is refused in a box titled **Script not runnable**, which names each problem,
+  and nothing starts. Project Scripts live here, with the Project they
   act on: they need no loaded member, and they are available the moment a Project is
   open. See [Scripts](scripts-overview.md).
 
@@ -391,9 +396,9 @@ last.
 | | Paired and yoked comparison | `yoked_comparison.csv` | optogenetic, with a type that has the Paired and yoked module (Custom does); greyed when no linkage group lights a Yoked chamber |
 | Progressive Ratio | Paired-Yoked Difference | `paired_yoked_diff.csv` | a type with the Progressive Ratio module; greyed when every chamber group is solo |
 | | Cumulative difference table | `pr_cumulative_diff.csv`, in 1-minute bins | Progressive Ratio module |
-| | Breaking point | `pr_breaking_point.csv`, and each group's breaking point with its sensitivity to the gap in the log | Progressive Ratio module |
+| | Breaking point | `pr_breaking_point.csv` (and `pr_simulated_yoked_lights.csv` when `pr_simulated_yoked_bp` is on), and each group's breaking point with its sensitivity to the gap in the log | Progressive Ratio module |
 | Hedonic | Weighted duration summary | `treatment_means.csv` | a type with the Hedonic module |
-| Report | Experiment report (PDF) | `experiment_report.pdf` ([Reports](reports.md)) | every member |
+| Report | Experiment report (PDF) | `experiment_report.pdf`, with its Markdown copy `experiment_report.md` and `experiment_report_figures/` ([Reports](reports.md)) | every member |
 
 The Analyze panel's old buttons, one per output, are gone; their script actions remain (see
 [Script actions](scripts-actions.md)), and *Basic analysis* is still the `basic_analysis`
@@ -402,7 +407,10 @@ action and what **Analyze all** runs.
 ## Plots panel
 
 Quick figures for the loaded member, over **Generate plots**, which saves each ticked figure
-into `analysis/` and opens it in a tab, replacing the tab of the same title. With
+into `analysis/` and opens it in a tab, replacing the tab of the same title. Before its first
+figure it applies the design's `constants:` cutoffs, when nothing has applied them to the
+loaded member yet, and writes `analysis/removed_chambers.csv`: the figures leave out the same
+chambers on a fresh load as after **Run analysis**. With
 [Slices](#slices) it saves each ticked Slice's figures too, into `slices/<name>/analysis/`,
 and opens the tabs of the Slice the picker shows.
 
@@ -433,7 +441,11 @@ panel's Analysis card. See [Plot catalogue](plots-catalog.md) and
 **Experiment Scripts for the loaded member**, and nothing else — the tile is dimmed and
 its controls disabled until a member is loaded, like Analyze and Plots. Pick a script in
 the menu and **Run** it; **Open Script Editor** edits the member's `flic_config.yaml`
-scripts. Scripts named in the Project's `experiment_scripts:` appear here too, so one
+scripts. **Run** checks the script first and refuses one with a problem in a box titled
+**Script not runnable**, naming each problem; nothing starts, and the Output and Errors tabs
+say the same. A member that reads its recording's own config (`flic_member.yaml`) has no
+config of its own to hold scripts: **Open Script Editor** says so, in a box titled **Scripts
+for this member**, and sends you to the Project's `experiment_scripts:`. Scripts named in the Project's `experiment_scripts:` appear here too, so one
 central recipe serves every member without being copied into each.
 
 Project Scripts are *not* here: they are in the Project panel, because they act on the
@@ -478,6 +490,6 @@ figure. The buttons in the top-right corner clear each of the three — **Clear 
 first page, for when you want help without opening a panel first.
 
 During a Batch Run the figure tabs pile up faster than anyone reads them. **Suppress
-new plot / output tabs during Batch Runs**, in the Batch panel, stops new ones being
-created — every artifact is still written to disk. It governs Batch Runs only: project
+new plot / output tabs during Batch Runs**, in the Batch panel and on by default, stops new
+ones being created — every artifact is still written to disk. It governs Batch Runs only: project
 and experiment analyses always show their plots.

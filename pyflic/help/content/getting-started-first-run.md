@@ -42,7 +42,8 @@ type and light add — a Progressive Ratio experiment's difference table and bre
 experiment's light table, `analysis/light_summary.csv`: what each chamber's light did
 ([Optogenetic experiments](concepts-optogenetics.md)). The **Experiment report (PDF)** comes
 last, `analysis/experiment_report.pdf`: quality control, the type's results with
-statistics, and the parameters used. See [Reports](reports.md).
+statistics, and the parameters used, with a Markdown copy, `experiment_report.md`, beside
+it; it opens as a tab in the Hub. See [Reports](reports.md).
 
 The tables open in Excel as they are: each is UTF-8 with a byte-order mark, which Excel
 needs to show a `µ`, an `é` or a `w¹¹¹⁸` as written. pandas reads them as any CSV; R reads
@@ -55,7 +56,9 @@ member — so the next run and a script's `run_analysis` leave out the same. See
 [The ticks are configuration](app-hub.md#the-ticks-are-configuration).
 
 **Generate plots**, on the **Plots** panel, draws the figures — the feeding summary by
-treatment and the rest of the panel's ticked figures — and opens each in a tab.
+treatment and the rest of the panel's ticked figures — and opens each in a tab. It leaves
+out the chambers the type's cutoffs remove, as Run analysis does, even when Run analysis has
+not been run.
 
 ## Look at the QC output before you believe anything
 
