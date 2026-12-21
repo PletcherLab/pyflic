@@ -9,10 +9,13 @@ Build the Combined Analysis first (the Project panel's **Combine**), then use an
 
 - the AI panel's **Generate narrative**, with the **Provider** and **Model** chosen there;
 - **AI narrative…** on the Project panel's Analysis card, which needs only a Project open;
-- a Project Script's `generate_ai_narrative` step.
+- a Project Script's `generate_ai_narrative` step, whose one setting is the **Provider**
+  (`anthropic` or `openai`); it uses that provider's default model.
 
-It is saved as `ai_summary.txt` in the Project's `analysis/` folder, and the Project Report
-includes it, under a warning to check every claim, for as long as that file exists.
+It is saved as `ai_summary.txt` in the Project's `analysis/` folder. A Project Report made
+by a Project Script's `project_report` step with **Include AI narrative** ticked includes
+it, under a warning to check every claim, while that file exists. The Hub's **Create
+report**, `pyflic report` and the Jobs leave it out.
 
 A Batch Run with **AI narrative of the batch** ticked also writes `batch_ai_narrative.md`
 at the batch folder: a synthesis of the Projects' own saved narratives, saying where they
@@ -20,8 +23,10 @@ agree and where they do not. A Project with no narrative is skipped.
 
 ## What it is given
 
-Exactly what the report's reader sees: the cover text, the pooled figures as images, the
-statistics table, and the per-chamber summary CSVs. Never the rendered PDF, and never raw
+Exactly what the report's reader sees: the cover text, the pooled figures as images (each
+corrected for the experiment where the report corrects it, and captioned), the statistics
+table, and the Combined Analysis's tables: `<name>_Summary.csv` and, where they exist,
+`_Summary_Facet.csv`, `_PairedYokedDiff.csv`, `_Excluded.csv` and `_ExperimentTests.csv`. Never the rendered PDF, and never raw
 per-sample signal data.
 
 ## What it must not do

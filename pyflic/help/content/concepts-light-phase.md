@@ -5,12 +5,12 @@ how much. If your rig recorded light state, pyFLIC can split every metric by lig
 
 ## Where light state comes from
 
-If a DFM's CSV contains an **`OptoCol1`** column — and optionally **`OptoCol2`** — pyFLIC
-decodes the per-well light on/off state from those bit-encoded values and stores it
-alongside the signal. `OptoCol1` is a snapshot, taken five times a second: a light that came
+If a DFM's CSV contains an **`OptoCol1`** column, pyFLIC decodes the per-well light on/off
+state from its bit-encoded value and stores it alongside the signal (an `OptoCol2` column
+is kept as it is, and not decoded). `OptoCol1` is a snapshot, taken five times a second: a light that came
 on and went off between two snapshots is not in it.
 
-A recording from DFM firmware 4.0.1 also carries **`OnMs`** for every well: how many of the
+A recording from DFM firmware 4.0.0 or later also carries **`OnMs`** for every well: how many of the
 record's 200 milliseconds its LED was on, from any cause. pyFLIC uses it wherever it exists,
 because it is exact. A generation 1 or 2 recording has `OptoCol1` only; see
 [Generations](concepts-optogenetics.md#generations).

@@ -97,7 +97,8 @@ Three common causes, in the order worth checking:
 2. **A group-name mismatch.** Inside a Project, the design's `exclusion_group:` names the
    group every member is read under. In a script, a bare `remove_chambers` step uses the
    **script's name** as the group. If no group of that name exists in the CSV, nothing is
-   excluded and nothing complains.
+   excluded; the only sign is one line in the run log, `No chambers listed for group
+   '<name>' in remove_chambers.csv.`
 3. **Results that predate the declaration.** Declaring a chamber changes nothing already on
    disk. The Hub's Analyzed column reads **re-run needed** until you re-run the member.
    The same is true after changing a setting in the project design or a member's config:
@@ -387,7 +388,29 @@ analysis** and **Generate plots** on a loaded member, or a script's `run_qc`,
 `run_analysis` and `run_plots` steps, to run the Selection. See
 [The Analysis card](app-hub.md#the-analysis-card).
 
+## Scripts
+
+### "… is not runnable, so nothing ran"
+
+pyFLIC checks a script before its first step, and this box, titled **Script not runnable**,
+names every problem it found, one line each: an unknown action (`step 2: unknown action
+'feeding_cvs' (did you mean feeding_csv?)`), a setting the action does not take, a value of
+the wrong kind or outside its range, a required value left out, or a Project Script whose
+name another shares. Nothing ran, so nothing changed on disk. Fix each line in the
+[Script Editor](scripts-editor.md), whose step cards show the same problems, or in the
+YAML; `pyflic lint` lists them without running anything. See
+[What a script is](scripts-overview.md).
+
 ## Batch runs
+
+### "not completed" at the end of a Batch Run
+
+The last line, `Batch Run complete: 1/3 Project(s) succeeded; not completed: ProjB, ProjC.`,
+names each Project that did not finish, and the `Failed:` lines just above it give each
+one's reason: it could not be loaded, it had no script to run, its script was refused, a
+step failed, or a member failed inside `run_all_analyses` or `run_in_experiments` (which
+still run every other member first). `pyflic batch` exits 1 in every such case. See
+[Running many projects at once](scripts-batch.md).
 
 ### A Project did not run
 

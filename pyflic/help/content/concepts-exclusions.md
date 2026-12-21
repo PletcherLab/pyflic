@@ -43,7 +43,9 @@ Archive/2025/ProjC,pilot,1,1,general,noisy signal
 
 `.xlsx` (or `.xls`) works too; when both are present the `.csv` is read. Column names are matched loosely — `Experiment` or `Replicate` are
 accepted for `member`, `Note` for `reason` — and `project`, `group` and `reason` are all
-optional. A sheet at a **project** root needs no `project` column at all. `project` uses
+optional: a row with no `group` goes to the group the member's design reads (`general`
+unless the design names another), and one with no `reason` is written as `Undefined`. A
+sheet at a **project** root needs no `project` column at all. `project` uses
 the same path-shaped name the Batch table shows.
 
 ## What applying it does
@@ -74,6 +76,7 @@ the sheet for that run — without editing the sheet or any declaration.
 | Outcome | Meaning |
 |---|---|
 | `applied` | written into that member's file |
+| `applied to an unread group` | written into that member's file, under a group no analysis of that member excludes; it changes no result until an analysis names that group |
 | `already declared` | that chamber is already excluded with the same reason |
 | `conflict` | already excluded with a *different* reason; the existing one is kept |
 | `unknown project` / `unknown member` | no such directory under the sheet's folder |
@@ -113,8 +116,11 @@ Design's, in a Project):
 
 Each of the numeric cutoffs is optional: YAML `null` skips that check, and so does an
 unset key for the three a type may leave without a default (the ceiling's is 30
-everywhere); only NaN lick values are always removed. Basic analysis, and the Hub's **Run analysis**, run
-auto-removal once per member, before writing the summary, and its reasons are in the
-member's `analysis/removed_chambers.csv`, in `summary.txt`, and in the Project Report's
-exclusions table alongside the declared ones. The sheet has nothing to do with it: one is
+everywhere); only NaN lick values are always removed. Auto-removal runs once per loaded
+member, before anything reads the design: Basic analysis and the Hub's **Run analysis**
+before writing the summary, **Generate plots** before its first figure, and a script
+before its first step that reads the design (all but `load`, `remove_chambers` and the QC
+steps). So a figure leaves out the same chambers whatever was run before it. Its reasons
+are in the member's `analysis/removed_chambers.csv`, in `summary.txt`, and in the Project
+Report's exclusions table alongside the declared ones. The sheet has nothing to do with it: one is
 a machine verdict, the other is the experimenter's.

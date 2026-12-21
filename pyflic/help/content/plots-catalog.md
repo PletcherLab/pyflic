@@ -162,6 +162,9 @@ resolve automatically for the chamber size.
 For two-well experiments, the combining mode matters and the sensible choice differs by
 metric: **`total`** (A+B) for counts like `Licks` and `Events`; **`mean_ab`** for durations
 and intervals, since summing two durations is meaningless. `A` and `B` isolate one well.
+A step with no `mode:`, and the Hub's **Metric** menu, take each metric's own: `total` for
+counts and the PIs, `mean_ab` for the menu's "(A+B avg)" metrics (Med Duration, Mean
+Duration, Med Time Btw). Before 2026-12-20 those three were drawn as the sum.
 
 Bin width is yours to choose. Narrow bins show structure but are noisy; wide bins are
 smooth but can hide a short-lived effect entirely. Try more than one before concluding
@@ -424,7 +427,9 @@ the analysis — stays in these three figures, its strip saying why; the result 
 ## Where plots are saved
 
 **Generate plots** writes every figure ticked on the Hub's Plots panel to the member's
-`analysis/` folder (the file names are in the [Plots panel](app-hub.md#plots-panel) table and
+`analysis/` folder. It first applies the `constants:` cutoffs, when nothing has applied them
+to the loaded member yet, and writes `analysis/removed_chambers.csv`, so a figure leaves out
+the same chambers on a fresh load as after **Run analysis** (the file names are in the [Plots panel](app-hub.md#plots-panel) table and
 in [Script actions](scripts-actions.md#plot-actions)), and opens each as a tab in the output
 area, replacing a tab of the same title. The Hub shows figures as static images, which paint fast and hold no live
 canvas in memory. Publication figures are the [Plot Editor](app-plot-editor.md)'s, written

@@ -10,7 +10,19 @@ to discover a typo three steps later.
 
 Name the folder, or the YAML file, to edit. Started without one, the editor opens the
 `flic_config.yaml` of the folder you are in, if it has one; anywhere else it opens empty,
-and **File → Save** asks where to save.
+and **File → Save** asks where to save. A folder with no config yet opens with one DFM tab
+for each DFM its data files name, and **Save** writes the folder's `flic_config.yaml`. A
+member folder holding `flic_member.yaml` opens the recording's config it names. In the
+Hub, right-click a member and choose **All settings…** (or the same button in
+[Member configs…](concepts-project.md#the-member-configs-dialog)) to open its config here.
+
+**A save writes what the file had and what you changed.** Every key the file states keeps
+its place, its value and its spelling unless you changed it; a setting you change is
+written in its place; a default the file did not state is written only once you set it.
+So opening a config and saving it with no edit leaves it as it was. The exceptions, each
+on purpose, are an older spelling of a DFM entry (`ID:`, `Chambers:`), which is written as
+`id:` and a lowercase `chambers:` mapping, and a Slice, which always states its own
+`exclusion_group:`.
 
 Use it for your first configuration. Hand-editing YAML is fine once you know the format —
 see [Configuration file structure](config-structure.md) — but there is no advantage to
@@ -50,7 +62,8 @@ the save (see [Exclusion Groups and Slices](#exclusion-groups-and-slices)).
 - **Experiment Type** — the assay; its `?` opens
   [Experiment types](concepts-experiment-types.md). **The Experiment Type owns the Chamber
   Layout.** Choose *Hedonic Feeding* or *Progressive Ratio* and the layout is fixed for you
-  — shown, but not editable, because those assays are two-well by definition. A **Custom
+  at two-well, or *Simple 12-well* and it is fixed at single-well — shown, but not
+  editable, because those assays are defined by it. A **Custom
   Experiment**, or a lab type that leaves the layout open, chooses its own. Your lab's own
   types are listed with *(lab)* after them, and **New type…** opens the
   [Experiment Type Editor](app-type-editor.md); saving a config whose type is one of your
@@ -78,7 +91,9 @@ the save (see [Exclusion Groups and Slices](#exclusion-groups-and-slices)).
 ### Auto-filter thresholds
 
 Each of **Min Untransformed Licks**, **Max Median Duration**, **Max Events** and **Max
-Minutes at Ceiling** has a **Use** checkbox and a value field:
+Minutes at Ceiling** has a **Use** checkbox and a value field. **Max Median Duration** and
+**Max Events** are shown for a two-well layout, and for a single-well one only when its type
+gives them a default:
 
 - Uncheck **Use** to turn that filter off. The editor writes YAML `null`, so a typed
   experiment does not fall back to its default.
@@ -86,8 +101,8 @@ Minutes at Ceiling** has a **Use** checkbox and a value field:
   grey placeholder text.
 - Check **Use** and type a number to override it.
 
-A Custom Experiment has no defaults for the first three, so there those filters run only
-when **Use** is checked and a number is typed. **Max Minutes at Ceiling** defaults to 30
+A Custom Experiment and *Simple 12-well* have no defaults for the first three, so there
+those filters run only when **Use** is checked and a number is typed. **Max Minutes at Ceiling** defaults to 30
 under every type, Custom included. What each cutoff removes is in
 [Automatic exclusion](config-dfms-chambers.md#automatic-exclusion).
 
@@ -95,9 +110,11 @@ under every type, Custom included. What each cutoff removes is in
 
 For a type with the Progressive Ratio module, a *Progressive Ratio* section below the
 thresholds holds the module's own constants: whether a chamber group whose training never
-completed, or whose light QC failed, leaves the analysis; the light QC's thresholds; and
-the breaking point's **Break gap** (`pr_break_gap_min`) and **Test window cap**
-(`pr_test_window_min`). They follow the thresholds' rule. A blank field shows the type's
+completed, or whose light QC failed, leaves the analysis; the light QC's thresholds; the
+breaking point's **Break gap** (`pr_break_gap_min`) and **Test window cap**
+(`pr_test_window_min`); and **Simulated yoked BP** (`pr_simulated_yoked_bp`), which adds the
+[simulated yoked breaking point](concepts-progressive-ratio.md#the-simulated-yoked-breaking-point).
+They follow the thresholds' rule. A blank field shows the type's
 default as grey text and keeps it, and a switch left on *default* does the same; only a
 value you type or pick is written under `global.constants`. A value out of range, such as
 a gap of 0, is counted on the tab and listed before saving, and pyFLIC refuses to load a
@@ -118,9 +135,9 @@ checks of each Paradigm's own rule. See
 ### Global Parameters
 
 The detection parameters, applied to every DFM unless a DFM tab overrides them. Each has a
-`?` for its entry in [Parameter reference](reference-parameters.md). **The editor writes
-canonical parameter names.** Older aliases such as `link_gap` and `tasting_low` are still
-accepted when read, but what gets written is the canonical name.
+`?` for its entry in [Parameter reference](reference-parameters.md). Older aliases such as
+`link_gap` and `tasting_low` are accepted when read. A setting you leave as it was keeps the
+file's spelling; one you change is written under its canonical name.
 
 ### Experimental Design Factors
 

@@ -16,7 +16,7 @@ open side by side. Closing the Hub asks about each editor's unsaved work first.
 
 A member that reads its recording's own config, through a `flic_member.yaml`, has no
 config of its own to hold scripts, and pyFLIC never writes a recording's config. **Open
-Script Editor** says so instead of opening: such a member's Experiment Scripts go in the
+Script Editor** says so, in a box titled **Scripts for this member**, instead of opening: such a member's Experiment Scripts go in the
 Project's `project.yaml`, under `experiment_scripts:`, which every member runs from. The
 editor does not show that section yet; edit it in a text editor.
 
@@ -154,8 +154,9 @@ consistent with the groups in your `remove_chambers.csv`.
 Every script in a file needs a name of its own: the Hub's menus, a Project Script's
 `run_in_experiments` and a Batch Run find a script by its name, and of two with one name only
 the first could ever run. The switcher's buttons refuse a name in use. When the **Name:**
-field is left empty or given one in use, a line under it says so, and **Save to config**
-refuses, naming the problem, until it is put right.
+field is left empty or given one in use, a line under it says so, the switcher lists a
+nameless script as **(no name)**, and **Save to config** refuses, in a box titled **Cannot
+save** that names the problem, until it is put right.
 
 An Experiment Script named `batch` has no special meaning any more — subdir-batch mode is
 retired, and `pyflic lint` reports such scripts so you can rename them. The Project Script

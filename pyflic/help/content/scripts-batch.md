@@ -13,8 +13,9 @@ pyflic batch my_study/ "Report Pipeline"  # or the one you name
 
 From the command line there is no review window: every Project found runs, and an
 exclusion sheet at the batch folder is applied. The command exits with status 1 when any
-Project fails (its script is refused, a step fails, or a member of a `run_in_experiments`
-step fails) or when no Project is found, and 0 when every Project completed. Given a
+Project does not complete (it cannot be loaded, it has no script to run, its script is
+refused, a step fails, or a member of a `run_in_experiments` or `run_all_analyses` step
+fails) or when no Project is found, and 0 when every Project completed. Given a
 Project's own folder, it says to give the folder that holds it. `pyflic batch --help`
 says all this. In the Hub, the [Batch panel](app-hub.md#batch-panel) lists the
 Projects and runs them.
@@ -31,7 +32,10 @@ Projects and runs them.
 
 The scan is **recursive**, and it **stops at each Project**. It walks down until it finds
 one — a `project.yaml` plus at least one member the run could actually use — and never
-looks inside, because a Project's subdirectories are its members by definition.
+looks inside, because a Project's subdirectories are its members by definition. A
+`project.yaml` whose members are all blocked is looked inside first, since a grouping
+folder can look the same; it is listed as a Project only when no Project turns up beneath
+it.
 
 That has three consequences worth knowing:
 
@@ -106,7 +110,9 @@ blocked. Below it, one row per Project found:
 **Filing** moves `DFM*.csv`, `Program.txt`, `Messages.csv` and `Baselines.csv` into
 `data/` and every other loose file into `extra_files/`.
 Every `.yaml` file and any `remove_chambers.csv` stays exactly where it is — at a member
-root those are configuration and declaration, never data. Nothing is ever overwritten: a
+root those are configuration and declaration, never data — as do hidden files, Excel's
+lock files (`~$…`), subfolders, and what a file manager leaves in a folder (`Thumbs.db`,
+`desktop.ini`). Nothing is ever overwritten: a
 name that already exists is skipped and reported.
 
 ### The exclusion sheet switch
@@ -131,7 +137,7 @@ A designated name is resolved per Project, in this order:
 
 The central copy wins, so every Project runs the same recipe; a Project's own script of
 that name is used only when `batch.yaml` has none. A Project where the name resolves
-nowhere is reported and skipped.
+nowhere is reported and skipped, and counts as not completed.
 
 With **no designation at all** — the default — each Project runs its **own** script named
 `batch`, or, when it has none by that name, the first script in its `scripts:`. Every new
@@ -139,7 +145,8 @@ With **no designation at all** — the default — each Project runs its **own**
 Combined Analysis, builds the Project Report and renders the figures (see
 [What a script is](scripts-overview.md#the-batch-script-every-project-starts-with)), so zero
 authoring means "analyze and report every Project". A Project whose `scripts:` section is
-empty is reported and skipped rather than having something substituted for it.
+empty is reported and skipped rather than having something substituted for it, and counts
+as not completed.
 
 Only the **selected** batch folder's `batch.yaml` governs. A grouping folder deeper in the
 tree may be a Batch in its own right and carry its own designation; it is ignored, and the
@@ -206,7 +213,7 @@ the batch runs: each Project's own `batch` script, or one in `batch.yaml`'s
 ## Too many tabs
 
 A Batch Run touches every member of every Project, so the figure tabs it would open run
-into the hundreds. **Suppress new plot / output tabs** (in the Batch panel, on by default)
+into the hundreds. **Suppress new plot / output tabs during Batch Runs** (in the Batch panel, on by default)
 stops new tabs being created during a Batch Run. Every artifact is still written to
 disk, and the Output and Errors tabs keep streaming — only the tabs are skipped. The
 switch governs Batch Runs only: a project or experiment analysis you run by hand always

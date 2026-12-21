@@ -67,16 +67,22 @@ setting its level does not know (`slice` is a setting of every Experiment Script
 the retired `start`, `end` and `plot_breaking_point`'s `config` are let through as before),
 a value of the wrong kind or outside its choices or range, a required value left out
 (`param_sensitivity`'s `values`, `run_in_experiments`'s `script`), a step not written as
-`- action: …`, a script with no steps, and two scripts of one name. A Project Script's
-check covers the Experiment Script each `run_in_experiments` step names, in
-`experiment_scripts:` or in each member's own `scripts:`. A step a member cannot run (a
+`- action: …`, and a script with no steps. A Project Script's check covers the Experiment
+Script each `run_in_experiments` step names, in `experiment_scripts:` or in each member's
+own `scripts:`, and refuses a Project Script, or an Experiment Script of
+`experiment_scripts:`, whose name another of its level in `project.yaml` shares, since only
+the first could ever run. (Two scripts of one name in a member's own config are a warning in
+`pyflic lint`, not a refusal: the first is the one that runs.) In the Hub, **Run** and **Run
+script** make this check before anything starts, and refuse a script with a problem in a box
+titled **Script not runnable**, which names each problem and ends "Fix it in the Script
+Editor, then run it again." A step a member cannot run (a
 two-well step on a one-well recording) is not refused: it is skipped with a line in the
 log. `pyflic lint`, and **Lint / migration check** on the Hub's Tools panel, report each
 script's own problems without running anything.
 
-A Project Script then stops at its first failing step. `run_in_experiments` runs every
-member, whatever happens in one, and logs how many ran; then, if any failed, it fails,
-naming them, so the Project's run is reported as failed.
+A Project Script then stops at its first failing step. `run_in_experiments` and
+`run_all_analyses` run every member, whatever happens in one, and log how many ran; then,
+if any failed, the step fails, naming them, so the Project's run is reported as failed.
 
 ### Built-in Project Scripts
 
@@ -165,6 +171,15 @@ so if exclusions seem not to be taking effect, check that spelling first.
 together, named `'general' + 'Standard Analysis'` — which the `constants:` cutoffs removed,
 and what the experiment looked like afterwards. Putting it immediately after exclusions
 means your summary describes the data your results were actually computed from.
+
+**The `constants:` cutoffs come first.** Before the first step that reads the design, a
+script applies the design's [automatic exclusion](config-dfms-chambers.md#automatic-exclusion)
+once to the loaded member, logs `Auto-removal (constants: cutoffs): N chamber(s) removed.`
+and writes `analysis/removed_chambers.csv`, as **Run analysis** does. So a table or a figure
+leaves out the same chambers whatever ran before it. The steps before which this does not
+happen are `load`, `remove_chambers` (so the cutoffs see the design it leaves), the QC steps,
+which describe the recording as loaded, and `basic_analysis`, `run_analysis` and
+`run_plots`, which apply the cutoffs themselves.
 
 ## Where values come from
 

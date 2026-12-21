@@ -36,6 +36,13 @@ is the root of the summed counts, (A + B)^¼, not A^¼ + B^¼. A **difference** 
 as a paired − yoked `dLicksA`, is the difference of the transformed values, a contrast on
 the fourth-root scale; its labels say "¼-root scale".
 
+A two-well duration or interval taken over both wells is their **average**, not their sum:
+the Metric menu's **Med Duration (A+B avg)**, **Mean Duration (A+B avg)** and **Med Time
+Btw (A+B avg)** are (A + B) / 2. Generate plots and the plot steps of a script (`plot_binned`,
+`plot_dot`, `plot_moving_window`) draw them so when no `mode:` is given; counts and the PIs
+are totals. Before 2026-12-20 these three were drawn as the sum, so their figures halve
+when redrawn.
+
 Only lick counts are transformed. Events, durations, intervals and intensities are always
 raw.
 

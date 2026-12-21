@@ -11,7 +11,7 @@ Each report is also written as a Markdown copy beside its PDF, with the same nam
 `experiment_report.md` beside `experiment_report.pdf`, `NAME_report.md` beside
 `NAME_report.pdf`. It is made from the same report, so it has the same headings,
 paragraphs, tables and figures; the figures are PNG files in a folder beside it
-(`experiment_report_figures/`), linked by relative paths, so the pair can be moved or
+(`experiment_report_figures/`, `NAME_report_figures/`), linked by relative paths, so the pair can be moved or
 shared together. The PDF is the report of record: the Markdown copy has no page
 layout, running header or contents list.
 
@@ -27,7 +27,9 @@ written whether or not the Markdown could be.
 
 Written to the member's `analysis/experiment_report.pdf` by the Hub's **Run analysis**,
 while its *Experiment report (PDF)* box is ticked (it is written last, so it reflects the
-run), by **Analyze all**, by the `run_analysis` and `pdf_report` script actions and by
+run), by **Analyze all**, by the `run_analysis` and `pdf_report` script actions, by a
+Project Script's `run_all_analyses` (unless its `reports` is false), by `pyflic
+run-analysis` and `pyflic report` on a recording or member, and by
 `write_experiment_report(exp)`. From Run analysis, its time courses use the Analyze panel's
 **Bin size**.
 
@@ -44,7 +46,7 @@ control section stands on the chambers that remain.
 | **Appendix B** | The detection parameters and the `constants:` block the analysis used |
 
 **The cover.** The **Generation** line says what shape of file each DFM wrote: 3 for
-firmware 4.0.1 data, with the Paradigm columns filled (on an older recording, 2 for a
+firmware 4.0.0 or later, with the Paradigm columns filled (on an older recording, 2 for a
 PyMCU 4 file with those columns empty, 1 for 27 columns from PyMCU 3.x; see
 [Generations](concepts-optogenetics.md#generations)). DFMs that differ are listed
 separately. **Lit time from** reads *OnMs, exact* (on an older recording, *OptoCol1,
@@ -102,7 +104,8 @@ on licks, events and median bout duration (per well on a two-well layout):
 **Results by layout and type.** A two-well experiment gets **Preference** — the preference
 index and event PI by treatment, per Facet, and *Preference over time* — then
 **Consumption** (licks, events and median bout duration at each well). A single-well
-experiment gets Consumption only, with median and mean bout duration. Both end with **Over
+experiment gets Consumption only, with median and mean bout duration and median and mean
+time between events, each tested between treatments. Both end with **Over
 time**: the time course of each report metric (licks, events and median duration by
 default) in bins of the Bin size. A type with the Hedonic module adds **Hedonic feeding**:
 its duration plot and the event-weighted duration table. A type with the Progressive Ratio
@@ -168,8 +171,10 @@ a treatment, never up or down, so chambers with equal values sit on that value.
 
 ## The Project Report
 
-Written to `<project>/<name>_report.pdf` by **Create report** and the `project_report`
-script action. It reads the members' saved results only — it never analyses a member — and
+Written to `<project>/<name>_report.pdf` by **Create report**, the `project_report`
+script action and `pyflic report <project>`. **Create report** and the script action also
+write a Project Report for each Slice the members have been run for, as
+`slices/<slice>/<name>_<slice>_report.pdf`. It reads the members' saved results only — it never analyses a member — and
 builds the Combined Analysis first when there is none.
 
 | Section | What is in it |

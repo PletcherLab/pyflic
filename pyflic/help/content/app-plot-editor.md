@@ -39,7 +39,7 @@ one thing and paging half its knobs behind a tab only asked which half was in fo
 | Group | Holds |
 |---|---|
 | **Style (shared across plots)** | the named Style and every look decision in it |
-| **This plot** | title, axis labels, y range, and the family-specific rows |
+| **This plot** | title, axis labels, y range, **Independent y per facet**, **Mark members by point shape**, the **Slice:** it draws from (shown when the design declares [Slices](concepts-slices.md); such a figure is written to `slices/<name>/figures/`), and the family-specific rows |
 | **Facets** | which phases the figure panels over (faceted family only; PR: rows on the right) |
 | **Roles** | Progressive Ratio only: which Roles (`paired` / `yoked`) appear as columns along the top |
 | **Treatments** | one row each: shown or not, its printed Label, its Colour |

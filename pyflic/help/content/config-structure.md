@@ -20,7 +20,8 @@ global:
   experimental_design_factors: { ... }   # optional, unless the type names factors
   well_names: { ... }                    # required by a type that names its wells
   control_level: ...                     # required under a type with a Treatment control
-  exclusion_group: ...                   # optional, in a Project's design
+  exclusion_group: ...                   # optional: the remove_chambers.csv group (default general)
+  slices: [ ... ]                        # optional: parts of the recording analysed on their own
   omit: { ... }                          # optional: what Run QC, Run analysis and Generate plots leave out
 
 dfms:
@@ -139,9 +140,11 @@ written in the order above, with unknown keys last.
 - **A new recording may start from an earlier one.** Replicates share the experimenter,
   the series, the flies, the protocol and what each factor and level means. The Experiment
   Editor's [Start from another recording](app-experiment-editor.md#start-from-another-recording)
-  takes those from another config, and a member scaffolded in a Project takes them from
-  the first member. The `title`, the `purpose`, the `notes` and `run` are never copied:
-  they belong to one recording.
+  takes those from another config, with its `title`, `purpose` and `notes` for you to
+  edit; `run` is never taken. A member scaffolded in a Project takes only the shared
+  fields (the experimenter, the series, the organism, the sex, the genotype, the age at
+  the start, the protocol and the factors' meanings) from the first member, never its
+  `title`, `purpose`, `notes` or `run`, which belong to one recording.
 - **Every save keeps it.** Whatever writes this file keeps the section. A window that does
   not edit it — the Config Editor, the Script Editor, a tick in the Hub — writes back the
   section as it is on disk at that moment, so a catalogue's rewrite made while the window
@@ -158,7 +161,7 @@ written in the order above, with unknown keys last.
 
 ## `global.experiment_type`
 
-The Experiment Type — `Hedonic`, `ProgressiveRatio`, or a type your lab built in the
+The Experiment Type — `Hedonic`, `ProgressiveRatio`, `Simple12Well`, or a type your lab built in the
 [Experiment Type Editor](app-type-editor.md); omit it for a Custom Experiment, which states
 `chamber_layout: single_well` or `two_well` instead (two-well when omitted). A config whose
 type fixes the layout states neither `chamber_layout` nor `params.chamber_size`: the type
@@ -255,9 +258,12 @@ Facets. See [Facets](concepts-facets.md#program-facets).
 ## `global.constants`
 
 Cutoffs used by automatic chamber removal. They are not applied at load: they take effect
-when `auto_remove_chambers()` runs, which **an analysis does once, before it writes the
-summary** — the Hub's *Run analysis* and *Analyze all*, a Batch Run and
-`execute_basic_analysis()` all apply them, and every output describes the filtered design.
+when `auto_remove_chambers()` runs, which happens **once for each loaded experiment,
+before anything reads the design**: an analysis before it writes the summary (the Hub's
+*Run analysis* and *Analyze all*, a Batch Run and `execute_basic_analysis()`), *Generate
+plots* before its first figure, and a script before its first step that reads the design
+(every step but `load`, `remove_chambers` and the QC steps). Every output describes the
+filtered design, and each of them writes `analysis/removed_chambers.csv`.
 The QC Viewer's **Auto Filter** and the Python API run the same removal on demand.
 
 | Key | Applies to | Effect |
@@ -321,8 +327,9 @@ Every optogenetic experiment, of any type, reads the optogenetic light QC's cons
 excluded) and twenty thresholds whose names start `opto_`, thirteen of which use the
 Paradigm columns and so do not apply to older recordings. They are listed in
 [Optogenetic experiments](concepts-optogenetics.md#thresholds). Both editors show them as
-fields too, in an *Optogenetic light QC* group, for an experiment whose optogenetics is not
-off, the default in grey.
+fields too, in an *Optogenetic light QC* group, the default in grey: the Project design
+dialog whenever optogenetics is not off, and the Config Editor when optogenetics is on, or
+*auto* with a `Program.txt` in the recording or an earlier light QC in `qc/opto/`.
 
 A value of the wrong kind or out of range — a switch that is not `true` or `false`, a gap
 of 0, a rho above 1 — is a validation error: `pyflic lint` reports it and the experiment
@@ -368,7 +375,8 @@ their levels and may add factors of its own. See [Factorial designs](config-fact
 ## `global.omit`
 
 What the member's runs leave out: the boxes unticked on the Hub's QC, Analyze and Plots
-panels. Three lists of item ids, one per set:
+panels. Three lists of item ids, one per set, and a fourth, `slices`, naming the
+[Slices](concepts-slices.md) the Hub's runs leave out (the whole recording always runs):
 
 ```yaml
 global:
@@ -382,8 +390,9 @@ Leave it out, or any of its lists, and everything runs. It stores what is left *
 item a later pyFLIC adds is included until someone leaves it out. The Hub writes it as you
 tick and untick, so you rarely write it by hand.
 
-- **Who reads it.** The Hub's **Run QC**, **Run analysis** and **Generate plots**, and a
-  script's `run_qc`, `run_analysis` and `run_plots` steps. The Project's **Analyze all**, a
+- **Who reads it.** The Hub's **Run QC**, **Run analysis** and **Generate plots**, a
+  script's `run_qc`, `run_analysis` and `run_plots` steps, and `pyflic run-qc` and
+  `pyflic run-analysis` on a recording. The Project's **Analyze all**, a
   Batch Run's `run_all_analyses`, `basic_analysis` and the single-output script actions do
   not: they run what they always ran.
 - **Inside a Project** it belongs to the design, like every `global:` key: `project.yaml`

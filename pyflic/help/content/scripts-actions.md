@@ -1,10 +1,15 @@
 # Script actions
 
-Every action a script step can take. `slice` is accepted by nearly all of them and is
+Every action a script step can take. `slice` is accepted by every one of them and is
 omitted from the tables below: the [Slice](concepts-slices.md) the step works on, blank to
 inherit the script's, else the whole recording (see
 [Slices](scripts-overview.md#slices)). `run_qc`, `run_analysis` and `run_plots` without a
 `slice` run the whole recording and every Slice the Selection keeps.
+
+Before the first step that reads the design, a script applies the `constants:` cutoffs once
+to the loaded member and writes `analysis/removed_chambers.csv`; `load`, `remove_chambers`
+and the QC steps come before them (see
+[Start with `remove_chambers`](scripts-overview.md#start-with-remove-chambers-and-write-summary)).
 
 ## Load actions
 
@@ -83,7 +88,7 @@ Selection says.
 
 | Action | Parameters | What it does |
 |---|---|---|
-| `run_plots` | `metric`, `binsize` | The Hub's **Generate plots**: the Plot Set minus `global.omit.plots`, each figure saved into `analysis/` and returned for a tab. `metric` is the Chosen metric's (the binned time course and the dot plot), `binsize` the binned time course's |
+| `run_plots` | `metric`, `binsize` | The Hub's **Generate plots**: the Plot Set minus `global.omit.plots`, each figure saved into `analysis/` and returned for a tab. `metric` is the Chosen metric's (the binned time course and the dot plot), `binsize` the binned time course's. It applies the `constants:` cutoffs first, when nothing has yet, and writes `removed_chambers.csv` |
 | `plot_feeding_summary` | — | Bar/jitter plot of per-chamber metrics |
 | `plot_binned` | `metric`, `mode`, `binsize` | A metric binned over time, by treatment |
 | `plot_dot` | `metric`, `mode` | Jittered dot plot of a metric by treatment; on a Progressive Ratio member, one point per chamber group — the paired-minus-yoked difference, panelled by Facet |
@@ -124,7 +129,7 @@ Experiment Script, nor the ones above in a Project Script.
 |---|---|---|
 | `validate_design` | — | Fail the script early when a member contradicts the design |
 | `run_in_experiments` | `script`, `only` | Run a named Experiment Script in every member, or only those listed — the one bridge between the levels. The Experiment Script is checked before any member runs. Every member runs, whatever happens in one: a member that fails, or has no script of that name, is logged and counted, and after the last member the step fails, naming them, so the Project's run fails too |
-| `run_all_analyses` | `skip_analyzed`, `reports` | Basic analysis in every member, with its QC reports, optionally skipping every member whose saved `feeding_summary.csv` is up to date (one whose Analyzed column reads "re-run needed", its exclusions or settings changed since, runs again). It writes each member's report (`experiment_report.pdf` and its figures) unless `reports: false`. Like the Hub's **Analyze all**, it does not read `global.omit` |
+| `run_all_analyses` | `skip_analyzed`, `reports` | Basic analysis in every member, with its QC reports, optionally skipping every member whose saved `feeding_summary.csv` is up to date (one whose Analyzed column reads "re-run needed", its exclusions or settings changed since, runs again). It writes each member's report (`experiment_report.pdf` and its figures) unless `reports: false`. Like the Hub's **Analyze all**, it does not read `global.omit`. It runs every member whatever happens in one, then fails, naming the members that failed, so the steps after it do not run |
 | `build_combined_analysis` | — | Stack the members' saved summaries into the Combined Analysis, with the experiment as a factor (unless `project.yaml` says `experiment_factor: false`), pooled and mixed-model statistics |
 | `project_report` | `ai_summary` | The Project Report; builds the Combined Analysis first when it is missing — see [Reports](reports.md#the-project-report) |
 | `render_publication_figures` | `format`, `only` | Every figure the Project's data supports, each drawn by its Spec in `plot_specs.yaml` or its default, or only the ids in `only`, into `figures/` — `svg` (default) or `pdf`. With no `plot_specs.yaml`, every figure is drawn from its default, as the Project panel's **Render figures** does; a figure with no data is skipped with a log line |

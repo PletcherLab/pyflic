@@ -17,7 +17,7 @@ my_study/                     ← a Batch
     analysis/                 ← the Combined Analysis
     figures/                  ← publication figures
     plot_specs.yaml
-    drug_trial_report.pdf
+    drug_trial_report.pdf     ← with drug_trial_report.md and its figures beside it
     rep1/                     ← a Member
       flic_config.yaml
       data/                   ← DFM CSVs
@@ -349,7 +349,9 @@ members and one blocked one analyses the four.
 `Baselines.csv` PyMCU exported beside them, since pyFLIC reads them only from `data/`. Every other loose
 file goes into `extra_files/`. Every `.yaml` file and any `remove_chambers.csv` stays
 exactly where it is — at a member root those are configuration and declaration, never
-data. Nothing is ever overwritten. A member whose config names a `data_folder` is never
+data — and so do hidden files, Excel's lock files (`~$…`), subfolders, and what a file
+manager leaves in a folder (`Thumbs.db`, `ehthumbs.db`, `desktop.ini`, a Mac's folder
+icon). Nothing is ever overwritten. A member whose config names a `data_folder` is never
 filed: its recording is read where the key says, and nothing is moved into or out of it.
 
 ## A member whose recording is elsewhere
@@ -455,7 +457,7 @@ the work worth avoiding — then reconciles it against the DFM ids actually in `
 
 Scaffolding also copies what members share of the first member's
 [`about:`](config-structure.md#about): the experimenter, the series, the organism, the sex,
-the age at the start, the protocol, and what the design's factors and levels mean, with a
+the genotype, the age at the start, the protocol, and what the design's factors and levels mean, with a
 level's registry term when a catalogue has given it one. Members of one design share
 those, so nobody types them twice. It never copies the title, the purpose, the notes or
 the catalogue's id (`run:`): give the new member its own in the

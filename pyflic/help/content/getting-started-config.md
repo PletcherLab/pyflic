@@ -44,8 +44,8 @@ dfms:
 
 Three things are doing the work:
 
-- **The assay.** Either name an `experiment_type` — `Hedonic`, `ProgressiveRatio`, or one
-  your lab built — which usually fixes the chamber layout for you, or leave it out (a
+- **The assay.** Either name an `experiment_type` — `Hedonic`, `ProgressiveRatio`,
+  `Simple12Well`, or one your lab built — which usually fixes the chamber layout for you, or leave it out (a
   **Custom** experiment) and say `chamber_layout: single_well` or `two_well`. See
   [Experiment types](concepts-experiment-types.md). Your lab's own types are built in the
   [Experiment Type Editor](app-type-editor.md): run `pyflic-types`, or use the Hub's Tools
