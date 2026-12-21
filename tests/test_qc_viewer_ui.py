@@ -607,3 +607,65 @@ def test_the_auto_filter_criteria_are_shown_in_a_fixed_width_font(app, member, m
         assert text.font().styleHint() == QFont.StyleHint.Monospace
     finally:
         win.close()
+
+
+# ---------------------------------------------------------------------------
+# Reload Config reads the config as written today (the Lab Hub's
+# APP_FAULTS_PLAN, decision 7)
+# ---------------------------------------------------------------------------
+
+def _reload_summary(app, folder: Path) -> str:
+    tab = qc_viewer.LoadTab(folder)
+    tab._on_reload_config()
+    return tab._log.toPlainText()
+
+
+def test_reload_config_reads_a_dfms_mapping(app, tmp_path):
+    """``dfms:`` keyed by DFM id, the form the help teaches."""
+    alone = tmp_path / "Alone"
+    alone.mkdir()
+    (alone / "flic_config.yaml").write_text(
+        "global:\n  experiment_type: Hedonic\n"
+        "dfms:\n"
+        "  1:\n    chambers: {1: A, 2: B, 3: A}\n"
+        "  2:\n    params: {pi_direction: right}\n    chambers: {1: A}\n",
+        encoding="utf-8")
+    text = _reload_summary(app, alone)
+    assert "DFMs defined    : 2" in text
+    assert "DFM 1: 3 chamber(s)" in text
+    assert "DFM 2: 1 chamber(s)" in text
+    assert "pi_direction: right" in text
+
+
+def test_reload_config_reads_no_retired_key(app, tmp_path):
+    """``params.chamber_size`` and ``excluded_chambers`` are retired: the
+    layout comes from the type, exclusions from remove_chambers.csv."""
+    alone = tmp_path / "Alone"
+    alone.mkdir()
+    (alone / "flic_config.yaml").write_text(
+        "global:\n  experiment_type: Hedonic\n"
+        "  params: {chamber_size: 1}\n"
+        "dfms:\n  - id: 1\n    excluded_chambers: [2]\n    chambers: {1: A, 2: B}\n",
+        encoding="utf-8")
+    text = _reload_summary(app, alone)
+    assert "chamber_size" not in text
+    assert "excluded" not in text
+    assert "chamber_layout  : two_well" in text
+
+
+def test_reload_config_of_a_member_shows_the_projects_design(app, tmp_path):
+    proj = tmp_path / "P"
+    member = proj / "Rep1"
+    member.mkdir(parents=True)
+    (proj / "project.yaml").write_text(
+        "name: P\ndesign:\n  global:\n    experiment_type: Hedonic\n"
+        "    params: {pi_direction: left}\n",
+        encoding="utf-8")
+    (member / "flic_config.yaml").write_text(
+        "dfms:\n  1:\n    chambers: {1: A, 2: B}\n", encoding="utf-8")
+    text = _reload_summary(app, member)
+    assert "(not set)" not in text.split("experiment_type")[1].splitlines()[0]
+    assert "experiment_type : Hedonic" in text
+    assert "project.yaml" in text
+    assert "pi_direction    : left" in text
+    assert "DFM 1: 2 chamber(s)" in text

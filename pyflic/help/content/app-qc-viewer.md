@@ -56,11 +56,12 @@ The **Load Experiment** card names what to load and how:
 
 **Load** reads the recording, writes its QC reports into `qc/` and fills the other tabs.
 **Edit Config** opens the [Config Editor](app-config-editor.md) on the folder's
-`flic_config.yaml`, and **Reload Config** re-reads that file and prints a short summary of
-what it states — its own `experiment_type`, the number of DFMs and, for a `dfms:` written as
-a list, each DFM's chamber count — to the log below. It changes nothing that is loaded, and
-it reads the file alone, so a Project member's type, which the design gives, shows as
-`(not set)`. The log also carries
+`flic_config.yaml`, and **Reload Config** re-reads that file as a load reads it and prints
+a short summary to the log below: the `experiment_type`, the Chamber Layout it gives, the
+PI Direction, the number of DFMs, and each DFM's chamber count and its own PI Direction,
+for a `dfms:` written as a list or keyed by DFM id. For a Project's member it reads the
+design in the Project's `project.yaml` too, names that file, and marks each value the
+design gives *(from the Project's design)*. It changes nothing that is loaded. The log also carries
 everything the load prints, including each DFM's integrity report.
 
 ### Viewing a Slice
