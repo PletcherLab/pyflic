@@ -1085,8 +1085,9 @@ class FeedingSummaryTab(QtWidgets.QWidget):
         clear_all_btn.clicked.connect(lambda: self._set_all_and_sync(False))
         auto_filter_btn = ActionButton("Auto Filter", Category.QC, icon_name="qc")
         auto_filter_btn.setToolTip(
-            "Apply the auto-removal cutoffs under global.constants in flic_config.yaml "
-            "(or the type's defaults) to tick the chambers that fail them."
+            "Apply the auto-removal cutoffs under global.constants in flic_config.yaml, "
+            "or for a Project's member under design.global.constants in project.yaml "
+            "(or the type's defaults), to tick the chambers that fail them."
         )
         auto_filter_btn.clicked.connect(self.auto_filter_requested)
         criteria_btn = ActionButton("View Criteria", Category.TOOLS, icon_name="info")
@@ -2229,10 +2230,12 @@ class MainWindow(QtWidgets.QMainWindow):
         ## whose fast path skips the Load tab (and its QC run) entirely.
         self._btn_run_qc = ActionButton("Run QC", Category.QC, icon_name="qc")
         self._btn_run_qc.setToolTip(
-            "Compute the QC bundle for the loaded experiment — integrity, "
-            "data breaks, bleeding, and the Raw / Baselined / Cumulative "
-            "Licks plots — and refresh the DFM tabs.  Progress streams to "
-            "the Load tab's log.")
+            "Write the QC reports of the loaded experiment into its qc/ "
+            "folder — integrity, data breaks, the Raw / Baselined / "
+            "Cumulative Licks plots, and, where the experiment has them, "
+            "simultaneous feeding, bleeding, the opto light QC and its "
+            "figures, and the Program timeline — and refresh the DFM tabs.  "
+            "Progress streams to the Load tab's log.")
         self._btn_run_qc.setEnabled(False)
         self._btn_run_qc.clicked.connect(self._on_run_qc)
         self._top_bar.add_right(self._btn_run_qc)
@@ -2435,8 +2438,8 @@ class MainWindow(QtWidgets.QMainWindow):
         self.statusBar().showMessage(
             "Recomputed feeding/tasting with new parameters"
             + (" and the opto light QC" if self._opto_tab is not None else "")
-            + ".  QC plots reflect original disk-cached images; re-run "
-              "write_qc_reports to refresh them."
+            + ".  QC plots reflect original disk-cached images; press "
+              "Run QC to refresh them."
         )
 
     # ------------------------------------------------------------------
@@ -2548,7 +2551,9 @@ class MainWindow(QtWidgets.QMainWindow):
             summary = (
                 "Auto filter has not been run yet.\n\n"
                 "Click 'Auto Filter' to apply the auto-removal cutoffs\n"
-                "under global.constants in flic_config.yaml."
+                "under global.constants in flic_config.yaml, or for a\n"
+                "Project's member under design.global.constants in\n"
+                "project.yaml."
             )
 
         dlg = QtWidgets.QDialog(self)
@@ -2632,7 +2637,8 @@ class MainWindow(QtWidgets.QMainWindow):
             constants = (self._exp.global_constants or {})
             if not constants:
                 self.statusBar().showMessage(
-                    "Auto filter: no cutoffs under global.constants in flic_config.yaml — "
+                    "Auto filter: no cutoffs under global.constants in flic_config.yaml "
+                    "(for a Project's member, design.global.constants in project.yaml) — "
                     "no chambers removed." + kept
                 )
             elif found:

@@ -335,8 +335,9 @@ tab's Exclude Wells panel.
 
 ## Auto Filter
 
-**Auto Filter** applies the automatic cutoffs — those under `global.constants`, or the
-Experiment Type's defaults — and ticks the chambers they would remove, beside the ones
+**Auto Filter** applies the automatic cutoffs — those under `global.constants` in
+`flic_config.yaml`, for a Project's member those under `design.global.constants` in the
+Project's `project.yaml`, or the Experiment Type's defaults — and ticks the chambers they would remove, beside the ones
 already ticked: a chamber you excluded by hand stays ticked even when the cutoffs pass
 it. A chamber whose lick value is NaN is always ticked, and the signal ceiling's
 `max_ceiling_minutes` is 30 under every type unless set to `null`. For a Progressive
