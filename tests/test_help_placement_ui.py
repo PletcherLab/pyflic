@@ -306,6 +306,56 @@ def test_the_config_editors_f1_is_bound_once_and_opens_its_topic(app, opened):
         editor.close()
 
 
+def test_the_experiment_editors_f1_and_top_bar_help_follow_the_tab(app, opened):
+    """The Experiment Editor has F1 and a ``?`` like every other window
+    (the Lab Hub's APP_FAULTS_PLAN, decision 6): both open the section of
+    its topic for the tab showing."""
+    from labkit.ui.widgets import TopBar
+    from pyflic.base.experiment_editor import ExperimentEditor
+
+    editor = ExperimentEditor()
+    try:
+        tabs = {editor.tabs.tabText(i): i for i in range(editor.tabs.count())}
+        top, = editor.findChildren(TopBar)
+        top_help = editor._help_button
+        assert top_help.parent() is not None and top.isAncestorOf(top_help)
+        for label, ref in (("About", "app-experiment-editor#about"),
+                           ("Design", "app-experiment-editor#design"),
+                           ("Chambers", "app-experiment-editor#chambers")):
+            editor.tabs.setCurrentIndex(tabs[label])
+            assert press_f1(editor, opened) == ref, label
+            top_help.click()
+            assert opened[-1] == ref, label
+    finally:
+        editor.close()
+
+
+def test_every_card_of_the_experiment_editor_has_help(app, opened):
+    from labkit.ui.widgets import Card
+    from pyflic.base.experiment_editor import ExperimentEditor
+
+    editor = ExperimentEditor()
+    try:
+        own = [c for c in editor.findChildren(Card)
+               if c.title() in ("About this recording", "The flies",
+                                "Protocol and notes", "Experiment",
+                                "Design factors", "What each level means")]
+        refs = {c.title(): help_refs(c) for c in own}
+        assert len(refs) == 6
+        assert refs["About this recording"][0] == "app-experiment-editor#about"
+        assert refs["The flies"][0] == "app-experiment-editor#about"
+        assert refs["Protocol and notes"][0] == "app-experiment-editor#about"
+        assert refs["Experiment"][0] == "app-experiment-editor#design"
+        assert refs["Design factors"][0] == "config-factors"
+        assert refs["What each level means"][0] == "app-experiment-editor#design"
+        assert "app-experiment-editor#chambers" in help_refs(editor.dfm_tabs.parentWidget())
+        assert "app-experiment-editor#when-the-files-sit-loose" in help_refs(
+            editor.filing_notice)
+        assert_resolves(help_refs(editor))
+    finally:
+        editor.close()
+
+
 def test_the_type_editor_opens_its_topic_and_every_card_has_help(app, opened):
     from pyflic.base.type_editor import ExperimentTypeEditor
     from labkit.ui.widgets import Card

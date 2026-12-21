@@ -468,6 +468,23 @@ class MeaningTable(QTableWidget):
 # ---------------------------------------------------------------------------
 
 
+def _help_button(ref: str, tooltip: str, parent: QWidget | None = None) -> QWidget:
+    """pyLabKit's ``?`` opening *ref*; an empty placeholder when the help
+    cannot be loaded, since help is optional and the editor is not."""
+    try:
+        from labkit.help import HelpButton
+    except Exception:  # noqa: BLE001
+        holder = QWidget(parent)
+        holder.setVisible(False)
+        return holder
+    return HelpButton(ref, parent, tooltip=tooltip)
+
+
+def _card_help(card: Card, ref: str, tooltip: str) -> None:
+    """A ``?`` in *card*'s title row, as the Config Editor's cards have."""
+    card.add_title_widget(_help_button(ref, tooltip, card))
+
+
 class ExperimentEditor(QMainWindow):
     """One recording's ``about:``, design and chamber assignments."""
 
@@ -543,13 +560,18 @@ class ExperimentEditor(QMainWindow):
         outer = QVBoxLayout(central)
         outer.setContentsMargins(0, 0, 0, 0)
         outer.setSpacing(0)
-        outer.addWidget(TopBar(WINDOW_TITLE))
+        top_bar = TopBar(WINDOW_TITLE)
+        outer.addWidget(top_bar)
         ## A recording whose files sit loose, with no data/ yet: the offer to
         ## move them, in a bar that blocks nothing (:meth:`_offer_filing`).
         self.filing_notice = FilingNotice()
         self.filing_notice.move_here.connect(lambda: self.file_recording_here())
         self.filing_notice.new_folder.connect(lambda: self._file_into_new_folder())
         self.filing_notice.not_now.connect(self.filing_notice.hide)
+        ## Its ? sits in the bar, so it shows and hides with the offer.
+        self.filing_notice.layout().addWidget(_help_button(
+            "app-experiment-editor#when-the-files-sit-loose",
+            "Moving a loose recording into data/, explained", self.filing_notice))
         notice_row = QHBoxLayout()
         notice_row.setContentsMargins(8, 6, 8, 0)
         notice_row.addWidget(self.filing_notice)
@@ -560,6 +582,47 @@ class ExperimentEditor(QMainWindow):
         self.tabs.addTab(self._scrolled(self._build_about_page()), "About")
         self.tabs.addTab(self._scrolled(self._build_design_page()), "Design")
         self.tabs.addTab(self._build_chambers_page(), "Chambers")
+        self._install_help(top_bar)
+
+    # ---- help ------------------------------------------------------------
+
+    #: Each tab's section of the editor's topic, for F1 and the top bar's ``?``.
+    _TAB_HELP: dict[str, str] = {
+        "About": "app-experiment-editor#about",
+        "Design": "app-experiment-editor#design",
+        "Chambers": "app-experiment-editor#chambers",
+    }
+
+    def _install_help(self, top_bar: TopBar) -> None:
+        """A ``?`` at the right of the top bar, and F1, both opening the
+        section of this editor's topic for the tab showing, as the QC
+        Viewer's do."""
+        self._help_ref = "app-experiment-editor"
+        self.tabs.currentChanged.connect(lambda _i: self._on_tab_changed_for_help())
+        self._on_tab_changed_for_help()
+        try:
+            from labkit.help import install_help_shortcut, open_help
+        except Exception:  # noqa: BLE001 - help is optional, the editor is not
+            return
+        from PyQt6.QtCore import QSize
+        from PyQt6.QtWidgets import QToolButton
+        from labkit.ui.icons import help_color, icon
+
+        button = QToolButton()
+        button.setIcon(icon("help", color=help_color()))
+        button.setIconSize(QSize(22, 22))
+        button.setToolTip("Open help for the current tab  (F1)")
+        button.setAutoRaise(True)
+        button.setCursor(Qt.CursorShape.PointingHandCursor)
+        button.clicked.connect(lambda _checked=False: open_help(self._help_ref))
+        top_bar.add_right(button)
+        self._help_button = button
+        install_help_shortcut(self, lambda: self._help_ref)
+
+    def _on_tab_changed_for_help(self) -> None:
+        index = self.tabs.currentIndex()
+        label = self.tabs.tabText(index) if index >= 0 else ""
+        self._help_ref = self._TAB_HELP.get(label, "app-experiment-editor")
 
     @staticmethod
     def _scrolled(page: QWidget) -> QScrollArea:
@@ -594,6 +657,8 @@ class ExperimentEditor(QMainWindow):
                     subtitle="Every field is optional and is saved under about:. "
                              "pyFLIC never uses it to analyse; it is for whoever "
                              "reads this config later.")
+        _card_help(card, "app-experiment-editor#about",
+                   "The About tab, field by field")
         ## about.run: the recording's id in the catalogue that filed it.  The
         ## catalogue writes it; it is shown here and written back as read.
         self.run_label = QLabel("")
@@ -652,6 +717,8 @@ class ExperimentEditor(QMainWindow):
         layout.addWidget(card)
 
         flies = Card("The flies", Category.LOAD)
+        _card_help(flies, "app-experiment-editor#about",
+                   "Organism, sex, genotype and age, explained")
         form = self._form()
         self.organism_edit = QLineEdit(DEFAULT_ORGANISM)
         self.organism_edit.setPlaceholderText("Species, such as Drosophila melanogaster")
@@ -685,6 +752,8 @@ class ExperimentEditor(QMainWindow):
         layout.addWidget(flies)
 
         protocol = Card("Protocol and notes", Category.LOAD)
+        _card_help(protocol, "app-experiment-editor#about",
+                   "The protocol, From Program.txt and the notes, explained")
         form = self._form()
         ## The protocol is written out in a box as tall as Notes, its lines
         ## kept; Tab moves on to Version, which stays one line, as Link does
@@ -744,6 +813,7 @@ class ExperimentEditor(QMainWindow):
 
         card = Card("Experiment", Category.TOOLS,
                     subtitle="What kind of experiment this is, and what each chamber held.")
+        _card_help(card, "app-experiment-editor#design", "The Design tab, explained")
         self.design_form = self._form()
         self.type_combo = NoWheelComboBox()
         self.type_combo.setMaximumWidth(260)
@@ -785,6 +855,7 @@ class ExperimentEditor(QMainWindow):
                        subtitle="Each factor and its levels.  A chamber is assigned "
                                 "one level of every factor, in this order.  Leave the "
                                 "table empty to name each chamber's treatment directly.")
+        _card_help(factors, "config-factors", "Factorial designs, explained")
         self.factor_table = FactorTable()
         self.factor_table.changed.connect(self._on_factors_changed)
         factors.add_body(self.factor_table)
@@ -793,6 +864,8 @@ class ExperimentEditor(QMainWindow):
         meanings = Card("What each level means", Category.TOOLS,
                         subtitle="Optional: a few words per level, such as the cross "
                                  "or the dose.")
+        _card_help(meanings, "app-experiment-editor#design",
+                   "What each level means, explained")
         self.meaning_table = MeaningTable()
         meanings.add_body(self.meaning_table)
         layout.addWidget(meanings)
@@ -810,6 +883,8 @@ class ExperimentEditor(QMainWindow):
         top = QHBoxLayout()
         top.addWidget(self.data_label, 1)
         top.addWidget(self.add_found_button)
+        top.addWidget(_help_button("app-experiment-editor#chambers",
+                                   "The Chambers tab, explained", page))
         layout.addLayout(top)
         ## A DFM's number is what its data files say: the list names each one,
         ## and Add DFM adds the next, so no tab has a box to renumber it.
