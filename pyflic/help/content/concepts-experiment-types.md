@@ -145,7 +145,7 @@ the Role comparison then comes first.
 - a **Treatment control** — one of the type's factors. The Design names the control level
   with `control_level:`, one of that factor's levels, and every other level is compared
   with it by Dunnett's test, the other factors held at the same levels. The Project design
-  editor and the Config Editor show a **Control level** field (*Control Level* in the Config Editor) for such a type. A Design of
+  editor and the Config Editor show a **Control level** field for such a type. A Design of
   the type that names no control level fails to load, and so does a `control_level` under
   a type with no Treatment control.
 

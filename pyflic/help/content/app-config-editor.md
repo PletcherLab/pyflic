@@ -77,7 +77,7 @@ the save (see [Exclusion Groups and Slices](#exclusion-groups-and-slices)).
 - **Well A** and **Well B** — the names of the two wells, for a two-well layout.
 - **Transform Licks** — the 0.25-power transform of lick counts; see
   [The lick transform](concepts-metrics.md#the-lick-transform).
-- **Control Level** — shown for a type with a Treatment control: the level of its control
+- **Control level** — shown for a type with a Treatment control: the level of its control
   factor that every other level is compared with. See
   [Control comparisons](concepts-experiment-types.md#control-comparisons).
 - **Optogenetics** — `auto`, `yes` or `no`: whether the optogenetic light QC runs. Each

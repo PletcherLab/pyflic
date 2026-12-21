@@ -2088,7 +2088,7 @@ class FLICConfigEditor(QMainWindow):
             "control_level — the level of the type's control factor every other "
             "level is compared with.")
         self._control_level_row = self._exp_form.rowCount()
-        self._exp_form.addRow("Control Level:", _with_help(
+        self._exp_form.addRow("Control level:", _with_help(
             self._control_level_edit, "concepts-experiment-types#control-comparisons",
             "The Treatment control every other level is compared with"))
 
