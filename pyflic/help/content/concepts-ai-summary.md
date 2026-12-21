@@ -12,10 +12,10 @@ Build the Combined Analysis first (the Project panel's **Combine**), then use an
 - a Project Script's `generate_ai_narrative` step, whose one setting is the **Provider**
   (`anthropic` or `openai`); it uses that provider's default model.
 
-It is saved as `ai_summary.txt` in the Project's `analysis/` folder. A Project Report made
-by a Project Script's `project_report` step with **Include AI narrative** ticked includes
-it, under a warning to check every claim, while that file exists. The Hub's **Create
-report**, `pyflic report` and the Jobs leave it out.
+It is saved as `ai_summary.txt` in the Project's `analysis/` folder. While that file
+exists, the Project Report includes it, under a warning to check every claim: the one the
+Hub's **Create report** writes, `pyflic report`'s and the `report` Job's, and a Project
+Script's `project_report` step's when its **Include AI narrative** is ticked.
 
 A Batch Run with **AI narrative of the batch** ticked also writes `batch_ai_narrative.md`
 at the batch folder: a synthesis of the Projects' own saved narratives, saying where they

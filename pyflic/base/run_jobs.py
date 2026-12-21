@@ -566,7 +566,9 @@ def _write_report(folder: Path, kind: str, problems: list[dict]) -> Path:
             from .project_report import write_project_report
 
             project = _project(folder, problems)
-            return Path(write_project_report(project))
+            ## With the saved AI narrative while there is one, as the
+            ## Hub's Create report writes it.
+            return Path(write_project_report(project, ai_summary=True))
         from .pdf_report import write_experiment_report
 
         return Path(write_experiment_report(_load(folder, kind, problems)))

@@ -219,10 +219,11 @@ once that the design has no yoked controls, and the Combined Analysis's
 `<project>_Stats.txt` reads *Paired − yoked difference: none; the design has no yoked
 controls*.
 
-An [AI summary](concepts-ai-summary.md) follows the results when the `project_report` script
-action's **Include AI narrative** (`ai_summary: true`) is on and one has been generated (the
-AI panel's **Generate narrative**); it is marked as written by a language model. **Create
-report** leaves it out.
+An [AI summary](concepts-ai-summary.md) follows the results when one has been generated
+(the AI panel's **Generate narrative**) and is still saved; it is marked as written by a
+language model. **Create report**, `pyflic report` and the `report` Job include it; the
+`project_report` script action includes it only when its **Include AI narrative**
+(`ai_summary: true`) is on.
 
 See [Plot catalogue](plots-catalog.md) for the figures themselves and
 [Excluding chambers](concepts-exclusions.md) for what leaves the analysis and how.

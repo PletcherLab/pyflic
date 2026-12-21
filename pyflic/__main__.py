@@ -391,7 +391,7 @@ def main() -> None:
         if kind == "project":
             from pyflic.base.project import Project
             from pyflic.base.project_report import write_project_report
-            out = write_project_report(Project(target))
+            out = write_project_report(Project(target), ai_summary=True)
         elif kind == "experiment":
             from pyflic import load_experiment_yaml
             from pyflic.base.pdf_report import write_experiment_report

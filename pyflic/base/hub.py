@@ -2702,13 +2702,15 @@ class AnalysisHubWindow(QMainWindow):
                     "Build combined analysis", lambda _r: self.refresh())
 
     def _project_report(self) -> None:
-        """The Project Report of the whole recording and of every Slice."""
+        """The Project Report of the whole recording and of every Slice,
+        with the saved AI narrative while there is one."""
         if not self._require_project():
             return
         from .project_report import write_all_project_reports
 
         project = self.project
-        self._start(lambda: write_all_project_reports(project, log=print),
+        self._start(lambda: write_all_project_reports(project, ai_summary=True,
+                                                      log=print),
                     "Create project report", lambda _r: self.refresh())
 
     def _render_figures(self) -> None:
