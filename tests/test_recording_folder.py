@@ -128,7 +128,7 @@ def test_a_recording_read_from_elsewhere_is_never_offered(tmp_path):
     assert not rf.offered(member)
 
 
-def test_a_folder_that_is_a_shortcut_is_not_offered(tmp_path):
+def test_a_folder_that_is_a_shortcut_is_not_offered(needs_symlinks, tmp_path):
     real = _loose(tmp_path / "real")
     link = tmp_path / "link"
     link.symlink_to(real, target_is_directory=True)
@@ -181,7 +181,10 @@ def test_a_member_filed_by_the_project_files_baselines_into_data_too(tmp_path):
     assert into["Dfm5_0.csv"] == "extra_files"
 
 
-@pytest.mark.parametrize("name", ["Thumbs.db", "desktop.ini", "Icon\r"])
+@pytest.mark.parametrize("name", [
+    "Thumbs.db", "desktop.ini",
+    pytest.param("Icon\r", marks=pytest.mark.skipif(
+        os.name == "nt", reason="Windows allows no line break in a file's name"))])
 def test_a_file_the_file_manager_keeps_for_the_folder_stays(tmp_path, name):
     """Windows Explorer holds Thumbs.db open while it shows the folder, on the
     lab's share too: moving it into extra_files/ failed, and the move stopped
@@ -217,7 +220,7 @@ def test_nothing_is_overwritten(tmp_path):
     assert "notes.txt (extra_files/notes.txt is there already)" in outcome.describe()
 
 
-def test_a_recording_file_that_is_a_shortcut_moves_nothing(tmp_path):
+def test_a_recording_file_that_is_a_shortcut_moves_nothing(needs_symlinks, tmp_path):
     elsewhere = tmp_path / "elsewhere"
     _write(elsewhere / "DFM2_0.csv")
     folder = _loose(tmp_path / "rec", names=("DFM1_0.csv", "Program.txt"))
@@ -229,7 +232,8 @@ def test_a_recording_file_that_is_a_shortcut_moves_nothing(tmp_path):
     assert (folder / "DFM1_0.csv").is_file()
 
 
-def test_a_shortcut_that_is_not_part_of_the_recording_is_left_unfollowed(tmp_path):
+def test_a_shortcut_that_is_not_part_of_the_recording_is_left_unfollowed(needs_symlinks,
+                                                                         tmp_path):
     elsewhere = tmp_path / "elsewhere"
     _write(elsewhere / "notes.txt", "theirs")
     folder = _loose(tmp_path / "rec")
@@ -321,7 +325,8 @@ def test_a_failed_move_stops_and_says_what_moved_and_what_did_not(tmp_path, monk
         assert (folder / name).is_file()           # left exactly where it was
     text = outcome.describe()
     assert text.startswith("The move stopped at DFM2_0.csv: Permission denied")
-    assert "Moved: DFM1_0.csv → rec/data/DFM1_0.csv." in text
+    ## Said as the system writes a path.
+    assert f"Moved: DFM1_0.csv → {os.path.join('rec', 'data', 'DFM1_0.csv')}." in text
     assert (f"Not moved, still where they were in {folder}: DFM2_0.csv, DFM3_0.csv, "
             "Program.txt.") in text
     assert "Nothing was deleted." in text

@@ -20,6 +20,7 @@ from pathlib import Path
 
 import pytest
 import yaml
+from labkit.testing import can_symlink
 
 from pyflic.base import layout
 from pyflic.base import project as project_mod
@@ -319,7 +320,8 @@ def test_the_basis_binds_what_the_command_states_too(tmp_path):
     assert not answer["ok"] and not (tmp_path / "mine").exists()
 
 
-def test_on_a_folder_it_cannot_change_the_dry_run_answers_the_same(tmp_path, read_only):
+def test_on_a_folder_it_cannot_change_the_dry_run_answers_the_same(needs_chmod, tmp_path,
+                                                                   read_only):
     folder = _study(tmp_path / "study")
     writable = project_init(folder)
     read_only(folder)
@@ -343,7 +345,7 @@ def _linked_study(root: Path) -> tuple[Path, Path]:
     return folder, store
 
 
-def test_a_member_linked_from_outside_is_never_written_through(tmp_path):
+def test_a_member_linked_from_outside_is_never_written_through(needs_symlinks, tmp_path):
     folder, store = _linked_study(tmp_path)
     before = _tree(store)
     dry = project_init(folder, write_design_copy=True)
@@ -365,8 +367,11 @@ def test_a_member_linked_from_outside_is_never_written_through(tmp_path):
 
 def test_would_write_and_wrote_name_each_file_where_it_lands(tmp_path):
     real = _study(tmp_path / "real" / "study")
-    link = tmp_path / "link"
-    link.symlink_to(tmp_path / "real", target_is_directory=True)
+    ## Reached through a link where this account can make one; by its own name
+    ## elsewhere, where what is written must be named just the same.
+    link = tmp_path / ("link" if can_symlink() else "real")
+    if can_symlink():
+        link.symlink_to(tmp_path / "real", target_is_directory=True)
     dry = project_init(link / "study", write_design_copy=True)
     assert dry["would_write"] == [str(real / p) for p in
                                   ("project.yaml", "rep1/flic_config.yaml",
@@ -383,7 +388,7 @@ def test_would_write_and_wrote_name_each_file_where_it_lands(tmp_path):
     assert answer["ok"] and answer["wrote"] == dry["would_write"], answer["problems"]
 
 
-def test_a_config_that_is_a_shortcut_outside_is_not_written_through(tmp_path):
+def test_a_config_that_is_a_shortcut_outside_is_not_written_through(needs_symlinks, tmp_path):
     folder = _study(tmp_path / "study")
     elsewhere = tmp_path / "elsewhere.yaml"
     config = folder / "rep1" / "flic_config.yaml"
@@ -445,6 +450,22 @@ def test_create_refuses_a_project_name_windows_cannot_make(tmp_path):
     answer = project_create(tmp_path / "trial.", run)
     assert not answer["ok"] and "ends in a dot" in _errors(answer)[0]
     assert project_create(tmp_path / "mine", run, "name: drug trial\n")["ok"]
+
+
+def test_create_never_makes_a_folder_of_another_name_than_the_one_given(tmp_path):
+    """Windows drops the dots and spaces a name ends in without a word: with a
+    name stated for the Project, ``trial.`` was made as ``trial``."""
+    _recording(tmp_path / "filed" / "runA", dict(DESIGN))
+    run = [str(tmp_path / "filed" / "runA")]
+    for name in ("trial.", "trial "):
+        answer = project_create(tmp_path / name, run, "name: drug trial\n", commit=True)
+        if answer["ok"]:                       # macOS and Linux make it as given
+            assert name in os.listdir(tmp_path)
+        else:
+            assert _errors(answer)[0].startswith(
+                f"The Project's folder cannot be named '{name}': it ends in a dot or a space")
+            assert answer["wrote"] == []
+        assert "trial" not in os.listdir(tmp_path)
 
 
 def test_a_created_project_opens_where_the_shared_folder_is_mounted_elsewhere(tmp_path):

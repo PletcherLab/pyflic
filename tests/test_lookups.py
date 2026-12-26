@@ -27,6 +27,7 @@ from pathlib import Path
 
 import pytest
 import yaml
+from labkit.testing import chmod_refuses
 
 from pyflic.base import lookups
 from pyflic.base.experiment_types import library
@@ -41,8 +42,14 @@ DFM_TEXT = "Date,Time,MSec,Sample,W1\n1/1/2026,10:00:00,0,1,0\n"
 
 #: A folder name and a file name that break careless quoting: a leading dash,
 #: quotes, a shell variable, a semicolon, a line break and a letter outside ASCII.
-HOSTILE_FOLDER = "-rec \"q\" 'x' $HOME; ü\nnext"
-HOSTILE_FILE = "notes $(id); \"x\"\n.txt"
+#: Windows allows neither a double quote nor a line break in a name: there they are
+#: what breaks careless quoting in its own shells, ``%``, ``&`` and ``^``.
+if os.name == "nt":
+    HOSTILE_FOLDER = "-rec 'x' $HOME; %PATH% & ^ ü"
+    HOSTILE_FILE = "notes $(id); %x% & ^.txt"
+else:
+    HOSTILE_FOLDER = "-rec \"q\" 'x' $HOME; ü\nnext"
+    HOSTILE_FILE = "notes $(id); \"x\"\n.txt"
 
 
 # --------------------------------------------------------------------------- folders
@@ -50,7 +57,7 @@ HOSTILE_FILE = "notes $(id); \"x\"\n.txt"
 
 def _write(path: Path, text: str) -> None:
     path.parent.mkdir(parents=True, exist_ok=True)
-    path.write_text(text, encoding="utf-8")
+    path.write_text(text, encoding="utf-8", newline="")   # the same size on every system
 
 
 def _recording(folder: Path, *, filed: bool, config: bool, ids=(1, 2)) -> Path:
@@ -241,7 +248,8 @@ def test_inspect_of_a_batch_lists_its_projects(tmp_path, capsys):
     assert answer["batch"]["truncated"] is False
 
 
-def test_the_move_is_not_offered_for_a_shortcut_recording_file(tmp_path, capsys):
+def test_the_move_is_not_offered_for_a_shortcut_recording_file(needs_symlinks, tmp_path,
+                                                               capsys):
     """As the windows refuse it (``recording_folder.plan``), and before asking
     whether the folder can be written."""
     folder = _recording(tmp_path / "loose", filed=False, config=False)
@@ -415,7 +423,9 @@ def test_a_read_only_folder_gets_the_same_answer(tmp_path, capsys, command):
         _set_read_only(tmp_path, False)
     for which in kinds:
         a, b = writable[which], read_only[which]
-        if command == "inspect":
+        ## Windows keeps no mode on a folder, only that a file is read-only: there
+        ## the folder can be changed still, and the two answers are the same.
+        if command == "inspect" and chmod_refuses():
             assert a.pop("writable") is True and b.pop("writable") is False
             assert a.pop("writable_reason") is None
             assert b.pop("writable_reason") == f"pyFLIC cannot change {kinds[which][0]}"
@@ -494,7 +504,7 @@ def test_a_failure_ends_with_a_sentence(tmp_path, args, code, starts):
 
 
 @root_only
-def test_a_folder_that_cannot_be_listed_is_a_failure(tmp_path):
+def test_a_folder_that_cannot_be_listed_is_a_failure(needs_chmod, tmp_path):
     folder = tmp_path / "locked"
     folder.mkdir()
     folder.chmod(0)
@@ -507,7 +517,8 @@ def test_a_folder_that_cannot_be_listed_is_a_failure(tmp_path):
 
 
 @root_only
-def test_a_member_whose_recordings_data_cannot_be_listed_is_still_answered(tmp_path, capsys):
+def test_a_member_whose_recordings_data_cannot_be_listed_is_still_answered(needs_chmod, tmp_path,
+                                                                           capsys):
     """The member's own folder can be read; the recording's data it names
     cannot.  That is said in recording.problem, as inspect says it of the
     recording's own folder, and the answer stands."""

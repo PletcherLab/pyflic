@@ -271,12 +271,13 @@ class Experiment:
         """Write ``analysis/removed_chambers.csv`` — the auto-removal table the
         Project's aggregated exclusions read (Source = ``auto``).  Nothing is
         written when no experiment directory is set or nothing has been
-        filtered yet."""
+        filtered yet.  Read as an exclusion file, so plain UTF-8, with the same
+        line ends on every system."""
         if self.analysis_dir is None or self.filtered_chambers is None:
             return None
         out = self.analysis_dir / "removed_chambers.csv"
         out.parent.mkdir(parents=True, exist_ok=True)
-        self.filtered_chambers.to_csv(out, index=False)
+        self.filtered_chambers.to_csv(out, index=False, lineterminator="\n")
         return out
 
     def auto_remove_chambers(

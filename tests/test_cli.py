@@ -36,8 +36,10 @@ def test_help_lists_every_subcommand(capsys, monkeypatch):
 def test_output_sent_to_a_file_on_windows_is_written_as_utf8(monkeypatch):
     """On Windows a stream sent to a file or a pipe takes cp1252, which has
     no "→": a progress line holding one stopped the run.  pyflic writes such a
-    stream as UTF-8, as the Lab Hub reads the log it keeps of a window."""
+    stream as UTF-8, as the Lab Hub reads the log it keeps of a window.  Its
+    lines end as the system ends them: only the encoding is pyflic's."""
     import io
+    import os
 
     raw_out, raw_err = io.BytesIO(), io.BytesIO()
     out = io.TextIOWrapper(raw_out, encoding="cp1252")
@@ -48,8 +50,8 @@ def test_output_sent_to_a_file_on_windows_is_written_as_utf8(monkeypatch):
     cli.main()
     print("  Done → qc", flush=True)
     print("µM — Łódź", file=sys.stderr, flush=True)
-    assert raw_out.getvalue().endswith("  Done → qc\n".encode("utf-8"))
-    assert raw_err.getvalue() == "µM — Łódź\n".encode("utf-8")
+    assert raw_out.getvalue().endswith(f"  Done → qc{os.linesep}".encode("utf-8"))
+    assert raw_err.getvalue() == f"µM — Łódź{os.linesep}".encode("utf-8")
 
 
 def test_a_utf8_stream_is_left_as_it_is(monkeypatch):

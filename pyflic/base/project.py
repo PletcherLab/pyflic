@@ -331,6 +331,24 @@ def project_name_problem(name: str) -> str:
             "choose another.")
 
 
+def folder_name_problem(path) -> str:
+    """Why the folder *path* names would not be made under the name given, in a
+    sentence; ``""`` when it would.  Windows drops the dots and spaces a name
+    ends in without a word, so ``trial.`` was made as ``trial``, and opens a
+    device for a name such as ``nul``.  macOS and Linux make the folder as
+    given, so there this is always ``""``."""
+    from labkit.names import name_problem
+
+    given = os.path.basename(os.path.normpath(str(path)))
+    if given in ("", ".", "..") or given == os.path.basename(os.path.abspath(str(path))):
+        return ""
+    why = name_problem(given)
+    if not why:
+        return ""
+    return (f"The Project's folder cannot be named '{given}': {why}.  Choose another "
+            "name.")
+
+
 def create_project_file(project_dir, name: str | None = None,
                         notes: str = "", design: dict | None = None, *,
                         experiment_factor: bool | None = None) -> str:
