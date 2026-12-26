@@ -366,6 +366,19 @@ def test_a_batch_that_succeeded_says_so_last(tmp_path, monkeypatch):
     assert lines[-1] == "Batch Run complete: 1/1 Project(s) succeeded."
 
 
+def test_a_project_the_batch_has_not_is_named_as_it_was_given(tmp_path, monkeypatch):
+    """Windows compares names without regard to case: the name was folded to
+    compare it, and the log then said ``ghost`` for ``Ghost``."""
+    import ntpath
+
+    monkeypatch.setattr(batch_mod.os.path, "normcase", ntpath.normcase)
+    batch = tmp_path / "batch"
+    _project_dir(batch / "ProjA", experiment_scripts=[], scripts=[])
+    lines: list[str] = []
+    assert batch_mod.run_batch(batch, project_names=["Sept/Ghost"], log=lines.append) == {}
+    assert lines[0] == "[Sept/Ghost] not a Project in this Batch — ignored"
+
+
 def test_a_typo_in_the_experiment_script_fails_the_project_before_it_runs(
         tmp_path, failing_members):
     batch = tmp_path / "batch"

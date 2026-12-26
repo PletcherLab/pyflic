@@ -22,6 +22,7 @@ import numpy as np
 import pandas as pd
 import pytest
 import yaml
+from labkit.testing import chmod_refuses
 
 from pyflic.base import jobs
 from pyflic.base.project_jobs import project_create
@@ -337,7 +338,8 @@ def test_each_refuses_a_folder_it_cannot_run_on_in_words(tmp_path, read_only):
         assert "move-into-data" in errors(quiet(job, loose))[0]
         assert "describe set" in errors(quiet(job, plain))[0]
         assert "There is no folder" in errors(quiet(job, tmp_path / "none"))[0]
-        assert "cannot change" in errors(quiet(job, locked))[0]
+        if chmod_refuses():                    # Windows keeps no mode on a folder
+            assert "cannot change" in errors(quiet(job, locked))[0]
     assert "neither a Project" in errors(quiet(report_job, plain))[0]
     assert not any(locked.rglob("qc"))
 
@@ -411,7 +413,8 @@ def _linked_project(root: Path) -> tuple[Path, Path]:
     return proj, store
 
 
-def test_a_member_linked_from_outside_the_project_is_refused_and_nothing_written(tmp_path):
+def test_a_member_linked_from_outside_the_project_is_refused_and_nothing_written(needs_symlinks,
+                                                                                 tmp_path):
     proj, store = _linked_project(tmp_path)
     before = snapshot(store)
     for job in (run_qc_job, run_analysis_job, report_job):
@@ -424,7 +427,8 @@ def test_a_member_linked_from_outside_the_project_is_refused_and_nothing_written
     assert snapshot(store) == before
 
 
-def test_wrote_names_each_file_where_it_is_and_flags_one_written_outside(tmp_path):
+def test_wrote_names_each_file_where_it_is_and_flags_one_written_outside(needs_symlinks,
+                                                                         tmp_path):
     rec = standalone(tmp_path / "real" / "rec")
     link = tmp_path / "link"
     link.symlink_to(tmp_path / "real", target_is_directory=True)
@@ -446,7 +450,8 @@ def test_wrote_names_each_file_where_it_is_and_flags_one_written_outside(tmp_pat
     assert outside and any("outside" in e and str(rec) in e for e in errors(answer))
 
 
-def test_an_output_folder_linked_outside_is_refused_before_anything_is_written(tmp_path):
+def test_an_output_folder_linked_outside_is_refused_before_anything_is_written(needs_symlinks,
+                                                                               tmp_path):
     rec = standalone(tmp_path / "rec")
     elsewhere = tmp_path / "elsewhere"
     elsewhere.mkdir()
@@ -489,10 +494,10 @@ def test_a_run_of_each_job_imports_no_qt(tmp_path):
         "import contextlib, io, sys\n"
         "from pyflic.base.run_jobs import report_job, run_analysis_job, run_qc_job\n"
         "from pyflic.base.project_jobs import project_create, project_init\n"
-        f"rec, mine = {str(rec)!r}, {str(tmp_path / 'mine')!r}\n"
+        f"study, rec, mine = {[str(p) for p in (rec.parent, rec, tmp_path / 'mine')]!r}\n"
         "with contextlib.redirect_stdout(io.StringIO()):\n"
         "    answers = [run_qc_job(rec), run_analysis_job(rec), report_job(rec),\n"
-        "               project_init(rec.rsplit('/', 1)[0]),\n"
+        "               project_init(study),\n"
         "               project_create(mine, [rec], commit=True)]\n"
         "assert all(a['ok'] for a in answers), [a['problems'] for a in answers]\n"
         "bad = [m for m in sys.modules if m.split('.')[0] in ('PyQt6', 'PySide6', 'qtpy')]\n"

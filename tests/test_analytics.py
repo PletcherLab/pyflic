@@ -245,6 +245,16 @@ def test_disk_cache_round_trip(experiment, tmp_path: Path):
     assert len(df2) == len(df)
 
 
+def test_the_cached_summary_has_the_same_line_ends_on_every_system(experiment, tmp_path: Path):
+    """A recording on the share is analysed from Windows and Linux alike, and
+    its cache is the same bytes from either."""
+    from pyflic.base import cache as _cache
+
+    path = _cache.save_feeding_summary(
+        experiment.feeding_summary(), tmp_path, range_minutes=(0, 0), transform_licks=False)
+    assert b"\r" not in path.read_bytes()
+
+
 def test_a_cache_hit_keeps_a_treatment_named_like_a_missing_value(tmp_path: Path):
     """A cached summary is read back from CSV: "None" and "NA" came back as
     missing and "01" as the number 1, so the second load of an unchanged

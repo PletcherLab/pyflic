@@ -216,7 +216,7 @@ def save_feeding_summary(
         config_name=config_name,
     )
     p.parent.mkdir(parents=True, exist_ok=True)
-    df.to_csv(p, index=False)
+    df.to_csv(p, index=False, lineterminator="\n")      # the same bytes on every system
     return p
 
 

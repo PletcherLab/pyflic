@@ -24,6 +24,7 @@ from pathlib import Path
 
 import pytest
 import yaml
+from labkit.testing import chmod_refuses
 
 from pyflic.base import describe, jobs, lookups, recording_folder
 
@@ -195,8 +196,12 @@ def test_a_read_only_folder_gets_the_same_dry_run_and_show(tmp_path, capsys):
         assert describe.show(folder) == shown
         assert code == 0
         assert writable.pop("cannot_write") is None
-        assert read_only.pop("cannot_write") == \
+        ## Windows keeps no mode on a folder, so there the config itself is
+        ## what cannot be written.
+        assert read_only.pop("cannot_write") == (
             f"pyFLIC cannot change {folder}, so it cannot write flic_config.yaml there."
+            if chmod_refuses() else
+            f"{folder / 'flic_config.yaml'} is read-only, so pyFLIC cannot write it.")
         writable["app"] = read_only["app"]
         assert read_only == writable
         ## And the commit is refused, writing nothing.
@@ -551,7 +556,7 @@ def test_move_into_data_with_a_stale_basis_moves_nothing(tmp_path, capsys):
 
 
 @root_only
-def test_move_into_data_on_a_read_only_folder(tmp_path, capsys):
+def test_move_into_data_on_a_read_only_folder(needs_chmod, tmp_path, capsys):
     folder = _recording(tmp_path / "rec", filed=False)
     _code, writable = _job(capsys, "move-into-data", str(folder))
     _set_read_only(folder, True)
@@ -572,7 +577,7 @@ def test_move_into_data_on_a_read_only_folder(tmp_path, capsys):
 @root_only
 @pytest.mark.parametrize("locked", ["extra_files", "data"])
 def test_move_into_data_says_first_when_a_folder_it_moves_into_cannot_change(
-        tmp_path, capsys, locked):
+        needs_chmod, tmp_path, capsys, locked):
     folder = _recording(tmp_path / "rec", filed=False)
     _write(folder / "notes.txt", "n\n")
     (folder / locked).mkdir()

@@ -408,9 +408,13 @@ def test_a_row_in_another_case_is_kept_where_the_disk_ignores_case(tmp_path, mon
     keeps them apart, so the row is kept only when both name one folder."""
     root = _batch_with_sheet(tmp_path, "proja,rep1,1,2,general,a\n")
     rows = batch_mod.normalize_sheet_rows(sheet_mod.read_sheet(root / "remove_chambers.csv"))
-    ## Here, where case counts, 'proja' is no folder at all.
     keep, skip = batch_mod.scope_sheet_rows(rows, ["ProjA"], root=root)
-    assert (keep, len(skip)) == ([], 1)
+    if (root / "proja").exists():
+        ## This computer's own disk ignores case, as Windows' and a Mac's do.
+        assert [(r.project, r.member) for r in keep] == [("proja", "rep1")] and skip == []
+    else:
+        ## Here, where case counts, 'proja' is no folder at all.
+        assert (keep, len(skip)) == ([], 1)
     ## A case-insensitive disk: the two spellings are one folder.
     real_samefile = batch_mod.os.path.samefile
 

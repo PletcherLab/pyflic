@@ -719,6 +719,9 @@ def project_create(target, recordings: list[str], text: str = "", *, commit: boo
     folder = Path(os.path.abspath(os.path.expanduser(str(target))))
     try:
         stated = read_input(text, create=True)
+        why = project_mod.folder_name_problem(target)
+        if why:
+            raise ProjectFailure(why)
         _refuse_create(folder, recordings)
         ## A new name: the one stated, or the folder's when this makes it.  A
         ## folder already there is taken as it is.

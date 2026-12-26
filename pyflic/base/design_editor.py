@@ -1232,7 +1232,8 @@ class ProjectDesignDialog(QDialog):
                 new_name = ""
             else:
                 new_name = os.path.basename(os.path.normpath(directory))
-            why = project_mod.project_name_problem(new_name) if new_name else ""
+            why = ((project_mod.project_name_problem(new_name) if new_name else "")
+                   or project_mod.folder_name_problem(directory))
             if why:
                 self._warn(why)
                 return

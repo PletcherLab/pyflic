@@ -149,6 +149,24 @@ def test_a_new_project_name_windows_cannot_make_is_refused(app, tmp_path, monkey
     assert warned and warned[0].startswith(f"The Project cannot be named '{name}': ")
 
 
+def test_a_new_project_is_never_made_in_a_folder_of_another_name(app, tmp_path, monkeypatch):
+    """Windows drops the dot a folder's name ends in without a word: a Project
+    given a name of its own in ``trial.`` was made in ``trial``."""
+    dialog = ProjectDesignDialog(start_dir=str(tmp_path))
+    warned: list[str] = []
+    monkeypatch.setattr(dialog, "_warn", warned.append)
+    dialog.dir_edit.setText(str(tmp_path / "trial."))
+    dialog.name_edit.setText("drug trial")
+    dialog.factors_widget.load_factors({"Treatment": ["Ctrl", "Exp"]})
+    dialog._save()
+    if dialog.saved_dir is None:
+        assert warned == ["The Project's folder cannot be named 'trial.': it ends in a dot or "
+                          "a space, which Windows drops from a name.  Choose another name."]
+        assert os.listdir(tmp_path) == []
+    else:                                      # macOS and Linux make it as given
+        assert os.listdir(tmp_path) == ["trial."] and not warned
+
+
 def test_a_project_name_already_saved_is_taken_as_it_is(app, tmp_path, monkeypatch):
     root = tmp_path / "old"
     _write(root / "project.yaml", {"name": "drug:trial", "design": {"global": {

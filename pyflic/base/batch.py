@@ -704,12 +704,13 @@ def run_batch(batch_dir, script_name: str | None = None,
     if project_names is None:
         targets = [item.key for item in projects]
     else:
-        wanted = {_fold_key(n) for n in project_names}
+        ## Compared folded, and named as the caller gave it.
+        wanted = {_fold_key(n): normalize_key(n) for n in project_names}
         targets = [item.key for item in projects if _fold_key(item.key) in wanted]
-        for missing in sorted(wanted - {_fold_key(k) for k in by_key}):
+        for missing in sorted(set(wanted) - {_fold_key(k) for k in by_key}):
             ## An API caller's stale key must not vanish silently — the Hub
             ## table only offers real Projects, so this is for scripts.
-            log(f"[{missing}] not a Project in this Batch — ignored")
+            log(f"[{wanted[missing]}] not a Project in this Batch — ignored")
 
     results: dict[str, str] = {}
     if not targets:

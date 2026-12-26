@@ -30,9 +30,15 @@ def test_the_folder_follows_the_variable_on_every_call(tmp_path, monkeypatch):
     assert library.default_library_dir() == tmp_path / "two" / "pyflic" / "experiment_types"
 
 
+def _move_home(monkeypatch, home: Path) -> None:
+    """Make *home* the user's folder: Windows reads ``USERPROFILE``, the others ``HOME``."""
+    monkeypatch.setenv("HOME", str(home))
+    monkeypatch.setenv("USERPROFILE", str(home))
+
+
 def test_an_empty_variable_is_unset(tmp_path, monkeypatch):
     monkeypatch.setenv("XDG_CONFIG_HOME", "")
-    monkeypatch.setenv("HOME", str(tmp_path / "home"))
+    _move_home(monkeypatch, tmp_path / "home")
     monkeypatch.chdir(tmp_path)
     expected = tmp_path / "home" / ".config" / "pyflic"
     assert appinfo.config_dir() == expected
@@ -47,5 +53,5 @@ def test_a_relative_variable_is_ignored(tmp_path, monkeypatch):
     """The spec requires an absolute path; a relative one would write into
     the current folder, which may be an experiment."""
     monkeypatch.setenv("XDG_CONFIG_HOME", "relative")
-    monkeypatch.setenv("HOME", str(tmp_path / "home"))
+    _move_home(monkeypatch, tmp_path / "home")
     assert appinfo.config_dir() == Path(tmp_path / "home" / ".config" / "pyflic")

@@ -31,6 +31,7 @@ import numpy as np
 import pandas as pd
 import pytest
 import yaml
+from labkit.testing import chmod_refuses, long_paths_work
 
 from pyflic.base import batch as batch_mod
 from pyflic.base import cache, layout
@@ -395,7 +396,8 @@ def test_s3_the_recordings_are_untouched(pipeline):
 def test_s3_the_recordings_were_read_only_throughout(pipeline):
     assert pipeline.locked
     for directory, _dirs, files in os.walk(pipeline.runs):
-        assert not os.access(directory, os.W_OK)
+        ## Windows keeps no mode on a folder: there the files alone were locked.
+        assert not (os.access(directory, os.W_OK) and chmod_refuses())
         for name in files:
             assert not os.access(os.path.join(directory, name), os.W_OK)
 
@@ -454,8 +456,10 @@ def _simple_analysis(managed, name, members: dict, *, design_global=None) -> Pat
 
 
 @pytest.fixture
-def three_members(tmp_path):
-    managed = managed_root(tmp_path)
+def three_members(tmp_path, tmp_path_factory):
+    ## A folder named after the test puts qc/'s longest table past 260
+    ## characters: a short one, where Windows allows no more.
+    managed = managed_root(tmp_path if long_paths_work() else tmp_path_factory.mktemp("s5"))
     _simple_run(managed, RUN1, seed=1)
     _simple_run(managed, RUN2, seed=2)
     return _simple_analysis(managed, ANALYSIS, {RUN1: RUN1, RUN2: RUN2, DUPLICATE: RUN1})
@@ -517,7 +521,7 @@ def test_s5_a_plain_member_and_a_reference_to_its_data_are_one_member(tmp_path):
     assert project.member_names == ["M1"] and project.duplicates == {"M2": "M1"}
 
 
-def test_without_the_key_symlinked_data_folders_keep_todays_behaviour(tmp_path):
+def test_without_the_key_symlinked_data_folders_keep_todays_behaviour(needs_symlinks, tmp_path):
     root = tmp_path / "proj"
     prj.create_project_file(str(root), design={"global": simple_global()})
     shared = write_simple(tmp_path / "shared")
@@ -1056,7 +1060,8 @@ def test_s8_the_key_is_accepted(tmp_path):
 
 def test_s8_an_absolute_value_warns_that_it_is_not_portable(tmp_path):
     target = write_simple(tmp_path / "runs" / "R1" / "data")
-    issues = _issues(referencing_member(tmp_path, str(target), recording=False))
+    ## With /, as a config is written: a backslash has a warning of its own.
+    issues = _issues(referencing_member(tmp_path, target.as_posix(), recording=False))
     (warning,) = [i for i in issues if i.path == KEY]
     assert warning.severity == "warning" and "absolute" in warning.message
     assert "portable" in warning.message
